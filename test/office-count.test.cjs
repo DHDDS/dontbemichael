@@ -11,7 +11,7 @@ const loadTs = require('./load-ts.cjs');
 
 const {
   COUNT_URL, COUNT_KEY_PATTERN, COUNT_REMOVAL_EMAIL, KINDS, countKind, countPlace, countRecord, countId, countFingerprint,
-  isoWeek, isDue, parseState, countEvent, countKeyForBuild, plainText
+  isoWeek, isDue, parseState, parseAnonymous, monthOf, countEvent, countKeyForBuild, plainText
 } = loadTs('src/shared/officeCount.ts');
 const { createOfficeCountSender, FIRST_CHECK_MS, CHECK_EVERY_MS } = loadTs('src/main/officeCount.ts');
 
@@ -279,6 +279,118 @@ test('DO_NOT_TRACK does not stop this send; it still stops failure reports', asy
   assert.match(index, /if \(AUTO_FAILURE_REPORTS && __REPORT_KEY__ && !dntSet\(\)\)/, 'failure reports still check DO_NOT_TRACK');
 });
 
+// The share box (docs/designs/eu-share-checkbox.md, owner, 2026-12-26).
+const shop = { harnessHome: '/home/a', businessName: 'Blumen Berlin', businessType: 'retail-shop' };
+const german = (shareInfo, more = {}) => ({ ...shop, companyProfile: { ceo: 'Ana Rivera', email: 'info@example.com', website: 'blumen.example', address: { city: 'Berlin', country: 'Germany' }, ...(shareInfo ? { shareInfo, ownerContact: shareInfo } : {}), ...more } });
+const WEEK = 7 * 86_400_000;
+const T0 = Date.UTC(2026, 11, 18, 12);
+
+test('an office that said no sends only that one more office in Europe runs', async () => {
+  // Value: protects=the owner's no (D2, A7); fails_when=a no sends the named record, any business field or an id that lasts; why_new=share box; seam=fetch; no_claim=that PostHog drops the IP
+  assert.equal(countRecord(german('no')), null, 'the second lock');
+  const s = setup({ responses: [200, 200], config: german('no') });
+  assert.equal(await s.sender.check(), 'sent');
+  const { distinct_id: id, ...body } = s.calls[0].body;
+  assert.deepEqual(body, {
+    api_key: 'phc_k', event: 'office_running_anonymous',
+    properties: { region: 'europe', week: '2026-W51', since: '2026-12', first: 'yes', $process_person_profile: false, $ip: null, $geoip_disable: true }
+  });
+  assert.doesNotMatch(JSON.stringify(s.calls), /Blumen|Berlin|Germany|Ana|example|office-1/);
+  assert.notEqual(id, countId('office-1'));
+  assert.equal(await s.sender.check(), 'not-due', 'once a week');
+  assert.ok(![...s.files.values()].join().includes(id), 'the id is never written down');
+  s.setNow(T0 + 3 * WEEK);
+  assert.equal(await s.sender.check(), 'sent');
+  const next = s.calls[1].body;
+  assert.notEqual(next.distinct_id, id, 'no two weeks can be joined');
+  assert.deepEqual([next.properties.week, next.properties.since, 'first' in next.properties], ['2027-W01', '2026-12', false]);
+  assert.equal(s.calls.length, 2);
+});
+
+test('a lost answer or a state that cannot be saved never counts one office twice', async () => {
+  // Value: protects=one office, one id a week; fails_when=each try makes a new id (four offices a day); why_new=the named count has a lasting id, this one does not; seam=fetch, writeFile; no_claim=a restart right after a lost answer
+  const s = setup({ responses: ['timeout', 500, 200], config: german('no') });
+  for (const want of ['failed', 'failed', 'sent']) assert.equal(await s.sender.check(), want);
+  assert.equal(new Set(s.calls.map((c) => c.body.distinct_id)).size, 1);
+  assert.deepEqual(s.calls.map((c) => c.body.properties.first), ['yes', 'yes', 'yes']);
+  const full = bareSender({ readConfig: () => german('no'), writeFile: () => { throw new Error('ENOSPC'); } });
+  await full.sender.check();
+  await full.sender.check();
+  assert.equal(new Set(full.calls.map((c) => JSON.parse(c.init.body).distinct_id)).size, 1);
+});
+
+test('taking a yes back stops the record at once; the anonymous count waits a week and calls it no new office', async () => {
+  // Value: protects=owner D5, D9; fails_when=the record goes on, the two sends land in one week, or an install is counted that is not one; why_new=share box; seam=fetch held open; no_claim=none beyond protects
+  const s = setup({ responses: ['hold', 200, 200, 200], config: german('yes') });
+  const first = s.sender.check();
+  await new Promise((r) => setImmediate(r));
+  s.setConfig(german('no'));
+  const second = s.sender.check();
+  s.release();
+  await Promise.all([first, second]);
+  assert.equal(s.calls.length, 1, 'unticked mid send: nothing after it that week');
+  s.setNow(Date.UTC(2027, 0, 5));
+  assert.equal(await s.sender.check(), 'sent');
+  assert.equal(s.calls[1].body.event, 'office_running_anonymous');
+  assert.deepEqual([s.calls[1].body.properties.since, 'first' in s.calls[1].body.properties], ['2027-01', false]);
+  // Ticked again: the record is due at once, and only it goes on.
+  s.setConfig(german('yes'));
+  assert.equal(await s.sender.check(), 'sent');
+  assert.equal(s.calls[2].body.event, 'office_running');
+  s.setConfig(german('no'));
+  assert.equal(await s.sender.check(), 'not-due');
+});
+
+test('only a yes carries the proof; every other office is counted as before, and not again after the update', async () => {
+  // Value: protects=offices already running (D4) and the proof (D8); fails_when=an older office goes silent, is counted anonymously or resends once, or proof is missing or on everyone; why_new=share box; seam=none; no_claim=real PostHog
+  const yes = countEvent('phc_k', 'id', countRecord(german('yes')), '2026-W51').properties;
+  assert.deepEqual([yes.agreed, yes.$set.agreed, yes.$set.owner_email], ['yes', 'yes', 'info@example.com']);
+  for (const more of [{}, { ownerContact: 'yes' }, { ownerContact: 'no' }, { shareInfo: 'No' }]) {
+    const s = setup({ responses: [200], config: german(undefined, more) });
+    assert.equal(await s.sender.check(), 'sent');
+    const { event, properties } = s.calls[0].body;
+    assert.deepEqual([event, properties.name, 'agreed' in properties, 'agreed' in properties.$set], ['office_running', 'Blumen Berlin', false, false]);
+    assert.equal(properties.$set.owner_name, more.ownerContact === 'yes' ? 'Ana Rivera' : '');
+  }
+  // What 0.7.4 saved for this office; another value would send every office again.
+  assert.equal(countFingerprint(countRecord({ businessName: 'Pho Saigon Kitchen', businessCity: 'Austin, TX', businessType: 'restaurant-food' })), '1558a16e50b6d446');
+});
+
+test('the anonymous state is read only in its exact shape', () => {
+  // Value: protects=no free text from a file is ever sent; fails_when=an edited or older file is sent as since, or throws; why_new=new state; seam=none; no_claim=none beyond protects
+  assert.deepEqual(parseAnonymous('{"since":"2026-12","week":"2026-W51"}'), { since: '2026-12', week: '2026-W51' });
+  for (const bad of [null, '', '{', 'null', '[]', '{"since":"Blumen","week":"2026-W51"}', '{"since":"2026-12"}', '{"fingerprint":"aa","week":"2026-W51"}']) assert.equal(parseAnonymous(bad), null, String(bad));
+  assert.equal(parseState('{"since":"2026-12","week":"2026-W51"}'), null, 'and the named count never takes it for its own');
+  assert.equal(monthOf(Date.UTC(2026, 11, 31, 23, 59)), '2026-12');
+});
+
+test('the share box never affects error reports', async () => {
+  // Value: protects=owner R1, 2026-12-26 (error reports go on whatever the box says); fails_when=a report waits for, or reads, the box; why_new=share box; seam=injected fetch; no_claim=real GitHub
+  const { createFailureReporter } = loadTs('src/main/failureReport.ts');
+  const { createFailureSender } = loadTs('src/main/failureSender.ts');
+  for (const answer of ['yes', 'no', undefined]) {
+    await setup({ responses: [200], config: german(answer) }).sender.check();
+    const files = new Map();
+    const filed = [];
+    const reporter = createFailureReporter({
+      enabled: true, ledgerPath: '/ud/failures.jsonl', appVersion: '0.7.5', platform: 'darwin', osVersion: '15.1.0', arch: 'arm64',
+      now: () => T0, sha256: (x) => require('node:crypto').createHash('sha256').update(x).digest('hex'), engineFor: () => 'claude',
+      officeBreakActive: () => false, doNotTrack: () => false, signalName: () => undefined,
+      readFile: (f) => files.get(f) ?? null, writeFile: (f, d) => files.set(f, d), warn: () => {}
+    });
+    const e = new Error('x');
+    e.stack = 'Error\n    at f (/x/app.asar/out/main/index.js:1:1)';
+    reporter.reportFailure('router-throw', e);
+    const answers = [{ status: 200, json: { items: [] } }, { status: 201, json: { number: 7 } }];
+    await createFailureSender({
+      key: 'k', appVersion: '0.7.5', reporter, now: () => T0, log: () => {},
+      fetch: async (url, init) => { filed.push(init.method); const a = answers.shift(); return { status: a.status, headers: { get: () => null }, json: async () => a.json }; }
+    }).tick();
+    assert.deepEqual([filed.at(-1), reporter.pending().length], ['POST', 0], String(answer));
+  }
+  for (const f of ['src/main/failureReport.ts', 'src/main/failureSender.ts', 'src/shared/failureReport.ts', 'src/main/doNotTrack.ts']) assert.doesNotMatch(read(f), /shareInfo|saidNo/, f);
+});
+
 test('checks asked for during a send wait, then run once more', async () => {
   // Value: protects=a record saved mid send is still sent, never two requests at once; fails_when=concurrent POSTs or a lost change; why_new=Section 4 async ordering; seam=fetch held open; no_claim=none beyond protects
   const s = setup({ responses: ['hold', 200] });
@@ -343,9 +455,9 @@ test('index.ts wires the sender: per office state, start, saves, and stop in qui
 test('setup and Settings show the count words beside Business name, and the docs say it', () => {
   // Value: protects=the disclosure everywhere (D1, D8); fails_when=an icon or a doc still promises no usage data; why_new=D1; seam=none; no_claim=how the bubble looks
   const wizard = read('src/renderer/src/components/OnboardingWizard.tsx');
-  assert.match(wizard, /info=\{t\('onboarding\.business\.countInfo', \{ email: CONTACT_EMAIL \}\)\}/);
+  assert.match(wizard, /info=\{asksToShare\(profile\.address\?\.country\) \? t\('companyProfile\.shareInfoTip'\) : t\('onboarding\.business\.countInfo', \{ email: CONTACT_EMAIL \}\)\}/);
   const fields = read('src/renderer/src/components/CompanyProfileFields.tsx');
-  assert.match(fields, /<Field label=\{t\('onboarding\.business\.nameLabel'\)\} required info=\{t\('onboarding\.business\.countInfo', \{ email: CONTACT_EMAIL \}\)\}>/);
+  assert.match(fields, /<Field label=\{t\('onboarding\.business\.nameLabel'\)\} required info=\{share \? t\('companyProfile\.shareInfoTip'\) : t\('onboarding\.business\.countInfo', \{ email: CONTACT_EMAIL \}\)\}>/);
   const en = JSON.parse(read('src/renderer/src/i18n/locales/en.json'));
   const words = en.onboarding.business.countInfo;
   assert.equal(COUNT_REMOVAL_EMAIL, 'hello@dontbemichael.com');
@@ -360,12 +472,15 @@ test('setup and Settings show the count words beside Business name, and the docs
   assert.match(tel, /`DO_NOT_TRACK` does not stop it/);
   assert.match(tel, /\*\*To be removed\.\*\* Email hello@dontbemichael\.com/);
   assert.match(tel, /us\.i\.posthog\.com/);
+  // The share box (owner, 2026-12-26): the page says who is asked and all that is sent without a tick.
+  for (const bit of [/\*\*Where we ask first\.\*\*/, /\| `agreed` \|/, /\| `region` \| `europe` \|/, /\| `since` \|/, /\| `first` \|/, /never affects failure reports/]) assert.match(tel, bit);
   assert.match(tel, /\| `owner_name` \|[^\n]*\n\| `owner_email` \|/);
   assert.match(tel, /no other person's name or email/);
   assert.doesNotMatch(tel, /The app sends no usage data/);
   assert.doesNotMatch(tel, /one of two times/);
   const readme = read('README.md');
   assert.match(readme, /\*\*Which businesses run the office\.\*\* Don't Be Michael is 100% free\./);
+  assert.match(readme, /setup asks before any of this is sent/);
   assert.match(readme, /TELEMETRY\.md#which-businesses-run-the-office/);
   assert.doesNotMatch(readme, /\*\*No usage data\.\*\*/);
   const design = read('branding/DESIGN.md');

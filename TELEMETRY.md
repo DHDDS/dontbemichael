@@ -20,8 +20,22 @@ reports, and a case study only when you choose to send one.
 ## Which businesses run the office
 
 Official builds tell us which businesses run the office, so we can see whether the product helps
-small businesses (docs/designs/which-businesses-run-the-office.md). Every office is counted; there
-is no switch, and `DO_NOT_TRACK` does not stop it.
+small businesses (docs/designs/which-businesses-run-the-office.md). Every office is counted, and
+`DO_NOT_TRACK` does not stop it. There is no switch, except where we ask first.
+
+**Where we ask first.** Setting up an office in the EU, the UK, Norway, Iceland or Liechtenstein shows
+an empty box under the country: "Share my business details, name and public email with the makers of
+this app, to understand their user base and for feedback." Setup goes on with or without a tick.
+
+- With a tick, the record below is sent, marked `agreed`. We show the business on our site only if its
+  owner says yes when we ask by email.
+- Without one, none of that record is ever sent. We only count that one more office in Europe is
+  running (see "The anonymous count" below).
+- The same box is in Settings, Company profile. Taking the tick away stops the record as soon as
+  Settings is saved; email us to have what we already hold deleted.
+
+An office set up before the box existed is not asked, and neither is one whose country the app does
+not recognise as typed: both are counted like every other. The box never affects failure reports.
 
 **What is sent.** One record for the office that is open:
 
@@ -37,10 +51,25 @@ is no switch, and `DO_NOT_TRACK` does not stop it.
 | `owner_name` | CEO or owner in your company profile | Plain text, at most 120 characters. Sent for an office set up since setup says so; an older office is asked once on Needs you, and sends it only after Save |
 | `owner_email` | Public email in your company profile | The same; at most 200 characters, empty when you typed none. Never the address of your Claude or Google sign in, or of a mailbox you connected |
 | `week` | The week of the send, such as `2026-W51` | |
+| `agreed` | The box above | `yes`, only for an office whose owner ticked it |
 | office id | A hash of your office's own random number | So a renamed business stays one entry; the number itself never leaves |
 
 Nothing else: no other person's name or email, no IP address (the app sends none and our PostHog project
 discards it), no location worked out from your connection, no app version and no usage.
+
+**The anonymous count.** An office whose owner was asked and did not tick sends this once a week, and
+nothing else:
+
+| Field | Example | Notes |
+| --- | --- | --- |
+| `region` | `europe` | Never the country |
+| `week` | `2027-W03` | The week of the send |
+| `since` | `2027-01` | The month this count began for the office |
+| `first` | `yes` | Only on its first count, and never for an office that had ticked before |
+
+PostHog needs an id on every event: this one is random, new each week and never saved, so two weeks
+can't be joined and we can't tell which office it was. No person is made of it, and no IP address is
+kept. An office that ticked and then stopped starts this count the week after.
 
 **When.** A few minutes after the app opens and every six hours after, a record is sent when this
 week has none yet or when the name, website, place, kind, industry, what you do, or the owner's name or public email changed. An office with no
@@ -50,17 +79,19 @@ app.
 **Where it goes.** Our PostHog project (US cloud, `us.i.posthog.com`). The app carries only its
 public project key, which can add records and never read them, so nobody else can read the list.
 Each computer keeps `office-count.json` in its office's data folder: when it last sent and a hash of
-what it sent.
+what it sent, or for the anonymous count the month it began.
 
 **Where it shows.** We may list your business by name, place, website and logo on dontbemichael.com
-(the home page's customers and map). We never sell the record, and nothing else from it is published.
+(the home page's customers and map); one that was asked first, only after its owner says yes by email.
+We never sell the record, and nothing else from it is published.
 
 **What the owner's name and email are for.** We may email you about the app: to help, to ask how it is
 going, or with important news. No newsletters or offers. We never sell them or show them on our site.
 
 **To be removed.** Email hello@dontbemichael.com and we delete your business from the list and take
 it off the site. While
-the office keeps running it is counted again at its next weekly send.
+the office keeps running it is counted again at its next weekly send, unless you took the tick away in
+Settings first, where there is one.
 
 Builds from source never send: the key is built in only by official release CI.
 

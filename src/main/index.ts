@@ -1262,7 +1262,8 @@ if (AUTO_FAILURE_REPORTS && __REPORT_KEY__) {
 }
 // Which businesses run the office (docs/designs/which-businesses-run-the-office.md):
 // the open office's name, place and kind, once a week, to the developer's
-// PostHog project. Every office is counted and nothing stops it (owner D1, D2);
+// PostHog project. An owner who was asked and did not agree is only counted, never
+// named (shared/shareInfo.ts); nothing else stops it (owner D1, D2);
 // builds without the key (development, CI, source) never send.
 const officeCount = createOfficeCountSender({
   key: __OFFICE_COUNT_KEY__,

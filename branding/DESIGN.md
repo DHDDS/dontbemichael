@@ -2814,7 +2814,8 @@ holding three columns at 980 px and up and one column below. Each column is a 40
 team's work, memory and mailbox passwords are kept on your computer, the app sends no usage data
 beyond which businesses run the office (owner, 2026-12-18: business name, city, state, country and
 kind, once a week, to our PostHog account, never sold, and may be listed on dontbemichael.com; since 2026-12-23 the
-owner's name and public email too, to contact them about the app; TELEMETRY.md, Which businesses run
+owner's name and public email too, to contact them about the app; since 2026-12-26 a new office in the EU, the UK,
+Norway, Iceland or Liechtenstein is asked first; TELEMETRY.md, Which businesses run
 the office), and the code is open); You approve what matters (check on `neutral-soft`, never coral: no one pays a bill, promises
 a refund or posts in public without you, and emails wait for your OK unless you say otherwise, since
 0.3.2); Built to stop agents going rogue

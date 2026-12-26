@@ -529,6 +529,9 @@ moving, and brings you only the decisions that need you.
   your business name, website, city, state, country, kind of business, industry and what you do if
   you typed it, once a week while the office runs, kept in our PostHog account and never sold.
   The business may be listed by name, place, website and logo on dontbemichael.com. Every office is counted; the info icon by Business name in setup and Settings says so.
+  In the EU, the UK, Norway, Iceland and Liechtenstein, a new office is asked first: an empty box under the
+  country, and the same box in Settings to stop later. Without a tick we only count that one more office in
+  Europe is running, never which one. The box never affects failure reports.
   The owner's name and public email come with it, only to contact them about the app.
   Email hello@dontbemichael.com to be removed.
 - Copy on every file that opens in a tab: an email draft or a blog post pastes with its headings,

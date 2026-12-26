@@ -41,6 +41,11 @@ export interface CompanyProfile {
    *  or the card on Needs you said so and they went on; unset on an office set
    *  up before that, which sends neither until its owner answers. */
   ownerContact?: 'yes' | 'no';
+  /** The share box (shareInfo.ts): whether the makers of the app get the
+   *  business details at all. Set only where setup asks (the EU, the UK,
+   *  Norway, Iceland, Liechtenstein); unset everywhere else and on an office
+   *  set up before the box, which are counted as before (owner, 2026-12-26). */
+  shareInfo?: 'yes' | 'no';
   legalName?: string;
   entityType?: EntityType;
   phone?: string;
@@ -129,6 +134,7 @@ export function cleanCompanyProfile(raw: unknown): CompanyProfile {
     industryGroup: industryId(o.industryGroup),
     industryAsked: o.industryAsked === true ? true : undefined,
     ownerContact: o.ownerContact === 'yes' || o.ownerContact === 'no' ? o.ownerContact : undefined,
+    shareInfo: o.shareInfo === 'yes' || o.shareInfo === 'no' ? o.shareInfo : undefined,
     legalName: clean(o.legalName),
     entityType: (ENTITY_TYPES as readonly string[]).includes(o.entityType as string) ? o.entityType as EntityType : undefined,
     phone: clean(o.phone),

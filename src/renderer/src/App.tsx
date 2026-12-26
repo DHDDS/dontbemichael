@@ -374,9 +374,10 @@ export function App() {
   const columnW = railed ? RAIL_W : sidebarWidth;
   // While wide the office and the bottom bar are out of reach (WD13). The
   // wide 1:1 leaves the right column live beside it (owner, 2026-10-17).
-  useEffect(() => { stageRef.current?.toggleAttribute('inert', wide || dockWide); }, [wide, dockWide]);
-  // A wide Needs you card puts the office out of reach the same way.
-  useEffect(() => { if (cardWide && !wide && !dockWide) stageRef.current?.toggleAttribute('inert', true); }, [cardWide, wide, dockWide]);
+  // A wide Needs you card puts the office out of reach the same way. One effect
+  // for all three: a second one that only switched it on left a file opened
+  // from a wide card taking no clicks (wide-card-office-stuck.md).
+  useEffect(() => { stageRef.current?.toggleAttribute('inert', wide || dockWide || cardWide); }, [wide, dockWide, cardWide]);
   // The floor and the right column wait while the office opens at launch
   // (owner, 2026-10-30). The floor alone, not stageRef: the Clocking in card
   // lives beside it there, and inert would hide it from a screen reader. Top

@@ -61,7 +61,7 @@ Considered: `inert` as a prop on the stage's `div` instead of an effect. Equally
 |---|---|---|---|---|---|
 | W1 (review) | The stage is inert only while something is wide (DESIGN.md 7.6, needs-you-card-wide.md) | Two effects, one never clears | One effect from all three | approved mechanic | Owner's standing rule, 2026-10-27: small mechanics follow the recommendation |
 | W2 (review) | Review mode | none | Hold scope | approved mechanic | Same rule; a one cause bug fix |
-| W3 (owner) | When it ships | Unreleased work is the EU share box, which waits for the website's privacy words | Release this fix first, on its own | for the ship step | Asked at ship; does not block building |
+| W3 (owner) | When it ships | Unreleased work is the EU share box, which waits for the website's privacy words | Released together with the EU share box | approved | Owner, 2026-12-26: "all will go toghether" |
 
 ## The eleven sections
 

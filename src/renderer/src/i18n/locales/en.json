@@ -1431,6 +1431,13 @@
     "graphIntroShort": "Each circle is a person, each line the messages between them. Click a person to open their memory; drag to pin.",
     "pulse": "Pulse"
   },
+  "find": {
+    "count": "{{at}} of {{total}}",
+    "none": "No matches",
+    "next": "Next match",
+    "previous": "Previous match",
+    "clear": "Clear the search"
+  },
   "fileTab": {
     "close": "Close {{name}}",
     "office": "Office",
@@ -1444,6 +1451,10 @@
     "tooLarge": "Too large to show here",
     "unreadable": "Can't show this file here",
     "rows": "Showing {{shown}} of {{total}} rows",
+    "rowsFound_one": "Showing {{shown}} of {{total}} rows, and {{found}} more that matches",
+    "rowsFound_other": "Showing {{shown}} of {{total}} rows, and {{found}} more that match",
+    "rowsLeft": "Showing {{shown}} of {{total}} rows, and {{found}} more that match. {{left}} more also match: open the file in its app to see them.",
+    "find": "Find in file",
     "opened": "{{name}} opened"
   },
   "companyProfile": {
@@ -3454,6 +3465,8 @@
   "emailTab": {
     "openEmail": "Open the email: {{words}}",
     "openInGmail": "Open in Gmail",
+    "find": "Find in email",
+    "cantFind": "Can't search this email",
     "opening": "Opening the email",
     "noSubject": "(no subject)",
     "from": "From",

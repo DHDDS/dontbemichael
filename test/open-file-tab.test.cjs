@@ -306,8 +306,18 @@ test('an Excel workbook shows as a table per sheet, long cells wrapping, and cop
   ], 'a line break inside a cell (U+2028 from the reader) stays in its cell');
 
   const view = read('src/renderer/src/components/FileTabView.tsx');
-  assert.match(view, /\} else if \(read\.kind === 'sheet'\) \{[\s\S]*?<CsvTable rows=\{x\.rows\} wrap \/>/);
+  assert.match(view, /\} else if \(read\.kind === 'sheet'\) \{[\s\S]*?<CsvTable rows=\{x\.rows\} words=\{words\} wrap \/>/);
   assert.match(view, /maxWidth: 320 \}/, 'a long cell wraps in its column');
   assert.match(view, /\} else if \(kind === 'sheet'\) \{[\s\S]*?if \(sheets\?\.length === 1\) data = tableCopy\(sheets\[0\]\.rows\);/, 'Copy gives the sheet as rows');
   assert.match(read('src/main/fs.ts'), /kind: kind === 'excel' \? 'sheet' : 'document'/);
+});
+
+test('a long table is searched past the rows it shows', () => {
+  const { rowsFound, CSV_ROW_LIMIT } = loadTs('src/renderer/src/components/delimited.ts');
+  const rows = Array.from({ length: 5000 }, (_, i) => [`Row ${i}`, i === 4200 ? 'Special Order' : '', i % 2 ? 'paid' : 'open']);
+  assert.deepEqual(rowsFound(rows, CSV_ROW_LIMIT, 'special order'), [4200]);
+  assert.equal(rowsFound(rows, CSV_ROW_LIMIT, 'paid').length, 2000);
+  assert.deepEqual(rowsFound(rows, CSV_ROW_LIMIT, ''), []);
+  assert.deepEqual(rowsFound(rows, CSV_ROW_LIMIT, 'order paid'), [], 'two cells never join');
+  assert.deepEqual(rowsFound(rows.slice(0, 900), CSV_ROW_LIMIT, 'paid'), []);
 });

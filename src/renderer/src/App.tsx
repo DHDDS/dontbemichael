@@ -6,6 +6,7 @@ import { StudioStage } from '@/scene/studio/StudioStage';
 import { TasksKanban } from '@/components/TasksKanban';
 import { PulseView } from '@/components/pulse/PulseView';
 import { FileTabView } from '@/components/FileTabView';
+import { useFindKeys } from '@/components/FindBox';
 import { CaseStudyScreen } from '@/components/pulse/CaseStudyScreen';
 import { DictionaryView } from '@/components/DictionaryView';
 import { WordPop } from '@/components/WordPop';
@@ -349,6 +350,8 @@ export function App() {
   // The Case study tab fills the window like Pulse (case-study-tab.md, D1),
   // and so does the dictionary's (dictionary-screen.md).
   const barHidden = floorView === 'pulse' || floorView === 'file' || floorView === 'case-study' || floorView === 'dictionary';
+  // Cmd+F goes to the search box of whatever the stage shows (find-in-file.md).
+  useFindKeys();
   const columnRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const lastColumnMode = useRef<'board' | 'person'>('board');

@@ -557,6 +557,14 @@ States in `ink-3`: "Reading…", "Not found" (no actions), "Empty file", "Too la
 here" or "Can't show this file here" with Open in app (Show in Finder for JSON). The view
 re-reads the file within a second of a change while shown, keeping the scroll.
 
+Find (docs/designs/find-in-file.md): a box in the header, before Copy, on every open file with
+words and every open email. `cth-find`: 28 px high, `card` on an `line-input` hairline, 220 px,
+320 px once used, search icon, then "3 of 40" or "No matches" (`ink-3`, 11.5), ↑, ↓ and ✕ as 22 px
+buttons. Every match is `#FFE3A3` with `#14131C` words in both themes; the current one `#F2A93B` and
+underlined, so color is never the only sign. Cmd+F goes to it from anywhere on the tab, and on Tasks
+and the Dictionary to the search box they have (`data-find-box`). A table that shows 1,000 of its rows
+adds the matching ones under a 2 px line and says so in its last line.
+
 The case study and the business dictionary (§7.27c) open as a tab of their own in the same
 form (`PageTab`). The dictionary's comes first after the hairline and never shrinks.
 

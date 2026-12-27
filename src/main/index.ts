@@ -158,6 +158,7 @@ import { agyMailServer } from './agyMail';
 import { MailService, MailError, GoogleAccountMailError, GOOGLE_MAIL_REFUSED, handleMailRequest, saveGmailSignIn, saveMailbox, removeMailbox, setMailboxKeep, setAgentCapabilities, setSendOnly, cannotStoreReason, classifyMailError, type AddMailboxInput } from './mail';
 import { EMAIL_IPC, gmailMessageUrl, parseEmailHref, type OpenAttachmentResult, type OriginalFailure, type OriginalResult } from '../shared/emailLink';
 import { fetchableUrl, frameNavigationAllowed, remotePictureUrls } from '../shared/emailFrame';
+import { findCommand, type FindCommand } from '../shared/findKeys';
 import { fetchPictures } from './emailPictures';
 import { MailApprovals } from './mailApprovals';
 import { openExternalGuarded } from './openExternal';
@@ -3876,6 +3877,18 @@ function createWindow(): BrowserWindow {
     if (!frameNavigationAllowed(e.url, e.isMainFrame)) e.preventDefault();
   });
 
+  // Cmd+F and Cmd+G (find-in-file.md, rule 5): the page reads them itself, except
+  // while the cursor is inside an email's frame, whose keys it never gets. It
+  // tells the two apart, so every press is passed on and none is taken here.
+  // Some presses reach only the menu (Cmd+G on a Mac) and some only this.
+  win.webContents.on('before-input-event', (_e, input) => {
+    if (input.type !== 'keyDown') return;
+    const command = findCommand(input, process.platform === 'darwin');
+    if (!command) return;
+    findKey = { command, at: Date.now() };
+    win.webContents.send('find:command', command, true);
+  });
+
   // Right-click on a web or email link offers "Copy link address": a named link
   // shows a name, so selecting its text never copies the address. Nothing else
   // gets a menu.
@@ -3977,9 +3990,22 @@ const reporter = createReporter<BrowserWindow>({
   warn: (step, error) => console.warn(`[report] ${step} failed:`, error)
 });
 
+/** The Find key pressed last: the menu can fire for that same press, a moment
+ *  later. A different command, or a later one, is a press of its own. */
+let findKey: { command: FindCommand; at: number } | null = null;
+
 /** Build + install the application menu: standard role-based items so
  *  copy/paste/quit work per platform, trimmed to what an office owner uses. */
 function installAppMenu(): void {
+  // Named here so an owner can find them. The keys themselves are read by the
+  // window (createWindow), so a press the menu also hears is not done twice.
+  const find = (label: string, accelerator: string, command: FindCommand): Electron.MenuItemConstructorOptions => ({
+    label, accelerator, registerAccelerator: false,
+    click: (_item, focused) => {
+      if (findKey?.command === command && Date.now() - findKey.at < 100) return;
+      (focused instanceof BrowserWindow ? focused : mainWindow)?.webContents.send('find:command', command, false);
+    }
+  });
   const isMac = process.platform === 'darwin';
   // Quit reads "Close Office" and Hide reads "Hide Office": "Quit Don't Be
   // Michael" put "Quit" and "Don't" side by side, which read as a double
@@ -4036,7 +4062,11 @@ function installAppMenu(): void {
         { role: 'cut' as const, registerAccelerator: false },
         { role: 'copy' as const, registerAccelerator: false },
         { role: 'paste' as const, registerAccelerator: false },
-        { role: 'selectAll' as const, registerAccelerator: false }
+        { role: 'selectAll' as const, registerAccelerator: false },
+        { type: 'separator' as const },
+        find('Find', 'CmdOrCtrl+F', 'find'),
+        find('Find Next', 'CmdOrCtrl+G', 'next'),
+        find('Find Previous', 'CmdOrCtrl+Shift+G', 'previous')
       ]
     },
     {

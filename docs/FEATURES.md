@@ -534,6 +534,10 @@ moving, and brings you only the decisions that need you.
   Europe is running, never which one. The box never affects failure reports.
   The owner's name and public email come with it, only to contact them about the app.
   Email hello@dontbemichael.com to be removed.
+- Find words in an open file or email: a search box in the header marks every match, says "3 of 40"
+  and steps through them. Cmd+F (Ctrl+F on Windows and Linux) goes to it, and to the search box on
+  Tasks and in the Dictionary. Capitals, accents and thousands commas never matter, and a long
+  spreadsheet is searched past the 1,000 rows it shows.
 - Copy on every file that opens in a tab: an email draft or a blog post pastes with its headings,
   bold, lists and links into Gmail, Outlook, Google Docs or WordPress, and as clean words with no
   Markdown marks into a plain box such as LinkedIn. A spreadsheet pastes as real cells, a picture

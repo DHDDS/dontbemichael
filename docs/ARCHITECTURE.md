@@ -402,6 +402,10 @@ src/
     toolChanges.ts           which of the app's own tools changed since a member last started, for one that resumes
     ontologyWords.ts         finds dictionary words in a text, which rules use a term, and the dictionary's search
                              (docs/designs/dictionary-screen.md)
+    findText.ts              finds words in an open file or email, forgiving capitals, accents and thousands commas;
+                             findKeys.ts is its shortcuts (docs/designs/find-in-file.md)
+    shareInfo.ts             the share box: which countries are asked first, and the owner's answer
+                             (docs/designs/eu-share-checkbox.md)
     caseStudy.ts             the case study page (docs/designs/case-study.md): its facts, the draft prompt and its
                              reading, and the one page renderer the preview and the PDF share; every number is a Pulse figure
     jsonReply.ts             reads a hidden model call's JSON answer the forgiving way (issues 676, 677, 883): the hire
@@ -525,6 +529,9 @@ src/
                              (markdown/remarkFileChips.ts finds them); FileTabView shows an opened file in its tab,
                              full paths in it as chips (store/fileTabs.ts keeps the tabs; docs/designs/open-file-tab.md); a team folder named on a
                              card is a chip too (markdown/remarkFolderChips.ts, FolderChip)
+    FindBox.tsx              the search box on an open file or email and its keys; findInPage.ts marks a file's matches
+                             without touching the page, emailFind.ts puts an email's into its locked frame
+                             (docs/designs/find-in-file.md)
     OfficeBreakNotice,       the office break's card on Ask me and its chip in the top bar
     SilentEngine,            the Not reporting cards on Needs you, the amber tag on a member's pod and panel, and
                              the line above its panel's tabs (branding/DESIGN.md 7.6b)

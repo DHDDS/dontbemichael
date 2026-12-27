@@ -8,6 +8,8 @@ Don't Be Michael keeps its own version line, starting at 0.0.1.
 
 ## [Unreleased]
 
+## [0.7.5] (2026-12-27)
+
 ### Added
 - **Setup asks first in the EU.** Setting up an office in the EU, the UK, Norway, Iceland or Liechtenstein shows an empty box under the country: tick it to share your business details, name and public email with the makers of the app. Setup goes on either way. Without a tick none of it is sent; the app only counts that one more office in Europe is running, never which one. The same box is in Settings, Company profile, so you can stop at any time. Offices already set up and other countries work as before, and error reports are not affected.
 - **Find words in an open file or email.** A search box in the header marks every match, counts them and steps through them. Cmd+F (Ctrl+F on Windows and Linux) goes to it, and to the search box on Tasks and in the Dictionary. Capitals, accents and thousands commas never matter, and a long spreadsheet is searched past the 1,000 rows it shows.

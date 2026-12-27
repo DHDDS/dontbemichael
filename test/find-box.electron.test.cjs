@@ -128,6 +128,15 @@ test('typed words and the email itself can not become more than marked text', { 
   assert.ok(!/<base[^>]*href/.test(moves.doc));
 });
 
+test('an email that hides a great many matches is marked up to a limit, and says there are more', { timeout: 60000 }, async () => {
+  // Value: protects=a sender can't freeze the app of an owner who searches their email; fails_when=every match gets its own mark however many there are, or the count hides that some are left out; why_new=0.7.5 ship review; seam=real window, 60,000 hidden words; no_claim=how long a huge email takes to open
+  const { flood, many, mail } = await results();
+  assert.deepEqual([flood.count, flood.more], [5000, true]);
+  assert.ok(flood.grew < 1_000_000, `the page grew by ${flood.grew}`);
+  assert.equal(mail.more, false);
+  assert.equal(many.says, '1 of 5,000+');
+});
+
 test('each step moves the open email to that match, Esc takes the marks off, and the frame stays shut', { timeout: 60000 }, async () => {
   const { tab } = await results();
   const id = (n) => `about:srcdoc#dbm-find-${n}`;

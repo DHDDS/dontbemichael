@@ -47,6 +47,7 @@ app.whenReady().then(async () => {
     out.moves = await mail('<p>rent</p><svg><style><!--</style><meta http-equiv="refresh" content="0;url=https://evil.example"><base href="https://evil.example">--></style></svg>', 'rent');
     out.nothing = await mail('<p>rent</p>', 'zebra');
     out.locked = await mail(letter, 'office', '', true);
+    out.flood = await run('find.flood(60000)');
     await run('find.close(); 0'); await wait(100);
     out.closed = await run("({ all: CSS.highlights.has('cth-find'), now: CSS.highlights.has('cth-find-now') })");
 
@@ -68,6 +69,9 @@ app.whenReady().then(async () => {
     await run("find.key('previous', true); 0"); out.tab.push(await at());
     await press('Escape'); out.tab.push(await at());
     await type('rent'); out.tab.push(await at());
+    await run(`document.querySelector('iframe').closest('body > div').remove(); find.email(${JSON.stringify(`<p>${'rent '.repeat(6000)}</p>`)}); 0`);
+    await wait(400);
+    await run("document.querySelector('.cth-find input').focus(); 0"); await type('rent'); await wait(500); out.many = await at();
     process.stdout.write(`RESULT ${JSON.stringify(out)}\n`);
     if (process.env.FIND_SHOT) fs.writeFileSync(process.env.FIND_SHOT, (await wc.capturePage()).toPNG());
     app.exit(0);

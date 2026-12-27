@@ -1,6 +1,6 @@
 # A box in setup for the information we receive
 
-Status: built 2026-12-26 (T1 to T5), not released yet. Still open: the website's privacy page, live before the release
+Status: built 2026-12-26 (T1 to T5), ships in 0.7.5. Still open: the website's privacy page, live before the release
 (docs/website-changes.md, 15 to 17), and T6, the privacy lawyer.
 
 ## The ask (owner, 2026-12-26)
@@ -299,7 +299,7 @@ Deferred: none. Rejected: asking existing offices (D4).
 | Threat | Likelihood | Impact | Handled |
 |---|---|---|---|
 | A no is ignored by some other sender | Low | High | One sender exists (`officeCount.ts`); the gate is in the record it builds; test |
-| A typo in the country sends without asking | Medium | Medium | Common names and own language names matched; the rest is by the owner's rule (D1) |
+| A typo in the country sends without asking | Medium | Medium | Common names, own language names, full official names and a country written with its region or code ("England, UK", "Germany (EU)", 0.7.5 ship review) matched; the rest is by the owner's rule (D1) |
 | EU offices set up before this never agreed | Certain | Medium | Accepted by the owner (D4) |
 | We cannot show who agreed | Medium | Medium | `agreed: yes` on the record (A6, D8) |
 | An office that unticks is recognised by timing | Medium while few EU offices run | Medium | Accepted by the owner (D9); not marked as new |

@@ -287,7 +287,7 @@ export function EmailTabView({ tab }: { tab: FileTab }) {
         {load.status === 'ok' && (
           <FindBox
             label={t('emailTab.find')}
-            found={answered && shownMarks ? { count: shownMarks.count, at } : null}
+            found={answered && shownMarks ? { count: shownMarks.count, at, more: shownMarks.more } : null}
             problem={answered && !shownMarks ? t('emailTab.cantFind') : undefined}
             onWords={search}
             onStep={stepMatch}

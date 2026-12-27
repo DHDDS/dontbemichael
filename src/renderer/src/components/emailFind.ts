@@ -15,12 +15,17 @@ import { findText, readPieces } from '@shared/findText';
 export interface MarkedEmail {
   doc: string;
   count: number;
+  /** The email has more matches than are marked. */
+  more: boolean;
   /** The address of match `n`, 0 first. */
   target: (n: number) => string;
   /** The address where no mark shows, for a search that was cleared. */
   off: string;
 }
 
+/** A sender can hide any number of words in an email, and every mark is an
+ *  element of its own: past this many, the rest stay unmarked. */
+const MARKS_MAX = 5000;
 const PROLOGUE = '<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="';
 const NOT_WORDS = new Set(['STYLE', 'TITLE', 'SCRIPT', 'TEMPLATE', 'TEXTAREA', 'SELECT', 'XMP', 'IFRAME', 'NOEMBED', 'NOFRAMES', 'PLAINTEXT', 'SVG', 'MATH', 'OBJECT', 'VIDEO', 'AUDIO']);
 /** The usual hidden preview line. A style sheet can hide text too; that is not seen here. */
@@ -33,7 +38,8 @@ const skip = (n: Node): boolean => n instanceof Element && (NOT_WORDS.has(n.node
 export function markEmail(html: string, words: string): MarkedEmail | null {
   const page = new DOMParser().parseFromString(html, 'text/html');
   const { pieces, nodes } = readPieces<Node>(page.documentElement, skip);
-  const found = findText(pieces, words);
+  const all = findText(pieces, words);
+  const found = all.slice(0, MARKS_MAX);
   // An email can carry the app's own names, by chance or on purpose.
   let name = 'dbm-find';
   while (html.includes(name)) name += '-x';
@@ -79,5 +85,5 @@ export function markEmail(html: string, words: string): MarkedEmail | null {
   const doc = `${page.doctype ? '<!DOCTYPE html>' : ''}${page.documentElement.outerHTML}`;
   // The policy must still be the first thing read, before any of the email.
   if (!doc.slice(doc.indexOf('<head>') + 6).startsWith(PROLOGUE) || doc.indexOf('<meta') !== doc.indexOf(PROLOGUE)) return null;
-  return { doc, count: found.length, target: (n) => `about:srcdoc#${name}-${n}`, off: `about:srcdoc#${name}-off` };
+  return { doc, count: found.length, more: all.length > found.length, target: (n) => `about:srcdoc#${name}-${n}`, off: `about:srcdoc#${name}-off` };
 }

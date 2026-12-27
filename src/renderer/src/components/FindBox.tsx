@@ -19,8 +19,8 @@ export interface FindBoxProps {
   /** "Find in file", or in an email. */
   label: string;
   /** Matches found, and which one is current (0 first). Null while there are no
-   *  words, or before the first answer. */
-  found: { count: number; at: number } | null;
+   *  words, or before the first answer. `more`: there are others past the count. */
+  found: { count: number; at: number; more?: boolean } | null;
   /** Said in place of the count, when the page can't be searched. */
   problem?: string;
   onWords: (words: string) => void;
@@ -58,7 +58,7 @@ export function FindBox({ label, found, problem, onWords, onStep }: FindBoxProps
     return () => { el?.removeEventListener(STEP, on); clearTimeout(timer.current); };
   }, []);
 
-  const says = !typed.trim() ? '' : problem ?? (!found ? '' : found.count ? t('find.count', { at: (found.at + 1).toLocaleString(), total: found.count.toLocaleString() }) : t('find.none'));
+  const says = !typed.trim() ? '' : problem ?? (!found ? '' : found.count ? t('find.count', { at: (found.at + 1).toLocaleString(), total: `${found.count.toLocaleString()}${found.more ? '+' : ''}` }) : t('find.none'));
   const many = !!found && found.count > 0 && !problem;
   const button = (name: string, icon: 'chevron-up' | 'chevron-down' | 'x', act: () => void, off = false) => (
     <button type="button" className="cth-find-button" aria-label={name} title={name} disabled={off} onClick={act}><Icon name={icon} size={0.8} /></button>

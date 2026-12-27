@@ -43,8 +43,8 @@ runs on your computer.
 > brings you only the calls that need you.
 
 > [!TIP]
-> **New in 0.7.4: a question you skip comes straight back.** Only you put one off. The team can also
-> book repeating events, and your business dictionary now reads like a handbook.
+> **New in 0.7.5: find words in any open file or email.** Press Cmd+F, or use the search box at the top.
+> Long files open fast too, and setup asks first before sharing business details in the EU and the UK.
 
 ## Contents
 

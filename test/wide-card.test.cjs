@@ -124,13 +124,28 @@ test('App: the center host, the dimmed office and the outside click', () => {
   const app = read('src/renderer/src/App.tsx');
   assert.match(app, /<div id=\{CARD_CENTER_ID\}/, 'the host');
   assert.match(app, /#\$\{CARD_CENTER_ID\}, \.cth-splitter/, 'a click in the card is not outside the column');
-  assert.match(app, /if \(cardWide && !wide && !dockWide\) stageRef\.current\?\.toggleAttribute\('inert', true\)/, 'the office is out of reach');
   assert.match(app, /\{cardWide && !wide && !dockWide && <div aria-hidden className="cth-wide-scrim"/, 'and dimmed');
   assert.match(app, /const railed = minimized \|\| cardStripOn;/, 'the strip in a small window');
   assert.match(app, /\{columnShown && railed && <NeedsYouRail \/>\}/, 'drawn for it');
   assert.match(app, /role="status" aria-live="polite"/, 'the closed card\'s line is read out');
   const rail = read('src/renderer/src/shell/NeedsYouRail.tsx');
   assert.match(rail, /setWideCard\(null, \{ back: true \}\)/, 'the strip sends the card back');
+});
+
+test('the office is out of reach only while something is wide, and comes back every time', () => {
+  // Value: protects=the office, Tasks and file tabs take clicks again once a wide card leaves; fails_when=a second effect sets the stage inert, or the one effect misses a value it reads (a file opened from a wide card left the tab taking no click, owner 2026-12-26); why_new=the old pin asked for the faulty line; seam=source pin, no DOM harness; no_claim=when the launch lock lets go
+  const app = read('src/renderer/src/App.tsx');
+  assert.ok(app.includes("useEffect(() => { stageRef.current?.toggleAttribute('inert', wide || dockWide || cardWide); }, [wide, dockWide, cardWide]);"), 'one effect, from all three');
+  assert.equal((app.match(/stageRef\.current\?\.(toggleAttribute|setAttribute|removeAttribute)\(/g) ?? []).length, 1, 'nothing else sets it');
+  // Every inert effect in App: always on or off from what it reads, and run again when any of it changes.
+  const effects = [...app.matchAll(/useEffect\(\(\) => \{([^\n]*?)toggleAttribute\('inert', ([^)]*)\);? \}, \[([^\]]*)\]\);/g)];
+  assert.equal(effects.length, (app.match(/toggleAttribute\('inert'/g) ?? []).length, 'each has the one line shape');
+  for (const [line, before, value, deps] of effects) {
+    assert.doesNotMatch(before, /\bif\b|return/, `no way around it: ${line}`);
+    const names = value.match(/[A-Za-z]\w*/g) ?? [];
+    assert.ok(names.length && !names.includes('true'), `a value, never a fixed on: ${line}`);
+    for (const n of names) assert.ok(deps.split(', ').includes(n), `${n} runs it again: ${line}`);
+  }
 });
 
 test('wide is never remembered and is cleared by the other wide views (3A, E2)', () => {

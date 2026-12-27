@@ -1,5 +1,4 @@
-- **A question you skip comes straight back.**
-- Your business dictionary reads like a handbook, and saves as a PDF.
-- The team can book repeating calendar events.
-- Calendar cards show the date and time, and take your changes.
-- Names say which department they are.
+- **Find words in an open file or email with Cmd+F.**
+- Long files open in about a second.
+- The office takes clicks again after a wide Needs you card.
+- Setup asks before sharing business details in the EU and the UK.

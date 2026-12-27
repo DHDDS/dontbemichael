@@ -6,6 +6,7 @@ import { StudioStage } from '@/scene/studio/StudioStage';
 import { TasksKanban } from '@/components/TasksKanban';
 import { PulseView } from '@/components/pulse/PulseView';
 import { FileTabView } from '@/components/FileTabView';
+import { useFindKeys } from '@/components/FindBox';
 import { CaseStudyScreen } from '@/components/pulse/CaseStudyScreen';
 import { DictionaryView } from '@/components/DictionaryView';
 import { WordPop } from '@/components/WordPop';
@@ -349,6 +350,8 @@ export function App() {
   // The Case study tab fills the window like Pulse (case-study-tab.md, D1),
   // and so does the dictionary's (dictionary-screen.md).
   const barHidden = floorView === 'pulse' || floorView === 'file' || floorView === 'case-study' || floorView === 'dictionary';
+  // Cmd+F goes to the search box of whatever the stage shows (find-in-file.md).
+  useFindKeys();
   const columnRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const lastColumnMode = useRef<'board' | 'person'>('board');
@@ -374,9 +377,10 @@ export function App() {
   const columnW = railed ? RAIL_W : sidebarWidth;
   // While wide the office and the bottom bar are out of reach (WD13). The
   // wide 1:1 leaves the right column live beside it (owner, 2026-10-17).
-  useEffect(() => { stageRef.current?.toggleAttribute('inert', wide || dockWide); }, [wide, dockWide]);
-  // A wide Needs you card puts the office out of reach the same way.
-  useEffect(() => { if (cardWide && !wide && !dockWide) stageRef.current?.toggleAttribute('inert', true); }, [cardWide, wide, dockWide]);
+  // A wide Needs you card puts the office out of reach the same way. One effect
+  // for all three: a second one that only switched it on left a file opened
+  // from a wide card taking no clicks (wide-card-office-stuck.md).
+  useEffect(() => { stageRef.current?.toggleAttribute('inert', wide || dockWide || cardWide); }, [wide, dockWide, cardWide]);
   // The floor and the right column wait while the office opens at launch
   // (owner, 2026-10-30). The floor alone, not stageRef: the Clocking in card
   // lives beside it there, and inert would hide it from a screen reader. Top

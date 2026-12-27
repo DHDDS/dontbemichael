@@ -7,8 +7,9 @@
  * Main reads it after the same folder check as Open, and the tab re-reads it within
  * a second of a change on disk while it is shown (E1), keeping the scroll.
  * Copy puts it on the clipboard ready to paste (docs/designs/copy-document.md).
+ * The box in the header finds words in it (docs/designs/find-in-file.md).
  */
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { OPEN_EXTENSIONS, extensionOf } from '@shared/askFiles';
 import { FileText } from './FileChip';
@@ -17,9 +18,11 @@ import type { FileTab } from '@/store/fileTabs';
 import { PixelButton } from './PixelButton';
 import { groupName } from './fieldText';
 import { EmailTabView } from './EmailTabView';
-import { CSV_ROW_LIMIT, parseDelimited, parseSheets } from './delimited';
+import { CSV_ROW_LIMIT, parseDelimited, parseSheets, rowsFound } from './delimited';
 import { cleanCopy, onePost, copyPicture, encodeShownPicture, escapeHtml, tableCopy, type CopyData, type CopyResult } from './fileTabCopy';
 import { BidiText } from '@/markdown/BidiText';
+import { FindBox } from './FindBox';
+import { canFindInPage, useFindInPage } from './findInPage';
 
 type Read =
   | { status: 'reading' }
@@ -93,6 +96,16 @@ function FileTabBody({ tab }: { tab: FileTab }) {
   }, [tab.id, tab.who]);
 
   useEffect(() => { setPosts(postTexts().length); }, [read]);
+
+  // The words being searched for; the box goes, and they with it, when there is
+  // nothing to search (find-in-file.md). Never saved.
+  const [words, setWords] = useState('');
+  const canFind = read.status === 'ok' && read.kind !== 'image' && read.size > 0 && canFindInPage();
+  useEffect(() => { if (!canFind) setWords(''); }, [canFind]);
+  const { found, step } = useFindInPage(scroller, words);
+  // Read once per file, not again on every step of a search.
+  const csv = useMemo(() => (read.status === 'ok' && read.kind === 'csv' ? parseDelimited(read.text ?? '', extensionOf(tab.id) === 'tsv' ? '\t' : ',') : null), [read, tab.id]);
+  const sheets = useMemo(() => (read.status === 'ok' && read.kind === 'sheet' ? parseSheets(read.text ?? '')?.filter((x) => x.rows.length) : undefined), [read]);
 
   useEffect(() => {
     mounted.current = true;
@@ -202,18 +215,16 @@ function FileTabBody({ tab }: { tab: FileTab }) {
     const slash = Math.max(tab.id.lastIndexOf('/'), tab.id.lastIndexOf('\\'));
     body = <FileText source={read.text ?? ''} who={tab.who} variant="document" root={tab.id.slice(0, slash)} baseRel={tab.id.slice(slash + 1)} />;
   } else if (read.kind === 'csv') {
-    const rows = parseDelimited(read.text ?? '', extensionOf(tab.id) === 'tsv' ? '\t' : ',');
-    body = rows && rows.length ? <CsvTable rows={rows} /> : <Mono text={read.text ?? ''} />;
+    body = csv && csv.length ? <CsvTable rows={csv} words={words} /> : <Mono text={read.text ?? ''} />;
   } else if (read.kind === 'sheet') {
     // A workbook: a table per sheet, under its name, long cells wrapping in
     // their column (owner, 2026-12-01).
-    const sheets = parseSheets(read.text ?? '')?.filter((x) => x.rows.length);
     body = sheets?.length ? (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
         {sheets.map((x, i) => (
           <section key={i} aria-label={x.name}>
             <h3 dir="auto" style={{ ...groupName, margin: '0 0 8px' }}>{x.name}</h3>
-            <CsvTable rows={x.rows} wrap />
+            <CsvTable rows={x.rows} words={words} wrap />
           </section>
         ))}
       </div>
@@ -228,15 +239,16 @@ function FileTabBody({ tab }: { tab: FileTab }) {
   return (
     <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
       <div style={{
-        display: 'flex', alignItems: 'center', gap: 10, padding: '12px 20px',
+        display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 10, padding: '12px 20px',
         borderBottom: '1px solid var(--cth-line)', background: 'var(--cth-card)'
       }}>
-        <div style={{ minWidth: 0, flex: 1 }}>
+        <div style={{ minWidth: 0, flex: '1 1 140px' }}>
           <div ref={title} tabIndex={-1} dir="auto" style={{ fontSize: 14, fontWeight: 600, color: 'var(--cth-ink)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', outline: 'none' }}><BidiText text={tab.title} /></div>
           {where && (
             <div dir="auto" title={`⁨${tab.id}⁩`} style={{ fontSize: 12, color: 'var(--cth-ink-3)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{where}</div>
           )}
         </div>
+        {canFind && <FindBox label={t('fileTab.find')} found={found} onWords={setWords} onStep={step} />}
         {read.status === 'ok' && read.size > 0 && (
           <PixelButton variant="secondary" size="sm" onClick={() => void copyTab()} disabled={copy === 'busy'}>
             {/* All three words share one cell, so the button keeps the widest one's width. */}
@@ -269,13 +281,16 @@ function Mono({ text }: { text: string }) {
   );
 }
 
-/** A document's words, one paragraph to a line, at a width that reads well. */
 /** `wrap`: a cell's text wraps inside a column of at most 320 px, for a
- *  workbook whose cells hold sentences (a CRM's policies and notes). */
-function CsvTable({ rows, wrap }: { rows: string[][]; wrap?: boolean }) {
+ *  workbook whose cells hold sentences (a CRM's policies and notes).
+ *  `words`: rows past the ones shown that hold them are added while searching,
+ *  so the search never says no about a row it did not look at. */
+const CsvTable = memo(function CsvTable({ rows, words, wrap }: { rows: string[][]; words: string; wrap?: boolean }) {
   const { t } = useTranslation();
-  const [head, ...rest] = rows;
-  const shown = rest.slice(0, CSV_ROW_LIMIT);
+  const { head, rest, shown } = useMemo(() => { const [first, ...others] = rows; return { head: first, rest: others, shown: others.slice(0, CSV_ROW_LIMIT) }; }, [rows]);
+  const hits = useMemo(() => rowsFound(rest, CSV_ROW_LIMIT, words), [rest, words]);
+  const more = hits.slice(0, CSV_ROW_LIMIT);
+  const numbers = { shown: CSV_ROW_LIMIT.toLocaleString(), total: rest.length.toLocaleString(), found: more.length.toLocaleString() };
   const cell = wrap
     ? { padding: '6px 10px', borderBottom: '1px solid var(--cth-line)', textAlign: 'start' as const, verticalAlign: 'top' as const, whiteSpace: 'pre-wrap' as const, overflowWrap: 'anywhere' as const, minWidth: 72, maxWidth: 320 }
     : { padding: '6px 10px', borderBottom: '1px solid var(--cth-line)', textAlign: 'start' as const, whiteSpace: 'nowrap' as const };
@@ -291,13 +306,18 @@ function CsvTable({ rows, wrap }: { rows: string[][]; wrap?: boolean }) {
           {shown.map((r, i) => (
             <tr key={i}>{r.map((c, j) => <td key={j} dir="auto" style={cell}>{c}</td>)}</tr>
           ))}
+          {more.map((i, k) => (
+            <tr key={`found-${i}`}>{rest[i].map((c, j) => <td key={j} dir="auto" style={k ? cell : { ...cell, borderTop: '2px solid var(--cth-line-2)' }}>{c}</td>)}</tr>
+          ))}
         </tbody>
       </table>
       {rest.length > CSV_ROW_LIMIT && (
-        <p data-copy="skip" style={{ margin: '10px 0 0', fontSize: 12, color: 'var(--cth-ink-3)' }}>
-          {t('fileTab.rows', { shown: CSV_ROW_LIMIT.toLocaleString(), total: rest.length.toLocaleString() })}
+        <p data-copy="skip" data-find="skip" style={{ margin: '10px 0 0', fontSize: 12, color: 'var(--cth-ink-3)' }}>
+          {!more.length ? t('fileTab.rows', numbers)
+            : hits.length > more.length ? t('fileTab.rowsLeft', { ...numbers, left: (hits.length - more.length).toLocaleString() })
+            : t('fileTab.rowsFound', { ...numbers, count: more.length })}
         </p>
       )}
     </div>
   );
-}
+});

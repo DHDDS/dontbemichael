@@ -20,6 +20,7 @@
  */
 import { cleanCompanyProfile, type CompanyProfile } from './companyProfile';
 import { officeIndustry } from './industries';
+import { SHARE_COUNTRY_NAMES } from './shareInfo';
 
 export const PRIVACY_CHOICES = ['customers', 'staff', 'companies', 'own'] as const;
 export type PrivacyChoiceId = (typeof PRIVACY_CHOICES)[number];
@@ -113,14 +114,7 @@ export function savedChoices(privacy: unknown, oldClasses: unknown): PrivacyChoi
 
 /** Countries whose privacy laws cover a customer's plain name: the EU and EEA,
  *  the UK, Switzerland and Brazil, as owners write them. */
-const STRICT = new Set([
-  'austria', 'österreich', 'at', 'belgium', 'belgië', 'belgique', 'be', 'bulgaria', 'bg', 'croatia', 'hrvatska', 'hr', 'cyprus', 'cy', 'czechia', 'czech republic', 'cz',
-  'denmark', 'danmark', 'dk', 'estonia', 'eesti', 'ee', 'finland', 'suomi', 'fi', 'france', 'fr', 'germany', 'deutschland', 'de', 'greece', 'gr', 'hungary', 'magyarország', 'hu',
-  'ireland', 'republic of ireland', 'éire', 'ie', 'italy', 'italia', 'it', 'latvia', 'lv', 'lithuania', 'lt', 'luxembourg', 'lu', 'malta', 'mt', 'netherlands', 'the netherlands', 'nederland', 'holland', 'nl',
-  'poland', 'polska', 'pl', 'portugal', 'pt', 'romania', 'românia', 'ro', 'slovakia', 'sk', 'slovenia', 'slovenija', 'si', 'spain', 'españa', 'es', 'sweden', 'sverige', 'se',
-  'iceland', 'is', 'liechtenstein', 'li', 'norway', 'norge', 'no', 'switzerland', 'schweiz', 'suisse', 'ch',
-  'united kingdom', 'uk', 'u.k.', 'gb', 'great britain', 'england', 'scotland', 'wales', 'northern ireland', 'brazil', 'brasil', 'br'
-]);
+const STRICT = new Set([...SHARE_COUNTRY_NAMES, 'switzerland', 'schweiz', 'suisse', 'ch', 'brazil', 'brasil', 'br']);
 const key = (v: string | undefined): string => (v ?? '').normalize('NFKC').trim().toLowerCase();
 
 /** Where customers' names start: May go only for a business that said it looks

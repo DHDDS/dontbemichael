@@ -9,7 +9,8 @@ export type IconName =
   | 'bell' | 'folder' | 'terminal' | 'code' | 'web' | 'mcp' | 'sparkle'
   | 'expand' | 'minimize' | 'clock' | 'mic' | 'ledger' | 'info' | 'sidebar'
   | 'image' | 'edit' | 'git' | 'file' | 'sheet' | 'help' | 'external' | 'mail' | 'lock' | 'send'
-  | 'shield' | 'search' | 'book' | 'flag' | 'money' | 'people' | 'briefcase' | 'megaphone' | 'applicant';
+  | 'shield' | 'search' | 'book' | 'flag' | 'money' | 'people' | 'briefcase' | 'megaphone' | 'applicant'
+  | 'chevron-up' | 'chevron-down';
 
 /** Each icon is one or more path `d` strings on a 24 unit grid. */
 const paths: Record<IconName, string[]> = {
@@ -22,6 +23,8 @@ const paths: Record<IconName, string[]> = {
   x: ['M18 6 6 18', 'M6 6l12 12'],
   check: ['M20 6 9 17l-5-5'],
   'arrow-right': ['M5 12h14', 'M12 5l7 7-7 7'],
+  'chevron-up': ['m6 15 6-6 6 6'],
+  'chevron-down': ['m6 9 6 6 6-6'],
   pause: ['M8 5v14', 'M16 5v14'],
   play: ['M7 4.5v15l12-7.5z'],
   bell: ['M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9', 'M10.3 21a1.9 1.9 0 0 0 3.4 0'],

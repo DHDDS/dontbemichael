@@ -2,6 +2,7 @@ import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Field as SharedField, Panel, requiredMark } from './fieldText';
 import { IndustrySelect } from './IndustrySelect';
+import { InfoTip } from './InfoTip';
 import { PixelButton } from './PixelButton';
 import { StreetField } from './StreetField';
 import { SocialLinks } from './SocialLinks';
@@ -10,6 +11,7 @@ import { LanguagesPicker } from './LanguagesPicker';
 import { currencyOptions } from '@shared/currencies';
 import { CONTACT_EMAIL } from '@shared/appName';
 import type { IndustryAsk } from '@shared/industries';
+import { asksToShare, shareAnswer } from '@shared/shareInfo';
 import {
   ENTITY_TYPES, SERVICE_AREAS,
   type CompanyAddress, type CompanyProfile, type RequiredProfileField
@@ -33,6 +35,10 @@ export interface CompanyProfileFieldsProps {
   /** Say that the owner's name and public email go to the makers of the app:
    *  in setup, and in Settings once that is so (ownerContact). */
   contact?: boolean;
+  /** Setup only: in the countries that need the owner's yes, ask for it under
+   *  the country (shareInfo.ts). Settings shows the box to an office that has
+   *  an answer, whatever its country is now. */
+  askShare?: boolean;
   /** Setup only: it does not go on without the public email. */
   emailRequired?: boolean;
   /** The business type, for the order of the industry list. */
@@ -76,7 +82,7 @@ function supported(kind: 'timeZone' | 'currency'): string[] {
   } catch { return []; }
 }
 
-export function CompanyProfileFields({ value, onChange, parts, asks = 'nothing', contact = false, emailRequired = false, businessType, teamOffer, missing = [], onOpenKnowledge, businessName }: CompanyProfileFieldsProps) {
+export function CompanyProfileFields({ value, onChange, parts, asks = 'nothing', contact = false, askShare = false, emailRequired = false, businessType, teamOffer, missing = [], onOpenKnowledge, businessName }: CompanyProfileFieldsProps) {
   const { t, i18n } = useTranslation();
   const timeZones = useMemo(() => supported('timeZone'), []);
   const currencies = useMemo(() => supported('currency'), []);
@@ -95,7 +101,14 @@ export function CompanyProfileFields({ value, onChange, parts, asks = 'nothing',
   const miss = (f: RequiredProfileField) => missing.includes(f);
   const text = (v: string | undefined) => v ?? '';
   const orUndefined = (v: string) => (v.trim() ? v : undefined);
-  const told = contact ? { hint: t('companyProfile.contactNote'), info: t('companyProfile.contactInfo', { email: CONTACT_EMAIL }) } : {};
+  // True while the country is typed: two letters are no code yet, so the box
+  // never flashes on the way to "Denmark".
+  const [typingCountry, setTypingCountry] = useState(false);
+  const share = askShare ? asksToShare(value.address?.country, typingCountry) : value.shareInfo !== undefined;
+  const agreed = value.shareInfo === 'yes';
+  const told = !contact ? {}
+    : share && !agreed ? { hint: t('companyProfile.contactNoteAsk'), info: t('companyProfile.shareInfoTip') }
+      : { hint: t('companyProfile.contactNote'), info: t('companyProfile.contactInfo', { email: CONTACT_EMAIL }) };
 
   // Words once here stay in view until the page closes, so none are ever saved
   // unseen: after another tile is picked, or while they are typed again.
@@ -109,7 +122,7 @@ export function CompanyProfileFields({ value, onChange, parts, asks = 'nothing',
         <>
           <Panel>
           {businessName && (
-            <Field label={t('onboarding.business.nameLabel')} required info={t('onboarding.business.countInfo', { email: CONTACT_EMAIL })}>
+            <Field label={t('onboarding.business.nameLabel')} required info={share ? t('companyProfile.shareInfoTip') : t('onboarding.business.countInfo', { email: CONTACT_EMAIL })}>
               <input value={businessName.value} onChange={(e) => businessName.onChange(e.target.value)}
                 aria-required className="cth-input" style={fieldStyle} />
             </Field>
@@ -166,9 +179,23 @@ export function CompanyProfileFields({ value, onChange, parts, asks = 'nothing',
               <input value={text(value.address?.postalCode)} onChange={(e) => setAddress({ postalCode: orUndefined(e.target.value) })} className="cth-input" style={fieldStyle} />
             </Field>
             <Field label={t('companyProfile.country')} required>
-              <input value={text(value.address?.country)} onChange={(e) => setAddress({ country: orUndefined(e.target.value) })}
+              <input value={text(value.address?.country)} onChange={(e) => { setTypingCountry(true); setAddress({ country: orUndefined(e.target.value) }); }}
+                onBlur={() => setTypingCountry(false)}
                 aria-required aria-invalid={miss('country')} className="cth-input" style={fieldStyle} />
             </Field>
+          </div>
+          {/* Said aloud when it appears: the country above brings it. */}
+          <div role="status" style={share ? { display: 'flex', alignItems: 'flex-start', gap: 6 } : { display: 'contents' }}>
+            {share && (
+              <>
+                <label style={{ display: 'flex', alignItems: 'flex-start', gap: 10, minWidth: 0, cursor: 'pointer', fontSize: 13, lineHeight: '20px', color: 'var(--cth-ink-2)' }}>
+                  <input type="checkbox" checked={agreed} onChange={(e) => onChange(shareAnswer(value, e.target.checked))}
+                    style={{ width: 18, height: 18, flexShrink: 0, margin: '1px 0 0', accentColor: 'var(--cth-ink)' }} />
+                  <span>{t('companyProfile.shareInfo', { email: CONTACT_EMAIL })}</span>
+                </label>
+                <InfoTip text={t('companyProfile.shareInfoTip')} label={t('companyProfile.shareInfoTipLabel')} align="end" />
+              </>
+            )}
           </div>
           </Panel>
         </>

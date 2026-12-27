@@ -3,6 +3,7 @@ import { DEFAULT_HOME, businessHomeCandidates, numberedHomes } from '@shared/off
 import { CompanyProfileFields, localCurrency, localTimeZone } from './CompanyProfileFields';
 import { CareQuestion } from './CareQuestion';
 import { cleanPrivacyChoices, type CareGroup, type PrivacyChoices } from '@shared/privacyRule';
+import { asksToShare, finishAnswer } from '@shared/shareInfo';
 import { cityLine, cleanCompanyProfile, missingDetailFields, missingProfileFields, prefillLegalName, type CompanyProfile, type RequiredProfileField } from '@shared/companyProfile';
 import { asksIndustry, teamFor } from '@shared/industries';
 import { useEffect, useRef, useState } from 'react';
@@ -577,9 +578,10 @@ export function OnboardingWizard({ onComplete, preview, add }: OnboardingWizardP
         businessName: businessName.trim() || undefined,
         businessCity: businessCity.trim() || undefined,
         // Setup said the owner's name and public email go to the makers of the
-        // app. An office continued from its record skipped those steps, so it
-        // keeps its own answer, or is asked on Needs you.
-        companyProfile: { ...cleanCompanyProfile(profile), ...(resuming ? {} : { ownerContact: 'yes' as const }) },
+        // app, or asked first where the law wants a yes (shareInfo.ts). An
+        // office continued from its record skipped those steps, so it keeps its
+        // own answers, or is asked on Needs you.
+        companyProfile: finishAnswer(cleanCompanyProfile(profile), resuming),
         // Who the business looks after sets what the team may ask the internet
         // (shared/privacyRule.ts). Unanswered, customers' names stay in.
         privacy: care ? { care } : undefined,
@@ -790,7 +792,7 @@ export function OnboardingWizard({ onComplete, preview, add }: OnboardingWizardP
                       the office (which-businesses-run-the-office.md, D1). */}
                   <Field
                     label={<>{t('onboarding.business.nameLabel')}{' '}<span style={requiredMark}>{t('companyProfile.required')}</span></>}
-                    info={t('onboarding.business.countInfo', { email: CONTACT_EMAIL })}
+                    info={asksToShare(profile.address?.country) ? t('companyProfile.shareInfoTip') : t('onboarding.business.countInfo', { email: CONTACT_EMAIL })}
                   >
                     <input
                       value={businessName}
@@ -851,6 +853,7 @@ export function OnboardingWizard({ onComplete, preview, add }: OnboardingWizardP
                   parts={['essentials']}
                   asks={industryAsks}
                   contact
+                  askShare
                   businessType={businessType}
                   teamOffer={fitting && { name: fitting.displayName, onUse: () => { setBusinessType(fitting.businessType); setError(undefined); } }}
                   missing={triedBusiness ? profileGaps : []}
@@ -866,7 +869,7 @@ export function OnboardingWizard({ onComplete, preview, add }: OnboardingWizardP
                   {t('onboarding.details.intro', { godName })}
                 </div>
                 {triedDetails && gapNote(detailGaps)}
-                <CompanyProfileFields value={profile} onChange={setProfile} parts={['details', 'hint']} contact emailRequired
+                <CompanyProfileFields value={profile} onChange={setProfile} parts={['details', 'hint']} contact askShare emailRequired
                   missing={triedDetails ? detailGaps : []} />
                 <CareQuestion value={care} onChange={setCare} />
               </>

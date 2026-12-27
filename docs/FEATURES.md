@@ -1,6 +1,6 @@
 # Don't Be Michael: features and changes
 
-Everything the app does today, and every release that got it here (0.0.1 to 0.7.4). Part 1 is
+Everything the app does today, and every release that got it here (0.0.1 to 0.7.5). Part 1 is
 written to be lifted onto the GitHub page and the website as it is; Part 2 is the full list, release
 by release.
 
@@ -529,14 +529,32 @@ moving, and brings you only the decisions that need you.
   your business name, website, city, state, country, kind of business, industry and what you do if
   you typed it, once a week while the office runs, kept in our PostHog account and never sold.
   The business may be listed by name, place, website and logo on dontbemichael.com. Every office is counted; the info icon by Business name in setup and Settings says so.
+  In the EU, the UK, Norway, Iceland and Liechtenstein, a new office is asked first: an empty box under the
+  country, and the same box in Settings to stop later. Without a tick we only count that one more office in
+  Europe is running, never which one. The box never affects failure reports.
   The owner's name and public email come with it, only to contact them about the app.
   Email hello@dontbemichael.com to be removed.
+- Find words in an open file or email: a search box in the header marks every match, says "3 of 40"
+  and steps through them. Cmd+F (Ctrl+F on Windows and Linux) goes to it, and to the search box on
+  Tasks and in the Dictionary. Capitals, accents and thousands commas never matter, and a long
+  spreadsheet is searched past the 1,000 rows it shows.
 - Copy on every file that opens in a tab: an email draft or a blog post pastes with its headings,
   bold, lists and links into Gmail, Outlook, Google Docs or WordPress, and as clean words with no
   Markdown marks into a plain box such as LinkedIn. A spreadsheet pastes as real cells, a picture
   as a picture, and a part you select pastes as clean as the whole, in light or dark mode.
 
 ## Part 2: Every change, release by release
+
+### 0.7.5 (2026-12-27)
+
+- Find words in an open file or email: a search box in the header marks and counts every match, and
+  Cmd+F (Ctrl+F on Windows and Linux) goes to it. On Tasks and in the Dictionary it goes to their own
+  search box.
+- A long log or table opens in about a second and refreshes faster while a member writes to it.
+- The office, Tasks and open files take clicks again after a Needs you card was open wide.
+- Setting up an office in the EU, the UK, Norway, Iceland or Liechtenstein asks before your business
+  details, name and public email are shared with the makers of the app, with the same box in Settings.
+  Without a tick only an anonymous count is sent. Offices already set up are not affected.
 
 ### 0.7.4 (2026-12-25)
 

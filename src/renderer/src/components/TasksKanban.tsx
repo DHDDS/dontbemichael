@@ -200,6 +200,7 @@ export function TasksKanban() {
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0, flexWrap: 'wrap', marginBottom: 12 }}>
         <input
           type="search"
+          data-find-box=""
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder={t('kanban.search')}

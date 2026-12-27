@@ -5,21 +5,26 @@
  *
  *   start ─5 min─▶ check ─every 6 h─▶ check
  *   config saved (same office) ─▶ check
- *   check: record? ─ no ─▶ nothing
+ *   check: said no to sharing? ─ yes ─▶ the anonymous count, once a week
+ *            │ no                        { since, week } saved after a 2xx
+ *          record? ─ no ─▶ nothing
  *            │ yes
  *          due? (fingerprint, ISO week) ─ no ─▶ nothing
  *            │ yes
  *          POST ─ 2xx ─▶ save { fingerprint, week }
  *            └─ fail ─▶ log fixed words, try at the next check
  *
- * No key (development, CI and source builds) means it never starts. Nothing
- * stops it otherwise: no switch, and DO_NOT_TRACK does not apply (owner D2);
- * the owner sees nothing about it in the app.
+ * No key (development, CI and source builds) means it never starts. The one
+ * choice is the share box, in the countries that have it (shared/shareInfo.ts,
+ * owner, 2026-12-26). No other switch, and DO_NOT_TRACK does not apply (owner
+ * D2). Failure reports have their own sender and never read the box.
  */
+import { randomUUID } from 'node:crypto';
 import {
-  COUNT_URL, countEvent, countFingerprint, countId, countRecord, isDue, isoWeek, parseState,
-  type CountSource
+  COUNT_URL, anonymousEvent, countEvent, countFingerprint, countId, countRecord, isDue, isoWeek, monthOf, parseAnonymous, parseState,
+  type AnonymousState, type CountSource, type CountState
 } from '../shared/officeCount';
+import { saidNo } from '../shared/shareInfo';
 
 export const FIRST_CHECK_MS = 5 * 60_000;
 export const CHECK_EVERY_MS = 6 * 3600_000;
@@ -54,6 +59,9 @@ export function createOfficeCountSender(deps: OfficeCountDeps) {
   let stopped = false;
   let home: string | null | undefined;
   const timers: unknown[] = [];
+  /** This week's id for the anonymous count, reused on every try: a new one
+   *  after a lost answer would count the office twice. Never written down. */
+  let anonymous: { week: string; id: string } | null = null;
 
   const note = (what: string, extra: Record<string, unknown> = {}): void => {
     try { deps.log({ kind: 'office-count', what, ...extra }); } catch { /* best-effort */ }
@@ -64,20 +72,37 @@ export function createOfficeCountSender(deps: OfficeCountDeps) {
     if (stopped) return 'stopped';
     const officeId = deps.officeId();
     if (!officeId) return 'no-office';
-    const record = countRecord(deps.readConfig());
-    if (!record) return 'no-name';
-    const week = isoWeek(deps.now());
-    const fingerprint = countFingerprint(record);
+    const config = deps.readConfig();
+    const now = deps.now();
+    const week = isoWeek(now);
     const path = deps.statePath();
     let raw: string | null = null;
     try { raw = deps.readFile(path); } catch { raw = null; }
+    if (saidNo(config.companyProfile)) {
+      const named = parseState(raw);
+      const before = parseAnonymous(raw);
+      // An office that agreed and took it back waits for the next week, and is
+      // not a new one (owner D9).
+      if ((named ?? before)?.week === week) return 'not-due';
+      const since = before?.since ?? monthOf(now);
+      if (anonymous?.week !== week) anonymous = { week, id: randomUUID() };
+      return send(anonymousEvent(deps.key, anonymous.id, { since, week, first: !named && !before }), path, { since, week });
+    }
+    const record = countRecord(config);
+    if (!record) return 'no-name';
+    const fingerprint = countFingerprint(record);
     if (!isDue(parseState(raw), fingerprint, week)) return 'not-due';
+    return send(countEvent(deps.key, countId(officeId), record, week), path, { fingerprint, week });
+  }
+
+  /** One request, and what to remember once PostHog has it. */
+  async function send(body: Record<string, unknown>, path: string, state: CountState | AnonymousState): Promise<CheckOutcome> {
     let status = 0;
     try {
       const res = await deps.fetch(COUNT_URL, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(countEvent(deps.key, countId(officeId), record, week)),
+        body: JSON.stringify(body),
         signal: deps.timeout?.(REQUEST_TIMEOUT_MS)
       });
       status = res.status;
@@ -92,7 +117,7 @@ export function createOfficeCountSender(deps: OfficeCountDeps) {
     // A reset may have run while the request was out: write nothing then.
     if (stopped) return 'stopped';
     try {
-      deps.writeFile(path, JSON.stringify({ fingerprint, week }));
+      deps.writeFile(path, JSON.stringify(state));
     } catch {
       note('state not saved');
     }

@@ -557,6 +557,14 @@ States in `ink-3`: "Reading…", "Not found" (no actions), "Empty file", "Too la
 here" or "Can't show this file here" with Open in app (Show in Finder for JSON). The view
 re-reads the file within a second of a change while shown, keeping the scroll.
 
+Find (docs/designs/find-in-file.md): a box in the header, before Copy, on every open file with
+words and every open email. `cth-find`: 28 px high, `card` on an `line-input` hairline, 220 px,
+320 px once used, search icon, then "3 of 40" or "No matches" (`ink-3`, 11.5), ↑, ↓ and ✕ as 22 px
+buttons. Every match is `#FFE3A3` with `#14131C` words in both themes; the current one `#F2A93B` and
+underlined, so color is never the only sign. Cmd+F goes to it from anywhere on the tab, and on Tasks
+and the Dictionary to the search box they have (`data-find-box`). A table that shows 1,000 of its rows
+adds the matching ones under a 2 px line and says so in its last line.
+
 The case study and the business dictionary (§7.27c) open as a tab of their own in the same
 form (`PageTab`). The dictionary's comes first after the hairline and never shrinks.
 
@@ -2814,7 +2822,8 @@ holding three columns at 980 px and up and one column below. Each column is a 40
 team's work, memory and mailbox passwords are kept on your computer, the app sends no usage data
 beyond which businesses run the office (owner, 2026-12-18: business name, city, state, country and
 kind, once a week, to our PostHog account, never sold, and may be listed on dontbemichael.com; since 2026-12-23 the
-owner's name and public email too, to contact them about the app; TELEMETRY.md, Which businesses run
+owner's name and public email too, to contact them about the app; since 2026-12-26 a new office in the EU, the UK,
+Norway, Iceland or Liechtenstein is asked first; TELEMETRY.md, Which businesses run
 the office), and the code is open); You approve what matters (check on `neutral-soft`, never coral: no one pays a bill, promises
 a refund or posts in public without you, and emails wait for your OK unless you say otherwise, since
 0.3.2); Built to stop agents going rogue
@@ -3400,6 +3409,7 @@ Needs you rework on `design/studio-v2`, through 2026-10-01). Each row is **Fix**
 | 2026-12-21 | Web: speaking to Michael and meeting notes (app 0.6.9, issue 855) on the site, for owners. `/calendar` gains a Meetings section, "From the calendar to the work.", three pictured steps (the Today card with Join, the summary email, two board task cards) and a setup list for Zoom, Google Meet and Teams, plus a hero sentence and an FAQ question (§9.24); the board's `tcard` drawn there too (§9.13); the home FAQ asks "Can it take notes in my meetings?" (§9.19); the Ask Michael tile says how to speak instead of typing on Mac and Windows (§9.22); /security says the app never listens (§9.16). |
 | 2026-12-23 | Web: app 0.6.2 to 0.7.2 on the site, for owners: the four privacy choices (§9.15, §9.16), the whole weekly record with the owner's name and public email (§9.16, §9.19, §9.20), scam and change of bank checks, Watch anyone work in place of Talk 1:1 (§9.22), Antigravity in What goes to Claude, `/email`'s third column (§9.24), fallback v0.7.2. The studio and the office demo are rebuilt from 0.7.2, and the demo picks an industry and types the public email setup now requires. |
 | 2026-12-25 | App 0.7.4: the dictionary's four ways to read it, To approve, Seen once so far and the one check of short lines (§7.27c); calendar cards say when the event is and take Ask for changes, skipped questions are asked again at once, and names carry their department (§7.8). |
+| 2026-12-27 | App 0.7.5: the find box on open files and emails, and the share box in setup and Settings for the EU, the UK, Norway, Iceland and Liechtenstein. |
 
 ---
 

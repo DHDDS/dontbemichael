@@ -109,7 +109,7 @@ export function DictionarySearch({ value, onChange, label, big = false }: { valu
   return (
     <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
       <span aria-hidden style={{ position: 'absolute', insetInlineStart: big ? 11 : 9, top: 0, bottom: 0, display: 'grid', placeItems: 'center', color: 'var(--cth-ink-3)', pointerEvents: 'none' }}><Icon name="search" size={big ? 0.95 : 0.85} /></span>
-      <input type="search" className="cth-input" value={value} onChange={(e) => onChange(e.target.value)} placeholder={label} aria-label={label}
+      <input type="search" data-find-box="" className="cth-input" value={value} onChange={(e) => onChange(e.target.value)} placeholder={label} aria-label={label}
         style={{ width: '100%', boxSizing: 'border-box', height: big ? 38 : 30, padding: big ? '0 12px 0 34px' : '0 10px 0 29px', border: 'none', outline: 'none', background: 'var(--cth-card)', color: 'var(--cth-ink)', fontFamily: 'var(--cth-font-ui)', fontSize: big ? 13.5 : 12.5 }} />
     </div>
   );

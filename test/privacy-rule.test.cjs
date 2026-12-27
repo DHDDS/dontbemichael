@@ -31,6 +31,18 @@ test('customers\' names may go only once the owner said they look after no one, 
   assert.deepEqual((({ staff, companies, own }) => [staff, companies, own])(V.privacyRules({}, undefined)), ['keep', 'go', 'keep']);
 });
 
+test('every country name known as stricter keeps customers\' names in, spelled as today', () => {
+  // Value: protects=Research privacy while the country names are shared with setup's share box; fails_when=a spelling (England, Wales) is lost when the list moves; why_new=the test above tries a few; seam=none; no_claim=none beyond protects
+  const names = `
+    austria österreich at belgium belgië belgique be bulgaria bg croatia hrvatska hr cyprus cy czechia czech_republic cz denmark danmark dk estonia eesti ee finland suomi fi france fr germany
+    deutschland de greece gr hungary magyarország hu ireland republic_of_ireland éire ie italy italia it latvia lv lithuania lt luxembourg lu malta mt netherlands the_netherlands nederland
+    holland nl poland polska pl portugal pt romania românia ro slovakia sk slovenia slovenija si spain españa es sweden sverige se iceland is liechtenstein li norway norge no switzerland schweiz
+    suisse ch united_kingdom uk u.k. gb great_britain england scotland wales northern_ireland brazil brasil br`.trim().split(/\s+/).map((n) => n.replace(/_/g, ' '));
+  assert.equal(names.length, 98);
+  for (const c of names) assert.equal(V.privacyRules({ care: [] }, at(c)).customers, 'keep', c);
+  for (const c of ['United States', 'Canada', 'Australia', 'Česko', 'Belgien']) assert.equal(V.privacyRules({ care: [] }, at(c)).customers, 'go', `${c}: names added for the share box change nothing here`);
+});
+
 test('a group the business looks after is locked in, whatever is stored', () => {
   // Value: protects=a patient's name can't be switched on; fails_when=a stored go wins over care; why_new=plan locks; seam=none
   for (const g of V.CARE_GROUPS) assert.equal(V.privacyRules({ care: [g], customers: 'go' }, at('United States')).customers, 'keep', g);

@@ -859,6 +859,13 @@ const api = {
     ipcRenderer.on('fs:askFileChanged', listener);
     return () => ipcRenderer.removeListener('fs:askFileChanged', listener);
   },
+  /** Edit > Find, and its keys while the cursor is inside an email's frame
+   *  (find-in-file.md). `pressed` is true for a key. */
+  onFindCommand: (cb: (command: 'find' | 'next' | 'previous', pressed: boolean) => void): (() => void) => {
+    const listener = (_e: IpcRendererEvent, command: 'find' | 'next' | 'previous', pressed: boolean) => cb(command, pressed);
+    ipcRenderer.on('find:command', listener);
+    return () => ipcRenderer.removeListener('find:command', listener);
+  },
   /** Open (or, when main says so, show in Finder) one file an Ask me question names. */
   openAskFile: (p: string, who: { raisedBy?: string; assignee?: string }): Promise<{ ok: boolean; action?: 'opened' | 'revealed'; error?: string }> =>
     ipcRenderer.invoke('fs:openAskFile', p, who),

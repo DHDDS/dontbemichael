@@ -1,5 +1,7 @@
 /** CSV and TSV for the file tab's table (docs/designs/open-file-tab.md, E3). */
 
+import { textsWith } from '@shared/findText';
+
 /** Rows a CSV table shows (E3); the rest is counted in a note. */
 export const CSV_ROW_LIMIT = 1000;
 
@@ -33,6 +35,15 @@ export function parseDelimited(text: string, sep: string): string[][] | null {
   // A quoted empty field still starts a record, even though its cell is empty.
   if (recordStarted) { row.push(cell); rows.push(row); }
   return rows;
+}
+
+/** The rows from `from` on that hold the words, by their place in `rows`. */
+export function rowsFound(rows: readonly string[][], from: number, words: string): number[] {
+  if (!words || rows.length <= from) return [];
+  const cells: string[] = [];
+  const rowOf: number[] = [];
+  for (let i = from; i < rows.length; i++) for (const c of rows[i]) if (c) { cells.push(c); rowOf.push(i); }
+  return [...new Set([...textsWith(cells, words)].map((k) => rowOf[k]))];
 }
 
 /** A workbook as the document reader gives it (docText.ts readSheets): each

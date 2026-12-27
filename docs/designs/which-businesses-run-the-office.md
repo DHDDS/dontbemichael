@@ -9,6 +9,12 @@ describes what the app sends changes to say so, why (the product is 100% free, a
 investment we need to gauge interest and impact), and that this data is never shared with or sold
 to anyone. There is no way to stop it: no switch, and DO_NOT_TRACK does not apply (D2).
 
+## Changed: asked first in the EU and four more countries (owner, 2026-12-26)
+
+A new office in the EU, the UK, Norway, Iceland or Liechtenstein gets an empty share box in setup. Without a tick its
+record is never sent, only an anonymous count. "No way to stop it" above still holds everywhere else, and for offices set up
+before the box. The plan and its decisions: [eu-share-checkbox.md](eu-share-checkbox.md).
+
 ## Added: the industry line and the website (owner, 2026-12-21)
 
 The first weekly counts showed 10 of 30 offices as `other`, which says nothing about what they

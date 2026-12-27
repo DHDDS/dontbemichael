@@ -1,6 +1,7 @@
 # An office for several people
 
-Status: research and options (2026-12-24, revised 2026-12-27). Nothing is built. The owner's direction so far is below;
+Status: research and options (2026-12-24, revised 2026-12-27). The first piece of step 1 is built and hidden in
+releases (see step 1). The owner's direction so far is below;
 the open decisions are near the end.
 
 The ask (owner, 2026-12-24): the app is made for one person who installs, runs and manages it. Explore how it could
@@ -429,6 +430,16 @@ would expose personal files. A team that already shares files in Google Drive ca
 - An office with one person sees nothing new.
 
 This comes before joining from another computer, because who may see what must be proven before a second person is let in.
+
+**Built so far (2026-12-27):** people, areas and Can view, in Settings, People. Shown in a dev run only (`SHOW_PEOPLE`,
+`src/shared/buildFeatures.ts`). `personMay` in `src/shared/officePeople.ts` is the one place that decides who may do what, and
+answers no unless a rule says yes. The record is `private/people.json`, which no agent can open. Deleting an agent takes
+it out of its area, so a later hire with the same id isn't shared by accident. Nothing asks these rules yet, since nobody
+else can connect, and no agent behaves differently.
+
+**Still to build in step 1:** private areas, the name on every decision, and the spending limit. The app's own budgets
+were removed in 0.7.0, so a limit for each area would be new, not a setting to reuse. Each of the three changes how the
+office works and is the owner's decision first.
 
 ### Step 2. The first function done properly
 

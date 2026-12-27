@@ -30,6 +30,7 @@ import type { GoogleAccount, HeldCalendarChange } from '../shared/google';
 import type { TodayGetArgs, TodayView } from '../shared/todayEvents';
 import type { GitHubCapability, HeldWrite } from '../shared/github';
 import type { MemberAsk } from '../shared/memberAsks';
+import type { AreaInput, PeopleResult, PersonInput } from '../shared/officePeople';
 import type { OwnerDock } from '../shared/ownerRequests';
 import type { AgentProvider } from '../shared/agentProvider';
 import type { EngineSetupStatus } from '../shared/engineSetup';
@@ -75,6 +76,9 @@ export interface RosterSnapshot {
   queues: Record<string, unknown[]>;
   selectedId: string | null;
 }
+
+/** 'unsaved': the file could not be read or written; nothing changed. */
+export type PeopleReply = PeopleResult | { ok: false; problem: 'unsaved' };
 
 export interface HiveAgentMeta {
   id: string;
@@ -1482,6 +1486,12 @@ const api = {
   },
   listGitHubHeld: (): Promise<HeldWrite[]> => ipcRenderer.invoke('githubHeld:list'),
   // A member's "may I run this?" (docs/designs/member-asks-to-run.md).
+  // People and areas (docs/designs/office-for-several-people.md, step 1).
+  getPeople: (): Promise<PeopleReply> => ipcRenderer.invoke('people:get'),
+  saveArea: (input: AreaInput): Promise<PeopleReply> => ipcRenderer.invoke('people:saveArea', input),
+  savePerson: (input: PersonInput): Promise<PeopleReply> => ipcRenderer.invoke('people:savePerson', input),
+  removeArea: (id: string): Promise<PeopleReply> => ipcRenderer.invoke('people:removeArea', id),
+  removePerson: (id: string): Promise<PeopleReply> => ipcRenderer.invoke('people:removePerson', id),
   listMemberAsks: (): Promise<MemberAsk[]> => ipcRenderer.invoke('memberAsks:list'),
   decideMemberAsk: (id: string, decision: 'allow' | 'deny', note?: string): Promise<{ ok: boolean }> => ipcRenderer.invoke('memberAsks:decide', id, decision, note),
   onMemberAsksUpdated: (cb: () => void): (() => void) => {

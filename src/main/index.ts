@@ -125,6 +125,8 @@ import { MIN_BACKUP_PASSWORD } from './backupSecrets';
 import { photonQueryUrl, readPhoton, type AddressSuggestion } from '../shared/photon';
 import { dntSet } from './doNotTrack';
 import { MailHoldStore } from './mailHolds';
+import { OfficePeopleStore } from './officePeople';
+import type { AreaInput, PeopleResult, PersonInput } from '../shared/officePeople';
 import { readRelease } from '../shared/mailHolds';
 import { createMemorySampler } from './memorySampler';
 import { createFailureReporter, FLUSH_MS } from './failureReport';
@@ -1703,6 +1705,15 @@ const mailHolds = new MailHoldStore({
   path: officeDataPath('mail-holds.json'),
   tell: (to, subject, body) => { try { if (hive.enabled()) hive.send({ to, act: 'inform', subject, body }, 'mail-hold'); } catch (e) { console.error('[mail] hold tell', e); } },
   michael: () => foundationsNameOf(hive.registry().godId ?? 'god')
+});
+// Who runs which agents and who can view them (docs/designs/office-for-several-people.md,
+// step 1). Michael and Research serve everyone, so they are in no area.
+const officePeople = new OfficePeopleStore({
+  home: () => { const h = readConfig().harnessHome; return h ? expandTilde(h) : null; },
+  assignable: (id) => {
+    const a = hive.enabled() ? hive.registry().agents[id] : undefined;
+    return !!a && !a.isGod && !a.isAssistant && !a.isResearch && id !== RESEARCH_ID;
+  }
 });
 const githubHeld = new GitHubHeldStore({
   path: officeDataPath('github-held.json'),
@@ -8144,6 +8155,21 @@ ipcMain.handle('agent:closedByOwner', (_evt, id: unknown): { ok: boolean; paused
   return closeAgentByOwner(id);
 });
 
+// People and areas: the owner's own window only, never a frame inside it.
+type PeopleReply = PeopleResult | { ok: false; problem: 'unsaved' };
+const peopleCall = (channel: string, run: (arg: unknown) => PeopleResult): void => {
+  ipcMain.handle(channel, (evt, arg: unknown): PeopleReply => {
+    if (!fromAppPage(evt)) return { ok: false, problem: 'unsaved' };
+    try { return run(arg); } catch (e) { console.error(`[people] ${channel}`, e); return { ok: false, problem: 'unsaved' }; }
+  });
+};
+const peopleInput = (arg: unknown): Record<string, unknown> => (arg && typeof arg === 'object' ? arg as Record<string, unknown> : {});
+peopleCall('people:get', () => ({ ok: true, org: officePeople.get() }));
+peopleCall('people:saveArea', (arg) => officePeople.saveArea(peopleInput(arg) as unknown as AreaInput));
+peopleCall('people:savePerson', (arg) => officePeople.savePerson(peopleInput(arg) as unknown as PersonInput));
+peopleCall('people:removeArea', (arg) => officePeople.removeArea(String(arg)));
+peopleCall('people:removePerson', (arg) => officePeople.removePerson(String(arg)));
+
 /** The owner deleted this team member for good (Edit agent's Danger zone):
  *  their open Ask me questions are withdrawn and Michael is told about their
  *  open cards (hive.memberDeleted). */
@@ -8153,6 +8179,8 @@ ipcMain.handle('agent:deleted', (_evt, id: unknown): { withdrawn: number; cards:
   const agentCapabilities = { ...(readConfig().agentCapabilities ?? {}) };
   delete agentCapabilities[id];
   writeConfig({ agentCapabilities });
+  // Nor in an area someone else can already see.
+  try { officePeople.dropMember(id); } catch (e) { console.error('[people] drop member', e); }
   // Its held asks go too (member-asks-to-run.md).
   try { memberAsks.dropMember(id); } catch (e) { console.error('[asks] drop member', e); }
   if (!hive.enabled()) return { withdrawn: 0, cards: 0 };

@@ -72,6 +72,12 @@ const mail = (html: string | null, words: string, text = '', locked = false) => 
   },
   mail: (html: string | null, words: string, text?: string, locked?: boolean) => {
     const m = mail(html, words, text, locked);
-    return m && { doc: m.doc, count: m.count, first: m.target(0), off: m.off };
+    return m && { doc: m.doc, count: m.count, more: m.more, first: m.target(0), off: m.off };
+  },
+  /** An email that hides a great many of the same word. */
+  flood: (n: number) => {
+    const html = `<style>.x{display:none}</style><p>rent</p><div class="x">${'rent '.repeat(n)}</div>`;
+    const m = mail(html, 'rent');
+    return m && { count: m.count, more: m.more, grew: m.doc.length - html.length };
   },
 };

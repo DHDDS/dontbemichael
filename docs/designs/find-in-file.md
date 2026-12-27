@@ -80,7 +80,9 @@ Not used: Electron's `findInPage`. It searches the whole window, so Needs you, t
 
 ## Limits
 
-- An email that hides text through a style sheet, not inline, can count a match nobody sees.
+- An email that hides text through a style sheet, not inline, can count a match nobody sees. So that a sender can't
+  freeze the app this way, one email marks at most its first 5,000 matches and the count says "1 of 5,000+" (0.7.5 ship
+  review).
 - Changing the words loads the email frame again, so it can blink once.
 
 ## Architecture

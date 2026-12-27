@@ -229,7 +229,7 @@ test('wiring: a button opens Settings at the group or a member\'s Access tab at 
   assert.match(group, /<Line group="mailboxes"><MailboxesSettings focus=\{at\('mailboxes'\)\} \/><\/Line>/);
   assert.match(group, /useEffect\(\(\) => \{ if \(focus && MINE\.has\(focus\.group\)\) setOpen\(true\); \}, \[focus\?\.seq\]\);/, 'a link into the group opens it');
   // The owner's own section switch ends the place: coming back never reopens Add a mailbox or highlights again (review, 2026-10-27).
-  assert.match(modal, /onClick=\{\(\) => \{ setActiveSection\(section\); setGroupFocus\(null\); \}\}/);
+  assert.match(modal, /onClick=\{\(\) => \{[\s\S]{0,260}?setActiveSection\(section\); setGroupFocus\(null\);\s*\}\}/);
   assert.match(modal, /classList\.add\('cth-place-highlight'\)/);
   const mail = read('src/renderer/src/components/MailboxesSettings.tsx');
   assert.match(mail, /setOpen\(true\);\s+if \(focus\.add\) setDialog\(\{\}\);/);

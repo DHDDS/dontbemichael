@@ -432,7 +432,7 @@ would expose personal files. A team that already shares files in Google Drive ca
 
 This comes before joining from another computer, because who may see what must be proven before a second person is let in.
 
-**Built so far (2026-12-27):** people, areas and Can view, in Settings, People. Areas come filled in from
+**Built so far (2026-12-27):** people, areas and Can view, in Settings, People. ([The screen's design](people-settings.md).) Areas come filled in from
 the departments the app already shows (owner, 2026-12-27), so the owner only adds people. A department is a guess from
 words, so it fills only areas nobody else can see; once someone runs or views an area, the owner says yes to each new
 agent. Shown in a dev run only (`SHOW_PEOPLE`,

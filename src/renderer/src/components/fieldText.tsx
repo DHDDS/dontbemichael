@@ -67,6 +67,12 @@ export function Panel({ title, info, action, note, id, children, style }: {
   );
 }
 
+/** The white list inside a panel: lines or groups divided by a hairline. */
+export const lineList: CSSProperties = {
+  display: 'flex', flexDirection: 'column', background: 'var(--cth-card)', borderRadius: 'var(--cth-r-lg)',
+  boxShadow: 'inset 0 0 0 1px var(--cth-line)'
+};
+
 /** One field: its label (and info icon), the control or text, then any hint.
  *  `read` for read only text, or for several controls (a week of hours, a list
  *  of links): a named group, since a <label> would send clicks to its first

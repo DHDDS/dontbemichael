@@ -1,24 +1,29 @@
-import { useEffect, useId, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties, type MutableRefObject, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { NAME_MAX, agentsToPlace, areasRunBy, areasViewedBy, type DepartmentAgent, type OfficeArea, type OfficePeople, type OfficePerson } from '@shared/officePeople';
 import { departmentOf } from '@shared/officeRoles';
 import { RESEARCH_ID } from '@shared/research';
 import { useStore } from '@/store/store';
 import { useResolvedGodName } from '@/hooks/useResolvedGodName';
-import { Field, Panel, hint } from './fieldText';
+import { Field, Panel, hint, lineList } from './fieldText';
 import { PixelButton } from './PixelButton';
 
 /**
- * Settings, People (docs/designs/office-for-several-people.md, step 1): the
- * owner adds a person and says which areas they run and which they can only
- * view. Areas come filled in from the agents' departments. Each form saves on its own, and a person's form says in plain words
- * what they will be able to do before the owner saves it.
+ * Settings, People (docs/designs/people-settings.md): one list grouped by who
+ * runs what, the owner first. The owner adds a person and says which areas
+ * they run and which they can only view. Areas come filled in from the agents'
+ * departments. A person's form says in plain words what they will be able to
+ * do before the owner saves it.
  */
 
 type Reply = Awaited<ReturnType<typeof window.cth.openPeople>>;
 type Open = { kind: 'area'; area?: OfficeArea } | { kind: 'person'; person?: OfficePerson } | null;
 
-export function PeopleSettings() {
+/** What Settings knows of the open form: whether it was changed, and how to
+ *  save it. Close asks first, and the footer Save saves it too. */
+export interface PeopleDraft { save: MutableRefObject<(() => Promise<boolean>) | null>; setChanged: (changed: boolean) => void }
+
+export function PeopleSettings({ draft }: { draft?: PeopleDraft }) {
   const { t } = useTranslation();
   const [org, setOrg] = useState<OfficePeople | null>(null);
   const [failed, setFailed] = useState(false);
@@ -37,16 +42,15 @@ export function PeopleSettings() {
   if (failed) return <p role="alert" style={errorLine}>{t('people.problem.load')}</p>;
   if (!org) return null;
   const done = (next: OfficePeople): void => { setOrg(next); setOpen(null); };
-  return <PeopleView org={org} open={open} setOpen={setOpen} done={done} />;
+  return <PeopleView org={org} open={open} setOpen={setOpen} done={done} draft={draft} />;
 }
 
-export function PeopleView({ org, open, setOpen, done }: {
-  org: OfficePeople; open: Open; setOpen: (o: Open) => void; done: (next: OfficePeople) => void;
+export function PeopleView({ org, open, setOpen, done, draft }: {
+  org: OfficePeople; open: Open; setOpen: (o: Open) => void; done: (next: OfficePeople) => void; draft?: PeopleDraft;
 }) {
   const { t } = useTranslation();
   const team = useTeam();
   const nameOf = (id: string): string => team.find((a) => a.id === id)?.name ?? id;
-  const list = (areas: OfficeArea[]): string => areas.map((a) => a.name).join(', ');
   const cancel = (): void => setOpen(null);
   const [placeFailed, setPlaceFailed] = useState(false);
   const place = async (call: () => Promise<Reply>): Promise<void> => {
@@ -54,48 +58,103 @@ export function PeopleView({ org, open, setOpen, done }: {
     setPlaceFailed(!res.ok);
     if (res.ok) done(res.org);
   };
+
+  // The button that opened a form takes the focus back when the form closes;
+  // Add a person takes it when that button's line was removed.
+  const opener = useRef<string | null>(null);
+  const addPerson = useRef<HTMLButtonElement | null>(null);
+  const opens = (key: string, what: Open) => ({
+    onClick: () => { opener.current = key; setOpen(what); },
+    buttonRef: (el: HTMLButtonElement | null) => {
+      if (key === 'person') addPerson.current = el;
+      if (el && opener.current === key) { opener.current = null; el.focus(); }
+    }
+  });
+  useEffect(() => {
+    if (open || !opener.current) return;
+    opener.current = null;
+    addPerson.current?.focus();
+  }, [open]);
+
+  const areaLines = (areas: OfficeArea[]): ReactNode => areas.length > 0 && (
+    <ul style={areaList}>
+      {areas.map((a) => (
+        <li key={a.id}>
+          {open?.kind === 'area' && open.area?.id === a.id
+            ? <AreaForm org={org} area={a} team={team} done={done} cancel={cancel} draft={draft} />
+            : (
+              <div style={areaLine}>
+                <span dir="auto" style={areaName}>{a.name}</span>
+                <span dir="auto" style={{ ...hint, flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>{a.members.map(nameOf).join(', ') || t('people.noAgentsLeft')}</span>
+                {!open && <PixelButton variant="ghost" size="sm" ariaLabel={t('people.editArea', { name: a.name })} {...opens(`area ${a.id}`, { kind: 'area', area: a })}>{t('people.edit')}</PixelButton>}
+              </div>
+            )}
+        </li>
+      ))}
+    </ul>
+  );
+
+  const mine = org.areas.filter((a) => !a.personId);
+  const groups: Array<{ key: string; label: string; body: ReactNode }> = [];
+  // Not beside an open form: answering would close it and lose what was typed.
+  if (!open) for (const { id, area } of agentsToPlace(org, withDepartment(team))) {
+    groups.push({ key: `new ${id}`, label: nameOf(id), body: (
+      <div style={{ ...headLine, flexWrap: 'wrap' }}>
+        <span dir="auto" style={{ flex: 1, minWidth: 200, fontSize: 12.5, lineHeight: '18px', color: 'var(--cth-ink)' }}>{t('people.newAgent', { agent: nameOf(id), area: area.name })}</span>
+        <PixelButton variant="secondary" size="sm" onClick={() => void place(() => window.cth.keepAgentMine(id))}>{t('people.keepMine')}</PixelButton>
+        <PixelButton size="sm" onClick={() => void place(() => window.cth.saveArea({ id: area.id, name: area.name, members: [...area.members, id] }))}>{t('people.addTo')}</PixelButton>
+      </div>
+    ) });
+  }
+  // Under the button that opens it.
+  if (open?.kind === 'person' && !open.person) groups.push({ key: 'person', label: t('people.addPerson'), body: <PersonForm org={org} done={done} cancel={cancel} draft={draft} /> });
+  if (org.areas.length > 0) groups.push({ key: 'you', label: t('people.you'), body: (
+    <>
+      <div style={headLine}><h4 style={personName}>{t('people.you')}</h4>{!mine.length && <span style={hint}>{t('people.othersRunAll')}</span>}</div>
+      {areaLines(mine)}
+    </>
+  ) });
+  for (const p of org.people) {
+    const runs = areasRunBy(org, p.id);
+    const views = areasViewedBy(org, p.id);
+    const note = views.length ? t('people.views', { areas: views.map((a) => a.name).join(', ') }) : runs.length ? '' : t('people.hasNothing');
+    groups.push({ key: p.id, label: p.name, body: (
+      <>
+        {open?.kind === 'person' && open.person?.id === p.id
+          ? <PersonForm org={org} person={p} done={done} cancel={cancel} draft={draft} />
+          : (
+            <div style={headLine}>
+              <div style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'baseline', columnGap: 8, flexWrap: 'wrap' }}>
+                <h4 dir="auto" style={personName}>{p.name}</h4>
+                {note && <span dir="auto" style={{ ...hint, overflowWrap: 'anywhere' }}>{note}</span>}
+              </div>
+              {!open && <PixelButton variant="secondary" size="sm" ariaLabel={t('people.editPerson', { name: p.name })} {...opens(`person ${p.id}`, { kind: 'person', person: p })}>{t('people.edit')}</PixelButton>}
+            </div>
+          )}
+        {areaLines(runs)}
+      </>
+    ) });
+  }
+  // Above the button that opens it.
+  if (open?.kind === 'area' && !open.area) groups.push({ key: 'area', label: t('people.addArea'), body: <AreaForm org={org} team={team} done={done} cancel={cancel} draft={draft} /> });
+
   return (
     <>
       <p style={{ ...hint, margin: 0 }}>{t('people.notYet')}</p>
       <Panel
         title={t('people.people')} info={t('people.peopleTip')}
-        action={!open && org.areas.length > 0 && <PixelButton variant="secondary" size="sm" onClick={() => setOpen({ kind: 'person' })}>{t('people.addPerson')}</PixelButton>}
+        action={!open && org.areas.length > 0 && <PixelButton variant="secondary" size="sm" {...opens('person', { kind: 'person' })}>{t('people.addPerson')}</PixelButton>}
       >
-        {!org.people.length && open?.kind !== 'person' && <div style={hint}>{t('people.noPeople')}</div>}
-        {org.people.map((p) => {
-          if (open?.kind === 'person' && open.person?.id === p.id) return <PersonForm key={p.id} org={org} person={p} done={done} cancel={cancel} />;
-          const runs = areasRunBy(org, p.id);
-          const views = areasViewedBy(org, p.id);
-          return (
-            <Row key={p.id} name={p.name} editLabel={t('people.editPerson', { name: p.name })} onEdit={open ? undefined : () => setOpen({ kind: 'person', person: p })}
-              lines={[runs.length ? t('people.runs', { areas: list(runs) }) : '', views.length ? t('people.views', { areas: list(views) }) : '',
-                !runs.length && !views.length ? t('people.hasNothing') : ''].filter(Boolean)} />
-          );
-        })}
-        {open?.kind === 'person' && !open.person && <PersonForm org={org} done={done} cancel={cancel} />}
-      </Panel>
-      <Panel
-        title={t('people.areas')} info={t('people.areasTip')}
-        action={!open && <PixelButton variant="secondary" size="sm" onClick={() => setOpen({ kind: 'area' })}>{t('people.addArea')}</PixelButton>}
-      >
-        {/* Not beside an open form: answering would close it and lose what was typed. */}
-        {!open && agentsToPlace(org, withDepartment(team)).map(({ id, area }) => (
-          <div key={id} role="group" style={rowStyle}>
-            <span dir="auto" style={{ flex: 1, minWidth: 0, fontSize: 12.5, lineHeight: '18px', color: 'var(--cth-ink)' }}>{t('people.newAgent', { agent: nameOf(id), area: area.name })}</span>
-            <PixelButton variant="secondary" size="sm" onClick={() => void place(() => window.cth.keepAgentMine(id))}>{t('people.keepMine')}</PixelButton>
-            <PixelButton size="sm" onClick={() => void place(() => window.cth.saveArea({ id: area.id, name: area.name, members: [...area.members, id] }))}>{t('people.addTo')}</PixelButton>
-          </div>
-        ))}
         {placeFailed && <div role="alert" style={errorLine}>{t('people.problem.unsaved')}</div>}
         {!org.areas.length && open?.kind !== 'area' && <div style={hint}>{t('people.noAreas')}</div>}
-        {org.areas.map((a) => open?.kind === 'area' && open.area?.id === a.id
-          ? <AreaForm key={a.id} org={org} area={a} team={team} done={done} cancel={cancel} />
-          : (
-            <Row key={a.id} name={a.name} editLabel={t('people.editArea', { name: a.name })} onEdit={open ? undefined : () => setOpen({ kind: 'area', area: a })}
-              lines={[a.members.map(nameOf).join(', ') || t('people.noAgentsLeft'),
-                a.personId ? t('people.runBy', { name: org.people.find((p) => p.id === a.personId)?.name ?? '' }) : t('people.runByYou')]} />
-          ))}
-        {open?.kind === 'area' && !open.area && <AreaForm org={org} team={team} done={done} cancel={cancel} />}
+        {groups.length > 0 && (
+          <div style={lineList}>
+            {groups.map((g, i) => (
+              <section key={g.key} aria-label={g.label} style={{ padding: '8px 12px', borderTop: i ? '1px solid var(--cth-line)' : 'none' }}>{g.body}</section>
+            ))}
+          </div>
+        )}
+        {!open && <div><PixelButton variant="ghost" size="sm" {...opens('area', { kind: 'area' })}>{t('people.addArea')}</PixelButton></div>}
       </Panel>
     </>
   );
@@ -113,19 +172,6 @@ function useTeam(): TeamAgent[] {
   return team.map((a) => { const dept = departmentOf(a); return { id: a.id, name: a.name, dept, deptName: t(`studio.dept.${dept}`) }; });
 }
 
-function Row({ name, lines, editLabel, onEdit }: { name: string; lines: string[]; editLabel: string; onEdit?: () => void }) {
-  const { t } = useTranslation();
-  return (
-    <div style={rowStyle}>
-      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
-        <span dir="auto" style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--cth-ink)', overflowWrap: 'anywhere' }}>{name}</span>
-        {lines.map((l) => <span key={l} dir="auto" style={{ ...hint, overflowWrap: 'anywhere' }}>{l}</span>)}
-      </div>
-      {onEdit && <PixelButton variant="secondary" size="sm" ariaLabel={editLabel} onClick={onEdit}>{t('people.edit')}</PixelButton>}
-    </div>
-  );
-}
-
 function Tick({ label, note, checked, onChange }: { label: string; note?: string; checked: boolean; onChange: () => void }) {
   return (
     <label style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 28, fontSize: 13, color: 'var(--cth-ink)' }}>
@@ -138,8 +184,8 @@ function Tick({ label, note, checked, onChange }: { label: string; note?: string
 
 const flip = (list: string[], id: string): string[] => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
 
-function AreaForm({ org, area, team, done, cancel }: {
-  org: OfficePeople; area?: OfficeArea; team: TeamAgent[]; done: (o: OfficePeople) => void; cancel: () => void;
+function AreaForm({ org, area, team, done, cancel, draft }: {
+  org: OfficePeople; area?: OfficeArea; team: TeamAgent[]; done: (o: OfficePeople) => void; cancel: () => void; draft?: PeopleDraft;
 }) {
   const { t } = useTranslation();
   const [name, setName] = useState(area?.name ?? '');
@@ -147,6 +193,7 @@ function AreaForm({ org, area, team, done, cancel }: {
   return (
     <FormShell
       name={name} setName={setName} nameLabel={t('people.areaName')} placeholder={t('people.areaNameHint')} cancel={cancel} done={done}
+      draft={draft} value={[name.trim(), ...[...members].sort()].join('\n')}
       save={() => window.cth.saveArea({ id: area?.id, name, members })}
       remove={area && { ask: t('people.removeArea', { name: area.name }), run: () => window.cth.removeArea(area.id) }}
     >
@@ -163,7 +210,9 @@ function AreaForm({ org, area, team, done, cancel }: {
   );
 }
 
-export function PersonForm({ org, person, done, cancel }: { org: OfficePeople; person?: OfficePerson; done: (o: OfficePeople) => void; cancel: () => void }) {
+export function PersonForm({ org, person, done, cancel, draft }: {
+  org: OfficePeople; person?: OfficePerson; done: (o: OfficePeople) => void; cancel: () => void; draft?: PeopleDraft;
+}) {
   const { t } = useTranslation();
   const god = useResolvedGodName();
   const [name, setName] = useState(person?.name ?? '');
@@ -175,6 +224,7 @@ export function PersonForm({ org, person, done, cancel }: { org: OfficePeople; p
   return (
     <FormShell
       name={name} setName={setName} nameLabel={t('people.personName')} cancel={cancel} done={done}
+      draft={draft} value={[name.trim(), ...[...runs].sort(), '', ...[...canView].sort()].join('\n')}
       save={() => window.cth.savePerson({ id: person?.id, name, runs, canView })}
       remove={person && { ask: t('people.removePerson', { name: person.name }), run: () => window.cth.removePerson(person.id) }}
     >
@@ -200,8 +250,10 @@ export function PersonForm({ org, person, done, cancel }: { org: OfficePeople; p
 }
 
 /** A name, the form's own fields, then Save, Cancel and Remove, which asks once. */
-function FormShell({ name, setName, nameLabel, placeholder, children, save, remove, done, cancel }: {
+function FormShell({ name, setName, nameLabel, placeholder, children, value, draft, save, remove, done, cancel }: {
   name: string; setName: (v: string) => void; nameLabel: string; placeholder?: string; children: ReactNode;
+  /** Everything the form holds, as one string: different from the first, it was changed. */
+  value: string; draft?: PeopleDraft;
   save: () => Promise<Reply>; remove?: { ask: string; run: () => Promise<Reply> };
   done: (o: OfficePeople) => void; cancel: () => void;
 }) {
@@ -210,17 +262,25 @@ function FormShell({ name, setName, nameLabel, placeholder, children, save, remo
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const send = async (call: () => Promise<Reply>): Promise<void> => {
+  const send = async (call: () => Promise<Reply>): Promise<boolean> => {
+    if (busy) return false;
     setBusy(true);
     setProblem(null);
     const r = await call().catch((): Reply => ({ ok: false, problem: 'unsaved' }));
     setBusy(false);
     if (r.ok) done(r.org);
     else setProblem(r.problem);
+    return r.ok;
   };
+  const [first] = useState(value);
+  const changed = value !== first;
+  // Every render, so Settings always saves what the form shows now.
+  useEffect(() => { if (draft) draft.save.current = changed ? () => send(save) : null; });
+  useEffect(() => { draft?.setChanged(changed); }, [changed]);
+  useEffect(() => () => { if (draft) { draft.save.current = null; draft.setChanged(false); } }, []);
   const badName = problem === 'name' || problem === 'nameTaken';
   return (
-    <form style={formStyle} onSubmit={(e) => { e.preventDefault(); if (!busy) void send(save); }}>
+    <form style={formStyle} onSubmit={(e) => { e.preventDefault(); void send(save); }}>
       <Field label={nameLabel}>
         <input className="cth-input" style={input} value={name} maxLength={NAME_MAX} placeholder={placeholder} autoFocus dir="auto"
           aria-invalid={badName || undefined} aria-describedby={badName ? errorId : undefined} onChange={(e) => setName(e.target.value)} />
@@ -245,11 +305,13 @@ function FormShell({ name, setName, nameLabel, placeholder, children, save, remo
   );
 }
 
-const rowStyle: CSSProperties = {
-  display: 'flex', alignItems: 'center', gap: 10, minHeight: 48, padding: '8px 10px',
-  borderRadius: 'var(--cth-r-md)', boxShadow: 'inset 0 0 0 1px var(--cth-line)'
-};
-const formStyle: CSSProperties = { display: 'flex', flexDirection: 'column', gap: 14, padding: 14, borderRadius: 'var(--cth-r-lg)', background: 'var(--cth-card)' };
+const headLine: CSSProperties = { display: 'flex', alignItems: 'center', gap: 8, minHeight: 32 };
+const personName: CSSProperties = { margin: 0, fontFamily: 'var(--cth-font-ui)', fontSize: 13.5, lineHeight: '20px', fontWeight: 600, color: 'var(--cth-ink)', overflowWrap: 'anywhere' };
+const areaList: CSSProperties = { listStyle: 'none', margin: 0, padding: 0, paddingInlineStart: 14 };
+const areaLine: CSSProperties = { display: 'flex', alignItems: 'center', gap: 12, minHeight: 32 };
+const areaName: CSSProperties = { flex: '0 0 40%', minWidth: 0, fontSize: 13, lineHeight: '18px', color: 'var(--cth-ink)', overflowWrap: 'anywhere' };
+// A fill of its own, so an open form stands apart from the lines around it.
+const formStyle: CSSProperties = { display: 'flex', flexDirection: 'column', gap: 14, margin: '4px 0', padding: 12, borderRadius: 'var(--cth-r-md)', background: 'var(--cth-bg)' };
 const buttons: CSSProperties = { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' };
 const input: CSSProperties = { width: '100%', padding: '7px 10px', background: 'var(--cth-card)', border: 'none', fontFamily: 'var(--cth-font-ui)', fontSize: 13, color: 'var(--cth-ink)', outline: 'none' };
 const errorLine: CSSProperties = { margin: 0, fontSize: 12, lineHeight: '18px', color: 'var(--cth-coral-text)' };

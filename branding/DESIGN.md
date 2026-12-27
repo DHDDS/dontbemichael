@@ -1482,6 +1482,11 @@ operate, money) and the Add a mailbox login sit on panels too. The hire wizard's
 `ink`), its character tiles and job rows use the `indigo` soft selection, and its strings
 are sentence case. Closing time is the closing bar (§7.23), not a dialog.
 
+**People** (`docs/designs/people-settings.md`, owner 2026-12-27; hidden in releases): one panel with one
+white list (`lineList` in fieldText, shared with Don't Be Michael connections), a hairline between groups. A group is a
+person, You first: the name 13.5 px 600 with Can view as a hint, then one 32 px line for each area they run, indented
+14 px (area, agents as a hint, a quiet Edit). An open form sits in the list on `bg`, `r-md`.
+
 **Edit agent** (`docs/designs/edit-agent.md`, owner 2026-10-02; sections since
 `docs/designs/edit-agent-hierarchy.md`, owner 2026-10-23) changes only what can change on
 someone already hired, in one column, laid exactly over the person's panel it edits (its

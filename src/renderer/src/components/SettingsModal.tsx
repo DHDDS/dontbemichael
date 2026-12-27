@@ -210,8 +210,11 @@ export function SettingsModal({ config, onClose, initialSection, place }: Settin
     setCompanyDraft(next);
     setSaveNote('');
   };
-  /** Staged controls and the company profile share the close guard. */
-  const dirty = Object.keys(pending).length > 0 || companyProfileDirty;
+  // The form open in People, if it was changed: saved by its own Save or the footer's.
+  const [peopleChanged, setPeopleChanged] = useState(false);
+  const savePeople = useRef<(() => Promise<boolean>) | null>(null);
+  /** Staged controls, the company profile and an open People form share the close guard. */
+  const dirty = Object.keys(pending).length > 0 || companyProfileDirty || peopleChanged;
   const stage = (patch: Partial<HarnessConfig>): void =>
     setPending((prev) => ({ ...prev, ...patch }));
 
@@ -271,6 +274,8 @@ export function SettingsModal({ config, onClose, initialSection, place }: Settin
   const saveAll = async (): Promise<void> => {
     setSaveBusy(true); setSaveNote('');
     try {
+      // Refused, the form says why; nothing else is called saved over it.
+      if (savePeople.current && !(await savePeople.current())) return;
       const patch: Partial<HarnessConfig> = {
         ...planPricePatch(),
         ...pending
@@ -658,7 +663,11 @@ export function SettingsModal({ config, onClose, initialSection, place }: Settin
                       <button
                         key={section}
                         type="button"
-                        onClick={() => { setActiveSection(section); setGroupFocus(null); }}
+                        onClick={() => {
+                          // A People form goes with its section; the rest is kept.
+                          if (peopleChanged && section !== activeSection && !window.confirm(t('people.leave'))) return;
+                          setActiveSection(section); setGroupFocus(null);
+                        }}
                         aria-current={active ? 'page' : undefined}
                         style={{
                           display: 'block', width: '100%', textAlign: 'start',
@@ -1056,7 +1065,7 @@ export function SettingsModal({ config, onClose, initialSection, place }: Settin
                     />
                   )}
 
-                  {activeSection === 'People' && <PeopleSettings />}
+                  {activeSection === 'People' && <PeopleSettings draft={{ save: savePeople, setChanged: setPeopleChanged }} />}
 
                   {activeSection === 'Connections' && (
                     <>

@@ -3926,22 +3926,16 @@
     "failed": "Couldn't save. Try again."
   },
   "people": {
-    "areas": "Areas",
-    "areasTip": "Filled in from your agents' departments. An agent is in one area. An area nobody runs is yours.",
     "people": "People",
-    "peopleTip": "The people who work in this office besides you. Each runs their own areas, and can be given a view of others.",
+    "peopleTip": "Who runs what in this office. A person has full control of the areas under their name, and can be given a view of others. Areas come from your agents' departments, and an agent is in one area.",
     "notYet": "People can't join from their own computers yet. This sets what each of them will see.",
     "noAreas": "No agents yet. Areas fill in as you add them.",
-    "noPeople": "Only you so far.",
     "addArea": "Add an area",
     "addPerson": "Add a person",
     "editArea": "Edit {{name}}",
     "editPerson": "Edit {{name}}",
     "edit": "Edit",
-    "runBy": "Run by {{name}}",
-    "runByYou": "Run by you",
     "noAgentsLeft": "No agents",
-    "runs": "Runs {{areas}}",
     "views": "Can view {{areas}}",
     "hasNothing": "No access yet",
     "areaName": "Area name",
@@ -3978,6 +3972,9 @@
     },
     "newAgent": "{{agent}} isn't in an area yet. Add to {{area}}, where others can see its work?",
     "addTo": "Add",
-    "keepMine": "Keep as mine"
+    "keepMine": "Keep as mine",
+    "you": "You",
+    "othersRunAll": "Others run every area.",
+    "leave": "You haven't saved this form. Leave it and lose what you changed?"
   }
 }

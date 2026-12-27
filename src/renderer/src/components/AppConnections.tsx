@@ -11,7 +11,7 @@ import type { IntegrationRecordView } from '@/integrations/registryClient';
 import type { PlaceGroup } from '@shared/settingsPlaces';
 import { SHOW_GOOGLE, SHOW_MAILBOXES, SHOW_WHATSAPP } from '@shared/buildFeatures';
 import { mailboxNeedsAttention } from '@shared/mailboxes';
-import { groupName, hint, panelStyle } from './fieldText';
+import { groupName, hint, lineList, panelStyle } from './fieldText';
 import { APP_NAME } from '@shared/appName';
 
 /** The groups of a place that live in this group (settingsPlaces.ts). */
@@ -85,7 +85,4 @@ const foldButton: CSSProperties = {
   cursor: 'pointer', textAlign: 'start', fontFamily: 'var(--cth-font-ui)', color: 'var(--cth-ink-900)', flexWrap: 'wrap'
 };
 // The white list: lines divided by a hairline, as on the mockup.
-const list: CSSProperties = {
-  display: 'flex', flexDirection: 'column', background: 'var(--cth-paper-100)', borderRadius: 'var(--cth-r-lg)',
-  boxShadow: 'inset 0 0 0 1px var(--cth-line)', overflow: 'hidden', paddingTop: 1
-};
+const list: CSSProperties = { ...lineList, overflow: 'hidden', paddingTop: 1 };

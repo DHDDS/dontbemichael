@@ -13,6 +13,7 @@ Don't Be Michael keeps its own version line, starting at 0.0.1.
 
 ### Fixed
 - **The office works again after a wide Needs you card.** Opening a file from a card that was open wide, or sending that card back to the side, could leave the file, Tasks and the office taking no clicks until the app was reopened.
+- **Long files open fast.** A long log or table opens in about a second, where it could take fifteen or freeze the window. It also refreshes faster while a member is writing to it.
 
 ## [0.7.4] (2026-12-25)
 

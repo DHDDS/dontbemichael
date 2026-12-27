@@ -30,19 +30,36 @@ export const SHARE_COUNTRY_NAMES: readonly string[] = [
  *  them above would change what Research may send for offices already set up. */
 const OWN_NAMES: readonly string[] = [
   'belgien', 'българия', 'κύπρος', 'kıbrıs', 'česko', 'česká republika', 'ελλάδα', 'ελλάς', 'latvija', 'lietuva', 'lëtzebuerg', 'luxemburg',
-  'slovensko', 'espanya', 'ísland', 'noreg', 'britain', 'cymru', 'y deyrnas unedig'
+  'slovensko', 'espanya', 'ísland', 'noreg', 'britain', 'cymru', 'y deyrnas unedig', 'alba', 'european union', 'eu',
+  'united kingdom of great britain and northern ireland', 'french republic', 'république française', 'italian republic', 'repubblica italiana', 'portuguese republic', 'república portuguesa',
+  'slovak republic', 'slovenská republika', 'hellenic republic', 'ελληνική δημοκρατία', 'rzeczpospolita polska', 'koninkrijk der nederlanden', 'reino de españa'
 ];
 
+/** How a full name begins: "Federal Republic of Germany", "Republik Österreich". */
+const FORMAL = /^(?:(?:federal |bundes)?republi[ck]a?(?: of)?|rep of|kingdom of|grand duchy of|principality of|kongeriget|kongeriket|konungariket) (?:the )?/;
+
 /** As typed, but for case, accents, dots, extra spaces and a leading "the". */
-const plain = (v: string): string => v.normalize('NFKD').replace(/[\p{M}.]/gu, '').replace(/ı/g, 'i').toLowerCase().replace(/\s+/g, ' ').trim().replace(/^the /, '');
+const plain = (v: string): string => v.normalize('NFKD').replace(/[\p{M}.]/gu, '').replace(/ı/g, 'i').replace(/&/g, ' and ').toLowerCase().replace(/\s+/g, ' ').trim().replace(/^the /, '');
 
 const COUNTRIES = new Set([...SHARE_COUNTRY_NAMES, ...OWN_NAMES].map(plain));
 
-/** Whether setup asks in this country. `typing`: the field is being typed in,
- *  so two letters are not read as a code yet ("De" may become Denmark, "Is"
- *  Israel). A name in two languages ("Suomi / Finland") counts by either. */
+const known = (c: string): boolean => COUNTRIES.has(c) || COUNTRIES.has(c.replace(FORMAL, ''));
+
+/** Whether setup asks in this country. A name in two languages ("Suomi /
+ *  Finland") counts by either, and one written with more ("England, UK",
+ *  "Germany (EU)") by any of its parts. There, two letters may be a state
+ *  ("Wilmington, DE"), so only UK, GB and EU count, and "Island" is an island,
+ *  not Iceland. `typing`: the field is being
+ *  typed in, so what may still become another country is not read yet ("De",
+ *  "Is", or "Alba" on the way to Albania). */
 export function asksToShare(country: string | undefined, typing = false): boolean {
-  return (country ?? '').split(/\s+[/-]\s+/).map(plain).some((c) => COUNTRIES.has(c) && !(typing && c.length <= 2));
+  const settled = (c: string): boolean => !typing || (c.length > 2 && c !== 'alba');
+  return (country ?? '').split(/\s*\/\s*|\s+-\s+/).some((name) => {
+    const whole = plain(name);
+    if (known(whole) && settled(whole)) return true;
+    const parts = name.split(/[,;()]/).map(plain).filter(Boolean);
+    return parts.length > 1 && parts.some((c) => known(c) && settled(c) && c !== 'island' && (c.length > 2 || c === 'uk' || c === 'gb' || c === 'eu'));
+  });
 }
 
 /** The profile with the box ticked or not. The owner's name and email go with

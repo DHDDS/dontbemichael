@@ -101,6 +101,20 @@ test('setup asks in the 31 countries, however the owner writes them, and nowhere
   for (const no of [undefined, '', '  ', 'United States', 'USA', 'US', 'Canada', 'Australia', 'Switzerland', 'Schweiz', 'Brazil', 'New South Wales', 'Germny', '/']) assert.equal(S.asksToShare(no), false, String(no));
 });
 
+test('the box is asked for however the country is written out: with its region, its code or its full name', () => {
+  // Value: protects=an owner in these countries is asked before their name and email are sent; fails_when=the country only counts when typed as its short name alone; why_new=0.7.5 ship review ("England, UK" was sent without asking); seam=asksToShare and what Finish saves
+  for (const typed of ['England, UK', 'London, U.K.', 'Scotland (UK)', 'United Kingdom (UK)', 'UK/Ireland', 'Northern Ireland, UK', 'Alba', 'Germany (EU)', 'Deutschland/Germany', 'Belgique/België', 'Berlin, Germany', 'EU', 'European Union',
+    'United Kingdom of Great Britain and Northern Ireland', 'The United Kingdom of Great Britain & Northern Ireland', 'Federal Republic of Germany', 'Bundesrepublik Deutschland', 'Republik Österreich', 'République française', 'French Republic', 'Republic of Cyprus',
+    'Kingdom of Spain', 'The Kingdom of the Netherlands', 'Republic of Poland', 'Rep. of Ireland', 'Grand Duchy of Luxembourg', 'Principality of Liechtenstein', 'Czech Republic', 'Slovak Republic', 'Hellenic Republic', 'Italian Republic', 'Portuguese Republic']) {
+    assert.ok(S.asksToShare(typed), typed);
+    const saved = S.finishAnswer({ address: { country: typed } }, false);
+    assert.equal(saved.shareInfo, 'no', typed);
+    assert.equal(saved.ownerContact, 'no', typed);
+  }
+  for (const no of ['Delaware, DE', 'Wilmington, DE, USA', 'New England', 'New South Wales, Australia', 'Kingdom of Saudi Arabia', 'Republic of Korea', 'Republic of Georgia', 'Swiss Confederation', 'Bern, Switzerland', 'Albania']) assert.equal(S.asksToShare(no), false, no);
+  assert.equal(S.asksToShare('Alba', true), false, 'may still become Albania');
+});
+
 test('the box never flashes while another country is typed; a two letter code waits until the field is left', () => {
   // Value: protects=a calm form; fails_when=a code or a short name matches on the way to another country (De to Denmark is asked anyway, Is to Israel is not); why_new=share box; seam=none; no_claim=real key presses
   const others = [];

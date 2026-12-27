@@ -2,7 +2,7 @@
 
 Owner, 2026-12-26: "Make very long files open fast in a file tab". Found while planning
 the search in files (find-in-file.md). Status: built 2026-12-26 on the owner's word, on the
-running branch, not released.
+running branch, ships in 0.7.5.
 
 ## The cause
 

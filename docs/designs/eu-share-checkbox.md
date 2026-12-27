@@ -1,6 +1,6 @@
 # A box in setup for the information we receive
 
-Status: built 2026-12-26 (T1 to T5), not released yet. Still open: the website's privacy page, live before the release
+Status: built 2026-12-26 (T1 to T5), ships in 0.7.5. Still open: the website's privacy page, live before the release
 (docs/website-changes.md, 15 to 17), and T6, the privacy lawyer.
 
 ## The ask (owner, 2026-12-26)

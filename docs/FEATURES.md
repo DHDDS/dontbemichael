@@ -1,6 +1,6 @@
 # Don't Be Michael: features and changes
 
-Everything the app does today, and every release that got it here (0.0.1 to 0.7.4). Part 1 is
+Everything the app does today, and every release that got it here (0.0.1 to 0.7.5). Part 1 is
 written to be lifted onto the GitHub page and the website as it is; Part 2 is the full list, release
 by release.
 
@@ -544,6 +544,17 @@ moving, and brings you only the decisions that need you.
   as a picture, and a part you select pastes as clean as the whole, in light or dark mode.
 
 ## Part 2: Every change, release by release
+
+### 0.7.5 (2026-12-27)
+
+- Find words in an open file or email: a search box in the header marks and counts every match, and
+  Cmd+F (Ctrl+F on Windows and Linux) goes to it. On Tasks and in the Dictionary it goes to their own
+  search box.
+- A long log or table opens in about a second and refreshes faster while a member writes to it.
+- The office, Tasks and open files take clicks again after a Needs you card was open wide.
+- Setting up an office in the EU, the UK, Norway, Iceland or Liechtenstein asks before your business
+  details, name and public email are shared with the makers of the app, with the same box in Settings.
+  Without a tick only an anonymous count is sent. Offices already set up are not affected.
 
 ### 0.7.4 (2026-12-25)
 

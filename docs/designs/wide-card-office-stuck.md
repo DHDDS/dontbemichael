@@ -1,6 +1,6 @@
 # After a wide Needs you card, the office takes clicks again
 
-CEO review of the owner's report, 2026-12-26. Mode: hold scope. Status: built 2026-12-26, not released.
+CEO review of the owner's report, 2026-12-26. Mode: hold scope. Status: built 2026-12-26, ships in 0.7.5.
 
 ## Original report (owner, verbatim)
 

@@ -1,6 +1,6 @@
 # Find words in an open file
 
-CEO review of the owner's request, 2026-12-26. Mode: hold scope, with one addition the owner chose (F2). Status: built 2026-12-26, not released.
+CEO review of the owner's request, 2026-12-26. Mode: hold scope, with one addition the owner chose (F2). Status: built 2026-12-26, ships in 0.7.5.
 
 ## Original request (owner, verbatim)
 

@@ -126,7 +126,7 @@ import { photonQueryUrl, readPhoton, type AddressSuggestion } from '../shared/ph
 import { dntSet } from './doNotTrack';
 import { MailHoldStore } from './mailHolds';
 import { OfficePeopleStore } from './officePeople';
-import type { AreaInput, PeopleResult, PersonInput } from '../shared/officePeople';
+import type { AreaInput, DepartmentAgent, PeopleResult, PersonInput } from '../shared/officePeople';
 import { readRelease } from '../shared/mailHolds';
 import { createMemorySampler } from './memorySampler';
 import { createFailureReporter, FLUSH_MS } from './failureReport';
@@ -8164,7 +8164,9 @@ const peopleCall = (channel: string, run: (arg: unknown) => PeopleResult): void 
   });
 };
 const peopleInput = (arg: unknown): Record<string, unknown> => (arg && typeof arg === 'object' ? arg as Record<string, unknown> : {});
-peopleCall('people:get', () => ({ ok: true, org: officePeople.get() }));
+peopleCall('people:open', (arg) => officePeople.open((Array.isArray(arg) ? arg : []).map(peopleInput)
+  .map((a): DepartmentAgent => ({ id: String(a.id), dept: String(a.dept), deptName: String(a.deptName) }))));
+peopleCall('people:keepMine', (arg) => officePeople.keepMine(String(arg)));
 peopleCall('people:saveArea', (arg) => officePeople.saveArea(peopleInput(arg) as unknown as AreaInput));
 peopleCall('people:savePerson', (arg) => officePeople.savePerson(peopleInput(arg) as unknown as PersonInput));
 peopleCall('people:removeArea', (arg) => officePeople.removeArea(String(arg)));

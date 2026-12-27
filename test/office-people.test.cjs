@@ -19,7 +19,8 @@ const org = () => ({
     { id: 'priya', name: 'Priya', canView: ['fin'] },
     { id: 'sam', name: 'Sam', canView: [] },
     { id: 'alex', name: 'Alex', canView: ['mkt', 'fin', 'ops'] }
-  ]
+  ],
+  mine: []
 });
 const ALL = [...P.VIEW_ACTIONS, ...P.RUN_ACTIONS];
 const allowed = (person, member) => ALL.filter((a) => P.personMay(org(), person, a, member));
@@ -52,9 +53,10 @@ test('a saved file that breaks the rules gives less access, never more', () => {
       { id: 'b', name: 'B', members: ['x', 'y'], personId: 'ghost' },
       { id: 'b', name: 'Again', members: ['z'] }, null, { id: '../c', name: 'C' }
     ],
-    people: [{ id: 'p', name: ' P ', canView: ['a', 'b', 'gone'] }, { id: 'p', name: 'Twin' }, { id: 'q' }]
+    people: [{ id: 'p', name: ' P ', canView: ['a', 'b', 'gone'] }, { id: 'p', name: 'Twin' }, { id: 'q' }],
+    mine: ['kept', 'x', 4]
   });
-  assert.deepEqual(o, { areas: [{ id: 'a', name: 'A', members: ['x'], personId: 'p' }, { id: 'b', name: 'B', members: ['y'] }], people: [{ id: 'p', name: 'P', canView: ['b'] }] });
+  assert.deepEqual(o, { areas: [{ id: 'a', name: 'A', members: ['x'], personId: 'p' }, { id: 'b', name: 'B', members: ['y'] }], people: [{ id: 'p', name: 'P', canView: ['b'] }], mine: ['kept'] });
   for (const bad of [null, 'x', [], { areas: {}, people: 3 }]) assert.deepEqual(P.cleanPeople(bad), P.emptyPeople());
 });
 
@@ -64,13 +66,47 @@ test('changes are refused with a reason the screen can say', () => {
   assert.equal(area({ name: 'marketing', members: ['x'] }).problem, 'nameTaken');
   assert.equal(area({ name: 'HR', members: [] }).problem, 'noAgents');
   assert.equal(area({ name: 'HR', members: ['god'] }).problem, 'badAgent');
-  assert.equal(area({ name: 'HR', members: ['ryan'] }).problem, 'agentTaken');
   assert.equal(area({ id: 'zz', name: 'HR', members: ['x'] }).problem, 'gone');
   const person = (i) => P.withPerson(org(), { runs: [], canView: [], ...i }, () => 'new');
   assert.equal(person({ name: 'Priya', runs: ['ops'] }).problem, 'nameTaken');
   assert.equal(person({ name: 'Jo' }).problem, 'nothing');
   assert.equal(person({ name: 'Jo', runs: ['fin'] }).problem, 'areaTaken');
   assert.equal(person({ name: 'Jo', canView: ['zz'] }).problem, 'badArea');
+});
+
+const dept = (id, d, deptName) => ({ id, dept: d, deptName });
+const fill = (o, team) => { let n = 0; return P.withDepartments(o, team, (m) => m !== 'god', () => `n${++n}`); };
+
+test('areas come filled in from the departments, so the owner only adds people', () => {
+  const o = fill(P.emptyPeople(), [dept('oscar', 'finance', 'Finance'), dept('ryan', 'marketing', 'Marketing'), dept('kim', 'finance', 'Finance'), dept('god', 'it', 'IT')]);
+  assert.deepEqual(o.areas.map((a) => [a.name, a.members]), [['Finance', ['oscar', 'kim']], ['Marketing', ['ryan']]]);
+  assert.equal(fill(o, [dept('oscar', 'sales', 'Sales')]), o, 'an agent whose job words change stays where it is');
+  const renamed = P.withArea(o, { id: o.areas[0].id, name: 'Money', members: ['oscar', 'kim'] }, () => true, () => 'x').org;
+  assert.deepEqual(fill(renamed, [dept('ann', 'finance', 'Finance')]).areas[0].members, ['oscar', 'kim', 'ann'], 'a renamed area is still that department');
+});
+
+test('a guess never shows anyone more: a new agent waits for the owner once an area is shared', () => {
+  const team = [dept('kim', 'finance', 'Finance'), dept('jo', 'operations', 'Operations')];
+  const viewed = org();
+  assert.equal(fill(viewed, team), viewed, 'Sam runs Finance and Alex views Operations');
+  assert.deepEqual(P.agentsToPlace(viewed, team).map((x) => [x.id, x.area.id]), [['kim', 'fin'], ['jo', 'ops']]);
+  const kept = P.withMine(viewed, 'kim').org;
+  assert.deepEqual(P.agentsToPlace(kept, team).map((x) => x.id), ['jo'], 'kept as mine is not asked again');
+});
+
+test("the owner's own moves stay: an agent moves areas, and one taken out is not put back", () => {
+  const team = [dept('oscar', 'finance', 'Finance'), dept('ryan', 'marketing', 'Marketing'), dept('kim', 'marketing', 'Marketing')];
+  const o = fill(P.emptyPeople(), team);
+  const mkt = o.areas[1];
+  const moved = P.withArea(o, { id: mkt.id, name: 'Marketing', members: ['ryan', 'oscar'] }, () => true, () => 'x').org;
+  assert.deepEqual(moved.areas.map((a) => [a.name, a.members]), [['Marketing', ['ryan', 'oscar']]], 'an empty area with nobody in it goes');
+  assert.deepEqual(moved.mine, ['kim']);
+  assert.equal(fill(moved, team), moved);
+  const removed = P.withoutArea(o, mkt.id).org;
+  assert.equal(fill(removed, team), removed, 'a removed area does not come back');
+  const taken = P.withArea(org(), { id: 'mkt', name: 'Marketing', members: ['ryan', 'oscar'] }, () => true, () => 'x').org;
+  assert.equal(P.personMay(taken, 'sam', 'seeCards', 'oscar'), false, 'who ran the old area loses it');
+  assert.ok(taken.areas.some((a) => a.id === 'fin'), 'an area someone runs stays, empty');
 });
 
 test('editing keeps the person on an area, and moving or removing someone hands areas back to the owner', () => {
@@ -91,7 +127,8 @@ test('the store survives a restart, keeps a broken file, and forgets a deleted a
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
   const make = (h = home) => new OfficePeopleStore({ home: () => h, assignable: (m) => m !== 'god', now: () => 5 });
   assert.deepEqual(make().get(), P.emptyPeople());
-  const areaId = make().saveArea({ name: 'Marketing', members: ['ryan'] }).org.areas[0].id;
+  const areaId = make().open([dept('ryan', 'marketing', 'Marketing')]).org.areas[0].id;
+  assert.equal(make().open([dept('ryan', 'marketing', 'Marketing')]).org.areas[0].id, areaId, 'kept from the first look');
   const saved = make().savePerson({ name: 'Priya', runs: [areaId], canView: [] }).org;
   assert.deepEqual(make().get(), saved);
   const file = path.join(home, 'private', PEOPLE_FILE);

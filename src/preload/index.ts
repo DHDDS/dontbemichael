@@ -30,7 +30,7 @@ import type { GoogleAccount, HeldCalendarChange } from '../shared/google';
 import type { TodayGetArgs, TodayView } from '../shared/todayEvents';
 import type { GitHubCapability, HeldWrite } from '../shared/github';
 import type { MemberAsk } from '../shared/memberAsks';
-import type { AreaInput, PeopleResult, PersonInput } from '../shared/officePeople';
+import type { AreaInput, DepartmentAgent, PeopleResult, PersonInput } from '../shared/officePeople';
 import type { OwnerDock } from '../shared/ownerRequests';
 import type { AgentProvider } from '../shared/agentProvider';
 import type { EngineSetupStatus } from '../shared/engineSetup';
@@ -1487,7 +1487,9 @@ const api = {
   listGitHubHeld: (): Promise<HeldWrite[]> => ipcRenderer.invoke('githubHeld:list'),
   // A member's "may I run this?" (docs/designs/member-asks-to-run.md).
   // People and areas (docs/designs/office-for-several-people.md, step 1).
-  getPeople: (): Promise<PeopleReply> => ipcRenderer.invoke('people:get'),
+  /** Reads them, first putting each agent in its department's area. */
+  openPeople: (team: DepartmentAgent[]): Promise<PeopleReply> => ipcRenderer.invoke('people:open', team),
+  keepAgentMine: (id: string): Promise<PeopleReply> => ipcRenderer.invoke('people:keepMine', id),
   saveArea: (input: AreaInput): Promise<PeopleReply> => ipcRenderer.invoke('people:saveArea', input),
   savePerson: (input: PersonInput): Promise<PeopleReply> => ipcRenderer.invoke('people:savePerson', input),
   removeArea: (id: string): Promise<PeopleReply> => ipcRenderer.invoke('people:removeArea', id),

@@ -61,8 +61,8 @@ Already in place and useful:
 - The app keeps its own record of real answers where team members can't write.
 
 **A trap:** `departmentOf` (`src/shared/officeRoles.ts`) guesses a department from words in the role. That is fine for
-colours and filters. It must not decide who may see payroll. The owner puts each agent in an area by hand; the guess
-can only suggest.
+colours and filters. It must not decide who may see payroll. It can fill in an area nobody else can see yet; after
+that, the owner says yes to each agent that joins it.
 
 **Windows can't hold the wall today.** Claude Code's sandbox runs only on macOS, Linux and WSL2
 ([sandboxing](https://code.claude.com/docs/en/sandboxing), read once). On Windows the app refuses a command that names
@@ -196,7 +196,8 @@ should say which come first.
 The owner picks agents, not permissions. To give work to a project manager, the owner:
 
 1. Adds the person and names their area, such as Projects.
-2. Ticks which existing agents belong to it. Each agent brings its own files, mailboxes, connections, schedules and cards.
+2. Checks its agents, filled in from their departments. Each agent brings its own files, mailboxes, connections, schedules
+   and cards.
 3. Sets the spending limit, and marks the area private if needed.
 
 The app shows the result in plain words before the owner confirms: what this person can open, approve and spend. The
@@ -431,7 +432,10 @@ would expose personal files. A team that already shares files in Google Drive ca
 
 This comes before joining from another computer, because who may see what must be proven before a second person is let in.
 
-**Built so far (2026-12-27):** people, areas and Can view, in Settings, People. Shown in a dev run only (`SHOW_PEOPLE`,
+**Built so far (2026-12-27):** people, areas and Can view, in Settings, People. Areas come filled in from
+the departments the app already shows (owner, 2026-12-27), so the owner only adds people. A department is a guess from
+words, so it fills only areas nobody else can see; once someone runs or views an area, the owner says yes to each new
+agent. Shown in a dev run only (`SHOW_PEOPLE`,
 `src/shared/buildFeatures.ts`). `personMay` in `src/shared/officePeople.ts` is the one place that decides who may do what, and
 answers no unless a rule says yes. The record is `private/people.json`, which no agent can open. Deleting an agent takes
 it out of its area, so a later hire with the same id isn't shared by accident. Nothing asks these rules yet, since nobody

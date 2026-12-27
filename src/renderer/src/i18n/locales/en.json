@@ -3927,12 +3927,12 @@
   },
   "people": {
     "areas": "Areas",
-    "areasTip": "An area is one job, such as Marketing, and the agents that do it. An agent is in one area. An area nobody runs is yours.",
+    "areasTip": "Filled in from your agents' departments. An agent is in one area. An area nobody runs is yours.",
     "people": "People",
     "peopleTip": "The people who work in this office besides you. Each runs their own areas, and can be given a view of others.",
     "notYet": "People can't join from their own computers yet. This sets what each of them will see.",
-    "noAreas": "No areas yet. Add one to give someone a job to run.",
-    "noPeople": "Nobody yet.",
+    "noAreas": "No agents yet. Areas fill in as you add them.",
+    "noPeople": "Only you so far.",
     "addArea": "Add an area",
     "addPerson": "Add a person",
     "editArea": "Edit {{name}}",
@@ -3947,7 +3947,7 @@
     "areaName": "Area name",
     "areaNameHint": "Marketing",
     "agents": "Agents",
-    "inArea": "in {{area}}",
+    "inArea": "now in {{area}}, moves here",
     "personName": "Name",
     "runsLabel": "Runs",
     "runsTip": "Full control of the area: its work, files, mailboxes and agents.",
@@ -3968,7 +3968,6 @@
       "nameTaken": "That name is already used.",
       "noAgents": "Pick at least one agent.",
       "badAgent": "One of those agents can't be in an area.",
-      "agentTaken": "One of those agents is already in another area.",
       "nothing": "Pick at least one area to run or view.",
       "badArea": "One of those areas is gone. Close this and try again.",
       "areaTaken": "Someone else already runs one of those areas.",
@@ -3976,6 +3975,9 @@
       "full": "That's as many as this office can have.",
       "unsaved": "Couldn't save. Nothing changed. Try again.",
       "load": "Couldn't read who has access. Nobody was given any. Close Settings and try again."
-    }
+    },
+    "newAgent": "{{agent}} isn't in an area yet. Add to {{area}}, where others can see its work?",
+    "addTo": "Add",
+    "keepMine": "Keep as mine"
   }
 }

@@ -4,6 +4,8 @@
  *
  *  - An area is one job function: a name and the agents that do it. An agent is
  *    in at most one area. An area nobody runs is the owner's.
+ *  - Areas start as the departments the app already shows (owner, 2026-12-27:
+ *    "areas are already defined"), so the owner only adds people.
  *  - A person runs whole areas, and can be given Can view on others. Can view
  *    is task cards and files, read only (owner, 2026-12-27); never mail, an
  *    agent's own notes, a download, an approval or a change.
@@ -11,7 +13,9 @@
  *
  * Pure, and it answers no unless a rule says yes. `personMay` is the one place
  * that decides; whatever lets a second person in must ask it for every request.
- * Never decide from `departmentOf` (officeRoles.ts): that is a guess from words.
+ * A department is a guess from words (officeRoles.ts), so it only fills in an
+ * area nobody else can see. Once someone runs or views it, the owner says yes to
+ * each agent that joins (`agentsToPlace`).
  */
 
 export interface OfficeArea {
@@ -21,6 +25,8 @@ export interface OfficeArea {
   members: string[];
   /** Who runs it; absent means the owner. */
   personId?: string;
+  /** The department it was filled in from, kept when the owner renames it. */
+  dept?: string;
 }
 
 export interface OfficePerson {
@@ -30,13 +36,21 @@ export interface OfficePerson {
   canView: string[];
 }
 
-export interface OfficePeople { areas: OfficeArea[]; people: OfficePerson[] }
+export interface OfficePeople {
+  areas: OfficeArea[];
+  people: OfficePerson[];
+  /** Agents the owner took out of an area: never put back by department. */
+  mine: string[];
+}
+
+/** An agent with the department the app shows for it. */
+export interface DepartmentAgent { id: string; dept: string; deptName: string }
 
 export const NAME_MAX = 40;
 export const AREAS_MAX = 30;
 export const PEOPLE_MAX = 30;
 
-export const emptyPeople = (): OfficePeople => ({ areas: [], people: [] });
+export const emptyPeople = (): OfficePeople => ({ areas: [], people: [], mine: [] });
 
 /** What Can view allows on an agent's work. */
 export const VIEW_ACTIONS = ['seeCards', 'readFiles'] as const;
@@ -73,10 +87,45 @@ const oneLine = (v: unknown): string => (typeof v === 'string' ? v.replace(/\s+/
 const sameName = (a: string, b: string): boolean => a.toLocaleLowerCase() === b.toLocaleLowerCase();
 const ids = (v: unknown): string[] => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string' && /^[\w-]{1,80}$/.test(x)))] : []);
 
+/** Whether anyone but the owner can see this area. */
+const hasPeople = (org: OfficePeople, a: OfficeArea): boolean => !!a.personId || org.people.some((p) => p.canView.includes(a.id));
+const areaFor = (org: OfficePeople, d: DepartmentAgent): OfficeArea | undefined =>
+  org.areas.find((a) => a.dept === d.dept) ?? org.areas.find((a) => sameName(a.name, oneLine(d.deptName)));
+const unplaced = (org: OfficePeople, team: DepartmentAgent[]): DepartmentAgent[] =>
+  team.filter((d) => !org.mine.includes(d.id) && !org.areas.some((a) => a.members.includes(d.id)));
+
+/** Put every agent in its department's area, making the area when it is new.
+ *  Only areas nobody else can see: this must never show anyone more. */
+export function withDepartments(org: OfficePeople, team: DepartmentAgent[], assignable: (memberId: string) => boolean, newId: () => string): OfficePeople {
+  let next = org;
+  for (const d of unplaced(org, team)) {
+    const [dept] = ids([d.dept]);
+    const name = oneLine(d.deptName);
+    if (!dept || !name || !ids([d.id]).length || !assignable(d.id)) continue;
+    const area = areaFor(next, d);
+    if (area && hasPeople(next, area)) continue;
+    if (area) next = { ...next, areas: next.areas.map((a) => (a === area ? { ...a, members: [...a.members, d.id] } : a)) };
+    else if (next.areas.length < AREAS_MAX) next = { ...next, areas: [...next.areas, { id: newId(), name, members: [d.id], dept }] };
+  }
+  return next;
+}
+
+/** Agents whose department is an area someone else can see: the owner decides. */
+export function agentsToPlace(org: OfficePeople, team: DepartmentAgent[]): Array<{ id: string; area: OfficeArea }> {
+  return unplaced(org, team).flatMap((d) => { const area = areaFor(org, d); return area && hasPeople(org, area) ? [{ id: d.id, area }] : []; });
+}
+
+/** The owner keeps this agent out of every area. */
+export function withMine(org: OfficePeople, memberId: string): PeopleResult {
+  const [id] = ids([memberId]);
+  if (!id) return no('badAgent');
+  return { ok: true, org: { ...withoutMember(org, id), mine: [...org.mine.filter((m) => m !== id), id] } };
+}
+
 /** What the saved file says, with anything that breaks a rule dropped: an agent
  *  in two areas stays in the first, an area run by nobody known is the owner's. */
 export function cleanPeople(raw: unknown): OfficePeople {
-  const r = (raw && typeof raw === 'object' ? raw : {}) as { areas?: unknown; people?: unknown };
+  const r = (raw && typeof raw === 'object' ? raw : {}) as { areas?: unknown; people?: unknown; mine?: unknown };
   const out = emptyPeople();
   for (const p of Array.isArray(r.people) ? r.people as Array<Partial<OfficePerson> | null> : []) {
     const [id] = ids([p?.id]);
@@ -92,17 +141,19 @@ export function cleanPeople(raw: unknown): OfficePeople {
     const members = ids(a?.members).filter((m) => !placed.has(m));
     members.forEach((m) => placed.add(m));
     const personId = out.people.find((p) => p.id === a?.personId)?.id;
-    out.areas.push({ id, name, members, ...(personId ? { personId } : {}) });
+    const [dept] = ids([a?.dept]);
+    out.areas.push({ id, name, members, ...(personId ? { personId } : {}), ...(dept ? { dept } : {}) });
   }
+  out.mine = ids(r.mine).filter((m) => !placed.has(m));
   return tidyViews(out);
 }
 
 /** Can view keeps only areas that exist and that the person does not run. */
 function tidyViews(org: OfficePeople): OfficePeople {
-  return { areas: org.areas, people: org.people.map((p) => ({ ...p, canView: p.canView.filter((id) => org.areas.some((a) => a.id === id && a.personId !== p.id)) })) };
+  return { ...org, people: org.people.map((p) => ({ ...p, canView: p.canView.filter((id) => org.areas.some((a) => a.id === id && a.personId !== p.id)) })) };
 }
 
-export type PeopleProblem = 'name' | 'nameTaken' | 'noAgents' | 'badAgent' | 'agentTaken' | 'nothing' | 'badArea' | 'areaTaken' | 'gone' | 'full';
+export type PeopleProblem = 'name' | 'nameTaken' | 'noAgents' | 'badAgent' | 'nothing' | 'badArea' | 'areaTaken' | 'gone' | 'full';
 export type PeopleResult = { ok: true; org: OfficePeople } | { ok: false; problem: PeopleProblem };
 const no = (problem: PeopleProblem): PeopleResult => ({ ok: false, problem });
 
@@ -110,7 +161,8 @@ export interface AreaInput { id?: string; name: string; members: string[] }
 export interface PersonInput { id?: string; name: string; runs: string[]; canView: string[] }
 
 /** Add an area, or change the one with this id. `assignable` is the app's own
- *  list: never Michael or Research, who serve everyone. */
+ *  list: never Michael or Research, who serve everyone. An agent picked from
+ *  another area moves here; an area left with no agents and nobody in it goes. */
 export function withArea(org: OfficePeople, input: AreaInput, assignable: (memberId: string) => boolean, newId: () => string): PeopleResult {
   const old = input.id ? org.areas.find((a) => a.id === input.id) : undefined;
   if (input.id && !old) return no('gone');
@@ -121,15 +173,18 @@ export function withArea(org: OfficePeople, input: AreaInput, assignable: (membe
   const members = ids(input.members);
   if (!members.length) return no('noAgents');
   if (!members.every(assignable)) return no('badAgent');
-  if (org.areas.some((a) => a !== old && a.members.some((m) => members.includes(m)))) return no('agentTaken');
-  const next: OfficeArea = { id: old?.id ?? newId(), name, members, ...(old?.personId ? { personId: old.personId } : {}) };
-  return { ok: true, org: { ...org, areas: old ? org.areas.map((a) => (a === old ? next : a)) : [...org.areas, next] } };
+  const next: OfficeArea = { ...old, id: old?.id ?? newId(), name, members };
+  const others = org.areas.map((a) => (a === old ? next : { ...a, members: a.members.filter((m) => !members.includes(m)) }));
+  const areas = (old ? others : [...others, next]).filter((a) => a.members.length > 0 || hasPeople(org, a));
+  const mine = [...org.mine, ...(old?.members ?? [])].filter((m, i, all) => !members.includes(m) && all.indexOf(m) === i);
+  return { ok: true, org: { ...org, areas, mine } };
 }
 
 /** The area goes; its agents stay in the office and are the owner's again. */
 export function withoutArea(org: OfficePeople, id: string): PeopleResult {
-  if (!org.areas.some((a) => a.id === id)) return no('gone');
-  return { ok: true, org: tidyViews({ ...org, areas: org.areas.filter((a) => a.id !== id) }) };
+  const area = org.areas.find((a) => a.id === id);
+  if (!area) return no('gone');
+  return { ok: true, org: tidyViews({ ...org, areas: org.areas.filter((a) => a !== area), mine: [...org.mine, ...area.members] }) };
 }
 
 /** Add a person, or change the one with this id: what they run and can view. */
@@ -152,17 +207,17 @@ export function withPerson(org: OfficePeople, input: PersonInput, newId: () => s
     const { personId: _gone, ...owners } = a;
     return owners;
   });
-  return { ok: true, org: tidyViews({ areas, people: old ? org.people.map((p) => (p === old ? person : p)) : [...org.people, person] }) };
+  return { ok: true, org: tidyViews({ ...org, areas, people: old ? org.people.map((p) => (p === old ? person : p)) : [...org.people, person] }) };
 }
 
 /** The person goes; the areas they ran are the owner's again. */
 export function withoutPerson(org: OfficePeople, id: string): PeopleResult {
   if (!org.people.some((p) => p.id === id)) return no('gone');
-  return { ok: true, org: cleanPeople({ areas: org.areas, people: org.people.filter((p) => p.id !== id) }) };
+  return { ok: true, org: cleanPeople({ ...org, people: org.people.filter((p) => p.id !== id) }) };
 }
 
 /** An agent was deleted: a later hire can get the same id, and must not start
  *  in this area with someone already allowed to see its work. */
 export function withoutMember(org: OfficePeople, memberId: string): OfficePeople {
-  return { ...org, areas: org.areas.map((a) => (a.members.includes(memberId) ? { ...a, members: a.members.filter((m) => m !== memberId) } : a)) };
+  return { ...org, mine: org.mine.filter((m) => m !== memberId), areas: org.areas.map((a) => (a.members.includes(memberId) ? { ...a, members: a.members.filter((m) => m !== memberId) } : a)) };
 }

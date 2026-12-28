@@ -595,7 +595,7 @@
       "creed": "Quality Control",
       "meredith": "Supply Chain",
       "darryl": "Warehouse",
-      "gabe": "Contracts"
+      "gabe": "Contracts & Compliance"
     },
     "wizard": {
       "steps": "Hiring steps",
@@ -2094,7 +2094,7 @@
       "people": "HR",
       "it": "IT",
       "operations": "Operations",
-      "contracts": "Contracts",
+      "contracts": "Compliance",
       "team": "Team"
     },
     "welcome": "Welcome, {{name}}"

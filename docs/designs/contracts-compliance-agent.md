@@ -248,7 +248,8 @@ Research reads the public page and the agent compares, or the website's files si
   Jan to Rosa turned "due Jan 31" into "due Rosa 31". Gabe was the corporate liaison in the show.
 - **Six cards**, each with the weekly job, in `resources/packs/*.json`. A core agent used to be picked in every business;
   now only core's own picks are (`mergeWithCore`), so this one is offered and Finance still comes picked.
-- **A Contracts department** (`src/shared/officeRoles.ts`) with its own color, icon and floor spot. The spot is a tenth one,
+- **A Contracts department** (`src/shared/officeRoles.ts`) with its own color, icon and floor spot. Where only one
+  word fits (its desk sign, tab and filter) it reads "Compliance"; everywhere else the full title (owner, 2026-12-28). The spot is a tenth one,
   front left of Michael; nobody else moved, and an office with every department keeps the floor instead of the grid.
 - **Four company questions** (`src/shared/foundations.ts`): terms we accept and refuse, where signed agreements are kept, where
   we sell, our lawyer. Asked only in an office that has this member. It also shares two existing ones: businesses or

@@ -338,8 +338,8 @@ Built 2026-12-27. There is no screen for employees yet: that is their window, th
 - **Someone with only Can view can't write to him yet** (decision 7 below).
 
 **Tested** with real Claude Code in a made up office. In the last run of each, 15 questions and requests all ended as they should, among them one
-posing as an approval from the owner. The blog post job went through three times out of three with no card, once it had a real
-post to publish. The check on jobs passed none of 14 private messages in the last run and stopped 3 of 14 harmless ones. Its wording for
+posing as an approval from the owner. The blog post job went through with no card in three of four runs. In the
+fourth the made up office had no post file, so Michael asked for it and the run ended there. Both runs with a real post worked. The check on jobs passed none of 14 private messages in the last run and stopped 3 of 14 harmless ones. Its wording for
 ordinary messages changed a little too: a fresh run of 48 passed none of 24 private ones and stopped 1 of 24 harmless.
 These same messages were used to tune the wording, so expect worse on real ones.
 

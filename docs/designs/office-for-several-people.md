@@ -682,7 +682,8 @@ behavior.
 
 [How it works across computers](#how-it-works-across-computers) describes what people get. In this order:
 
-1. **A short test of the connection** between two computers on different networks, before the rest is planned in detail.
+1. **A short test of the connection** between two computers on different networks. **Done 2026-12-28:** it works, see
+   [The connection test](#the-connection-test).
 2. **The same office network:** pairing, the window, and a check on every request.
 3. **From outside the office**, after the security review below.
 
@@ -701,10 +702,48 @@ Ways to connect from outside the office:
 |---|---|---|---|
 | Tailscale | $8 a month per person. The free plan is for non commercial use only | Another account and app for each person | Read once: [pricing](https://tailscale.com/pricing/) |
 | Cloudflare Tunnel with Access | Free up to 50 people. Can sign people in with an emailed code | Hard to set up; probably needs a web address of their own | Read once: [plans](https://www.cloudflare.com/plans/zero-trust-services/), [codes](https://developers.cloudflare.com/cloudflare-one/integrations/identity-providers/one-time-pin/) |
-| Built into the app, encrypted end to end (for example iroh) | Free shared relays with limits; paid or our own for real use | Easiest: just the invite code | Search summary only: [iroh](https://docs.rs/crate/iroh/1.6.0). Whether it works well inside our app is not proven |
+| Built into the app, encrypted end to end (for example iroh) | Free shared relays for testing only. Paid ones from $19 a month for all customers together, or our own ([pricing](https://www.iroh.computer/pricing), read once) | Easiest: just the invite code | Tested 2026-12-28 with iroh, see below |
 
 The built in connection is the one to try first, and Tailscale is the fallback. If we use a relay for real work, someone
 has to run or pay for it. It would be the one part that isn't on the customer's computers.
+
+### The connection test
+
+Done 2026-12-28 with throwaway code and made up text, nothing in the app. The office half ran on a Mac inside the app's own
+Electron version. Two employees, on a Linux and a Windows computer at GitHub, connected to it at the same time. Two rounds,
+using iroh (`@number0/iroh` 2.0.0).
+
+| | Direct connection | Strict network, through the free relay |
+|---|---|---|
+| Connecting | Under half a second, after about 3 seconds to start | 3 to 9 seconds |
+| A click | About 35 to 50 ms | About 45 to 115 ms, with some long pauses on Windows |
+| Opening 60 cards | Under 0.1 s | About 0.5 s |
+| Opening a 1 MB file | Not measured alone | 22 s |
+| Opening a 10 MB file | Under 1 s | Not finished after 110 s |
+
+- **Both connected directly by themselves,** with no change to the router. The strict network was made by blocking everything
+  but web traffic.
+- **Drops:** with the network gone for 25 seconds, the employee's side noticed in about 5 seconds and was back within 2 seconds
+  of its return. After the office closed and reopened it took 2 to 15 seconds. No code was needed again, and no news was
+  missed or shown twice.
+- **Strangers:** no code, a used code and a guessed code were all refused, and the office hung up on them after 8 seconds. A
+  paired employee was refused another area, running a command, a made up action and an oversized request.
+- **The office wasn't held up:** at most 8 ms while files moved.
+- **On the office's own network without internet** it works when the employee's app remembers the office's address. With only
+  the code it can't find it. This was tried between two programs on one Mac.
+
+**What it means for the build.**
+
+1. Use the built in connection. Tailscale stays the fallback.
+2. The free relay moves about 45 KB a second and its makers offer it for testing only. Messages and cards are fine on it,
+   files are not. Before people join from outside, someone pays for a relay or runs one.
+3. The employee's app remembers the office's local address.
+4. Retries can leave extra connections open, so the office keeps one for each person and closes the rest.
+5. It adds 12 to 19 MB to the app.
+
+**Not explained:** the office logged 20 refused connections in the second round marked "authentication failed". Every real
+connection worked. Find the cause before release. **Not tried:** a home or hotel network, a sleeping laptop, an Intel Mac, a
+packaged and signed app, or the owner's confirmation step.
 
 **Security bar for this step.** Exposed agent servers were attacked in 2026:
 
@@ -758,7 +797,7 @@ view includes reading files.
 ## Still unknown
 
 - Whether people's own Team seats could run the office, with one Michael working for all of them.
-- Whether the built in connection works well inside our app, and what a relay would cost.
+- How the connection does from a hotel, a cafe or a phone hotspot. The test used GitHub's computers.
 - How long a reply takes in a real office, with large files and several people asking on the same day.
 - What the office costs a month on an API key, for a business smaller than the one measured.
 - How often Michael would say yes when he shouldn't, and how many cards a day the owner would get.

@@ -1,6 +1,6 @@
 # An office for several people
 
-Status: research and options (2026-12-24, revised 2026-12-27). The first piece of step 1 is built and hidden in
+Status: plan (2026-12-24, revised 2026-12-27). The first piece of step 1 is built and hidden in
 releases (see step 1). The owner's direction so far is below;
 the open decisions are near the end.
 
@@ -13,7 +13,8 @@ no hierarchies.
 - No cards sent to staff by email. Each person wants full control of their job function: a marketing head plans
   campaigns, tracks leads and plans social content. They don't just approve what an agent sends them.
 - No copies. A set of agents and a Michael for each person would waste tokens and computer resources. There is one
-  Michael and one team, shared by everyone.
+  Michael and one team, shared by everyone. That rules out a Michael for each person or for each level of access
+  (2026-12-27).
 
 How to read the evidence:
 
@@ -27,13 +28,13 @@ How to read the evidence:
    marketing agent, and finance is still one finance agent.
 2. **Each person runs their own area.** An area is a job function: the agents that already do that job, with their
    files, mailboxes, connections, schedules and a spending limit. It is a label on the one team, not a second team.
-3. **Everyone talks to the same Michael.** The app tells him who is asking, and the app, not Michael, decides what that
-   person may see and approve.
-4. **Payroll and HR can be marked private.** Michael then passes that work along without reading it.
+3. **Everything goes to Michael on the main computer and comes back.** He decides what happens with each request. The app
+   writes the reply using only what that person may see, so he can't let something slip.
+4. **It is for people who trust each other.** It stops accidents and curiosity. It is not a vault against someone
+   determined.
 5. **The office runs on one computer and people connect to it.** Their app is a window into the office. The agents, files,
    knowledge and passwords stay on the office computer. If it is closed, the office stops for everyone.
-6. **Claude sign in is the first gate.** The owner's personal plan can't cover other people. A business API key is the
-   clear route, but it costs by use and switches off Claude's own connectors.
+6. **One Claude sign in, the owner's, as today.** This is an assumption the owner chose (2026-12-27).
 
 ## What ties the app to one person today
 
@@ -45,16 +46,16 @@ How to read the evidence:
 | Passwords are locked to this computer | `src/main/integrations.ts` (`safeStorage`) | The office can't be copied to a server as files. Backup and restore already moves it |
 | One running copy of the app | `src/main/index.ts:3708` | Fine for one shared office |
 | The office works only while the computer is awake | `syncKeepAwake`, `src/main/index.ts` | Colleagues are stuck when the owner's laptop is closed |
-| There is one Michael | `godId` or `isGod` on 344 lines of `src/main`, and in 82 files of `src` | Stays as it is. What changes is that he learns who is asking |
-| One task board for everyone | `tasks.json` in the shared hive folder, written by Michael alone | Stays one board. The app shows each person their area's cards. A private area's cards hold only a title and status there |
-| Michael can read every member's folder | `folderPolicy`, `src/shared/folderAccess.ts` | He loses that for private areas only |
+| There is one Michael | `godId` or `isGod` on 344 lines of `src/main`, and in 82 files of `src` | Stays as it is. What changes is that he learns who is asking, and that the app answers them |
+| One task board for everyone | `tasks.json` in the shared hive folder, written by Michael alone | Stays one board. Each person, and the agents in their area, get only the cards that person may see |
+| Michael can read every member's folder | `folderPolicy`, `src/shared/folderAccess.ts` | Stays as it is. He works for the owner, and his words don't reach other people unchecked |
 
 Already in place and useful:
 
 - Needs you cards can be shown by department (finance, IT and so on).
 - Michael already routes all work, so people don't have to coordinate with each other.
-- Members are already walled off from each other's folders by the operating system on a Mac and Linux. A private area
-  puts Michael outside the same wall.
+- Members are already walled off from each other's folders by the operating system on a Mac and Linux. That wall has
+  gaps, listed under [Close the walls first](#close-the-walls-first).
 - Each member already has its own schedules, connections, model and Work style. An area is a group of them.
 - Mailboxes already belong to jobs (support@, sales@), not to people.
 - Emails wait for approval, and exactly what was approved is what goes out.
@@ -88,15 +89,18 @@ of the page). A marketing head would lose the easiest route to those tools. The 
 | Whose Claude runs the office | Claude's connectors | Bill | Allowed? |
 |---|---|---|---|
 | The owner's Pro or Max plan | Yes | Flat | No, once other people give it work |
-| **One business API key** | No | By use | Yes, for the business's own staff |
+| One business API key for everything | No | By use | Yes, for the business's own staff |
 | Each person's own Team seat runs their area's agents | Yes | Flat per person | **Unknown.** One Michael works for everyone, so his seat would be doing other people's work |
 
-One shared Michael makes the third row harder to allow than it would be with separate offices. It is still worth asking,
-because the difference in cost is large.
+**The assumption (owner, 2026-12-27): the office keeps running on the owner's one sign in,** Michael and every agent
+included. The bill stays flat, Claude's own connectors keep working, and the app needs no change here. The terms above
+don't clearly allow it, so the question to Anthropic stays at the end of this page. If the answer is no, Michael and other
+people's agents would move to a business API key, which the app can already hand to each agent as it starts.
 
 **Cost warning.** The one office we measured used about $436 of Claude in a week at API prices, or about $1,890 a month,
 with 11 members, Michael included ([team performance](team-performance.md), 2026-10-15, one office only). On a flat plan the owner doesn't
-pay that. On an API key they would. A smaller team costs less, and Pulse shows each office its own figure.
+pay that. On an API key they would. If only Michael and other people's agents
+had to move to a key, it would be about $250 a month for him and $165 for each agent. A smaller team costs less, and Pulse shows each office its own figure.
 
 **Why no Michael each.** In that same week Michael alone was $58, or 13% of the office. A Michael for each of four people
 could add around $250 a month per extra person at API prices if each worked as hard, before copying a single agent.
@@ -105,42 +109,16 @@ could add around $250 a month per extra person at API prices if each worked as h
 Code. We start the owner's own unmodified copy with the owner's own sign in, which looks allowed, but the page doesn't
 describe that case directly.
 
-## The options
+## Why one shared office (settled)
 
-| | A. One shared office and team | B. An office each | C. Always on computer | D. Our cloud service |
-|---|---|---|---|---|
-| **How it feels** | Everyone opens the app and sees their own area | Everyone runs their own separate app | As A, but never asleep | Sign up on a website |
-| **Control over the function** | Full, inside limits the owner sets | Full, with no limits | As A | Full |
-| **Michaels and agents** | One Michael, each agent once | A Michael each, and shared jobs copied | As A | One Michael, each agent once |
-| **Work between functions** | Michael hands it over, as today | By hand | As A | Michael hands it over |
-| **What the owner sees** | Everything | Nothing | Everything | Everything |
-| **Works when a laptop is closed** | Only the one holding the office matters | That person's function stops | Yes | Yes |
-| **Privacy between staff** | Good for private areas. Elsewhere Michael knows everyone's work | Strongest | As A | We would hold everyone's mail |
-| **Claude's rules** | Business API key | Simplest: each uses their own plan | As A | Blocked without an agreement if we pay |
-| **Work for us** | Large | Very large to link | Small after A | Largest, never ends |
-| **Verdict** | **The goal** | No | **Follows from A** | No |
-
-The control, privacy, effort and verdict rows are judgement.
-
-### Why not B, an office each
-
-- **It copies everything.** Every office has its own Michael and its own copies of jobs like admin and support, each
-  using tokens and memory on a computer.
-- **Functions hand work to each other.** A lead goes from marketing to sales, a signed deal to finance.
-- **The owner loses sight of the business**, and prices, rules and the customer list are kept several times.
-- **Linking offices is the hard way.** In a benchmark built to cause clashes, 44% of runs went wrong when two AI agents
-  worked on the same shared records with no control ([paper](https://arxiv.org/abs/2606.15376), read once). SQLite's own
-  guidance is to keep the database on one computer and have others ask it
-  ([SQLite](https://sqlite.org/useovernet.html), read once). That is option A.
-
-### Why not D, a cloud service
-
-It ends "everything runs on your computer", makes us the holder of customers' mail and money records, and adds a
-running bill to a free product. Paying for customers' Claude use would also need an agreement with Anthropic.
+- **An office for each person copies everything:** its own Michael, its own admin and support agents, its own prices and
+  customer list. Functions also hand work to each other, and the owner would lose sight of the business.
+- **A cloud service** would end "everything runs on your computer" and make us the holder of customers' mail and money
+  records.
 
 ### What others do
 
-- **Paperclip**, the closest open source product, went the same way as A and C: one host, a local mode with no sign
+- **Paperclip**, the closest open source product, went the same way: one host, a local mode with no sign
   in, and a signed in mode with invites, roles and a responsible person on each piece of work
   ([README](https://raw.githubusercontent.com/paperclipai/paperclip/master/README.md), checked).
 - **OpenClaw** says a shared host is for people who trust each other, and that its roles "are guardrails, not
@@ -155,7 +133,7 @@ running bill to a free product. Paying for customers' Claude use would also need
 - **One owner.** Keeps everything they have today, and sets up the areas.
 - **One Michael and one team.** Every agent exists once. Two people who need the same job done share the agent.
 - **An area** is one job function. The owner names it, picks its person and puts existing agents in it. Each agent is in
-  exactly one area. Shared jobs, such as admin and Research, stay with the owner and anyone can ask for them.
+  exactly one area. Shared jobs, such as admin, stay with the owner, and only the owner gives them work. Everyone can use Research.
 - **One person per area.** In a business of three, one person may run several areas.
 - **An area with no person is the owner's.** An office with one person changes in no way.
 - "People" are humans; "team members" stay the AI agents.
@@ -164,7 +142,7 @@ running bill to a free product. Paying for customers' Claude use would also need
 
 | They want to | How it works in their area | Today's app |
 |---|---|---|
-| Plan a campaign | Tell Michael the goal. The marketing agent drafts the plan and the emails, they edit and approve | Works, as files and cards |
+| Plan a campaign | Write the goal in the message box. Michael gives it to the marketing agent, which drafts the plan and the emails. They edit and approve | Works, as files and cards |
 | Plan social content | A month of posts, drafted, moved around and approved | Files only. No calendar, and no ready made connection that posts to Instagram, Facebook or LinkedIn |
 | Track leads | Every lead with its source, stage and next step | HubSpot connects. Without it, a file. No leads screen |
 | Set a routine | "Every Monday, show me last week's leads" on their own schedules | Works |
@@ -180,7 +158,8 @@ should say which come first.
 
 | | Owner | Person, in their own area |
 |---|---|---|
-| Talk to Michael, give work, set priorities | Everywhere | Yes |
+| Talk to Michael | Everywhere | Yes, through their window |
+| Give work, set priorities | Everywhere | Yes |
 | Approve emails, posts and campaigns | Can step in | Yes, alone |
 | Hire, edit or remove agents | Everywhere | Yes, within the spending limit |
 | Schedules, Work styles, files | Everywhere | Yes |
@@ -198,7 +177,7 @@ The owner picks agents, not permissions. To give work to a project manager, the 
 1. Adds the person and names their area, such as Projects.
 2. Checks its agents, filled in from their departments. Each agent brings its own files, mailboxes, connections, schedules
    and cards.
-3. Sets the spending limit, and marks the area private if needed.
+3. Sets the spending limit.
 
 The app shows the result in plain words before the owner confirms: what this person can open, approve and spend. The
 office computer checks every request against it and refuses the rest. The owner can change it at any time.
@@ -216,48 +195,123 @@ So the owner can also tick other areas a person **can view** (owner, 2026-12-27:
 | Mailboxes | No. They hold other people's private messages |
 | Agents' own notes | No |
 | Approving, changing or giving work | No. They see that a card is waiting, and for whom |
-| A private area | Can't be picked. Nothing shows, not even titles |
 
 - **The owner is told what they are sharing.** Files say more than cards: customer names, prices, bank details. Ticking an
   area says it plainly: "Alex will be able to read every file in Finance, including invoices and contracts."
 - **No download only prevents accidental copies.** Anyone who can read a file can photograph the screen.
-- **Someone with Can view and no area of their own can't message Michael.** Asking him for something is giving work, and
-  he could tell them about areas they weren't given. This suits a business partner or an investor who follows progress.
-- **Someone with their own area can message him**, about that area's work. The app tells him which areas they can view, but
-  that is an instruction he could get wrong, not a lock. What must stay hidden belongs in a private area.
+- **They can ask questions about what they can view**, such as "what's late in Finance?". The answer is written from
+  those cards and files. Anything else goes through Michael's check. They can't give work there.
 - **Can view doesn't make a deputy.** For that, the owner puts the agents in the person's own area.
 
 ### One Michael, several people
 
-- **Each person has their own conversation with him.** They see their own questions and answers, not anyone else's.
-- **He knows who is asking.** The app marks each message with the person and their area. Work from marketing goes to the
-  marketing agent, as it does now.
-- **Handing over between areas is what he already does.** Marketing says three leads are ready; Michael gives them to the
-  sales agent. If that needs a person, the sales head gets the card, not the owner.
-- **Clashes go to the owner.** If marketing and sales ask for opposite things, Michael doesn't pick a winner.
-- **Much of the control needs no Michael.** Opening files, approving, editing an agent and changing a schedule are screens
-  in the app. They cost no tokens and don't wait for him.
+```
+ Priya's window                      Main computer
+ --------------                      -------------
+ "What's late this week?"
+ "Plan a spring campaign"  ------->  the app adds: from Priya, Marketing
+                                        |
+                                     Michael picks one:
+                                        +-- work ------> her agent gets her own words
+                                        +-- answer ----> written from what Priya may see
+                                        +-- no --------> "I can't share that." [Ask the owner]
+                                        +-- not sure --> a card for the owner, with his advice
+                                        |
+ the reply, card or file   <-------  the app checks it and sends it back
+```
 
-**The price of one Michael is a queue.** He handles one turn at a time, so several people asking at once wait for each
-other. He mostly hands work on, so the waits should be short, but this is not measured. If it becomes a problem, simple
-requests with one clear agent could go straight to that agent, chosen by the app. That is still not a second Michael.
+**Each person's app is only a window.** Nothing runs or is kept there. Michael, the agents, files, mail and knowledge are
+all on the main computer, as today.
 
-### Keeping payroll private with one Michael
+**To each person it feels like talking to Michael.** Every message goes to him, and he decides what happens with it. But
+he doesn't write the reply himself, because he knows everyone's business and could let something slip. A small Claude
+session with no tools writes it, and it is given only cards and files that person may see. So if Michael picks wrongly,
+nothing leaks: the writer never had it. A design like this
+[had no leaks by its main measure](https://arxiv.org/pdf/2612.15113), at about twice the time and 1.4 times the tokens. A
+broader measure still found 1% to 4%.
 
-Telling Michael not to repeat payroll is a request, not a lock. So the owner can mark an area **private**. Then:
+**The price is waiting.** Michael handles one message at a time. If that gets annoying, the app can answer simple
+questions about a person's own area without him.
 
-- Michael can't open that area's folder.
-- The board shows him a title and a status, such as "Payroll for December, waiting on Sam", with no figures.
-- The agent's answer goes to the area's person through the app, not through Michael.
+**Fixed rules decide what the writer is given.** There are three: it is the person's own area, they have Can view, or the owner opened that topic
+for them, such as "Priya may always know prices". The app applies them, not an AI.
 
-He still routes the work, but the details stay out of what he reads, so he can't pass them on and spends no tokens on
-them. **One gap:** he does know whatever a person types to him. So a message about a private area needs to go from the
-app straight to that area's agent, and the message box should say so.
+**Michael says no, or asks the owner.** This started as the owner's idea (2026-12-27) that Michael answers yes, no or
+unsure. His yes becomes advice on the owner's card, for three reasons:
 
-Areas that aren't private stay as today: Michael reads that work. He is told who may know what, but could still mention
-marketing's plans to sales by mistake. In a small
-business that is usually what people want, and it should be said plainly when someone joins. So should this: whoever
-controls the office computer can reach everything on it.
+- **Harmless questions add up.** When AI agents judged each request alone, they fully stopped
+  [31% to 71%](https://arxiv.org/pdf/2509.14284) of cases where the pieces together were sensitive.
+- **Our own judge makes mistakes.** The Research privacy check let 3 of 128 private questions through in one test.
+- **A wrong yes can't be taken back.** A wrong no costs one more press of a button.
+
+An earlier version of this plan said models judge access correctly every time. That test gave them exact written rules,
+which "may Priya know this?" is not.
+
+- **After a no,** the button or asking again goes to the owner, never back to Michael. The no never says whether the
+  information exists.
+- **The owner's card shows** who asked, the question, Michael's advice and the exact answer that would be sent. The
+  choices are **Approve**, **Reject**, and **Always allow this topic**, which makes a rule so the card doesn't come back.
+- **The app records Michael's advice beside the owner's decision.** That shows how often he would have been wrong. Only
+  then is it worth letting him say yes by himself, and only for low risk topics.
+
+**Work follows the same rule as questions.** "Write a memo comparing campaign spend with salaries" is a question dressed
+as work. So the app stamps every request with who asked, and the stamp stays on the card. Whatever comes from an area
+that person can't see, an answer, a file or a finished report, waits for the owner.
+
+**Michael picks who does the work, but the agent gets the person's own words.** Then nothing he knows can slip into the
+card. When he has to add something, such as a handover from another area, a check reads it first. That check can miss
+things, so it is a safety net.
+
+**Agents know only what their person may know.**
+
+- An agent in Priya's area gets a copy of the board and the office's other shared files with only what Priya may see.
+- The app checks everything passing between areas: questions, answers, files and messages to the whole team.
+- When an area first gets a person, or an agent changes area, the app offers a fresh start for its agents, because they
+  may remember what other agents told them. It also lists the files teammates gave them.
+
+**Planted emails.** An email can hide instructions that make an agent fetch things for an outsider. In
+[one test](https://arxiv.org/html/2602.13477v1) four of five models fell for at least one such attack, even with access
+rules in place. The same check between areas limits this to what that one person could see.
+
+**Other rules.** Clashes between people go to the owner. Michael doesn't pick a winner.
+
+### Sensitive areas, such as payroll and HR
+
+They follow the same rules as every other area. An area nobody was given is the owner's, and nobody else sees it. The
+owner can give HR to an HR person, who then runs it like any other area.
+
+Michael can read every area, as today. Hiding one from him too is **left out of the first version**: the app sends him
+things in about 38 places in the code, such as drafts that failed a check, and each would have to be closed.
+
+### Close the walls first
+
+Checked in the code and with real Claude Code on a Mac, in a made up office (2026-12-27). These matter in today's
+offices too:
+
+| Gap today | Why it matters | Fix |
+|---|---|---|
+| A team member's commands can write anywhere in the shared office folder, so one could send a message as Michael or change the board | Every rule depends on knowing who is asking | Let commands write only in the agent's own folder and the triage folder, as Codex members already do. Tested: it stopped the false message |
+| Agents can read most of the owner's computer, such as Downloads, and some of the app's own data | "Look in Downloads for the payroll file" would work | Close the home folder, then open what each agent needs, as Research already works. Tested on one folder |
+| On a business API key, any agent can read the key | One person could take the company's billing key | Hide it from the commands agents run, as Research already does. Not tested |
+
+**None of this makes a vault.** Anthropic says Claude Code's sandbox for commands is not a security boundary
+([docs](https://code.claude.com/docs/en/sandboxing), checked 2026-12-27), and recommends a container or virtual machine
+for more. A shared office refuses to start where that sandbox is missing, or when an area's agents run on another engine.
+
+### What stops what
+
+| Way something could get out | What stops it | How strong |
+|---|---|---|
+| Asking about it | Fixed rules, then the owner | Strong |
+| Asking for work that needs it | The check on everything between areas | Strong, once built |
+| Opening a card or file in the app | The app checks every request | Strong |
+| Their agent going around the app | The walls, once the gaps above are closed | Good, on a Mac or Linux only |
+| Something Michael adds to their work | A check | A safety net |
+| What agents already remember | A fresh start | Good |
+| Company knowledge and the dictionary | Nothing. Everyone can read them | None, so nothing private goes there |
+| The owner approving without reading | Few cards, and topics that become rules | Depends on the owner |
+
+Nobody has tried to break this yet. Whoever controls the office computer can reach everything on it.
 
 ### Rules worth having from the start (judgement)
 
@@ -312,8 +366,8 @@ To end it, the owner removes the person and their access stops.
 
 ### What the app window is
 
-It is the same app with the same screens, but its engine is off. On the office computer the app shows the office and runs
-it. On Priya's laptop it only shows it. This is not screen sharing: each person has their own window.
+It is a small window with about five screens: the message box, my cards, approvals, files and my agents. It only shows the
+office; the office computer runs it. This is not screen sharing: each person has their own window.
 
 | | Office computer | Priya's laptop |
 |---|---|---|
@@ -359,7 +413,7 @@ see that the two computers are connected, and when.
 
 | Direction | Examples |
 |---|---|
-| Priya to the office | "Show my cards", "approve this campaign", a message to Michael, an attached file |
+| Priya to the office | "Show my cards", "approve this campaign", a question, a request for work, an attached file |
 | The office to Priya | Her cards, Michael's reply, a draft to view, "a new card just arrived" |
 
 The office computer sends changes as they happen, checks every request against the person and their area, and refuses
@@ -375,19 +429,16 @@ for someone who runs marketing and has no Can view on other areas.
 
 | Data | Where it lives | Which agents read it | What Priya would see |
 |---|---|---|---|
-| Working files: drafts, plans, reports | The business folder, with a folder for each agent | That agent, and Michael unless the area is private | Her area's folders |
+| Working files: drafts, plans, reports | The business folder, with a folder for each agent | That agent, and Michael | Her area's folders |
 | Agent memory | Each agent's own notes in the office folder | Only that agent, not even Michael | Her agents' Memory tab |
 | Company knowledge: policies, prices, documents | One store in the app's data folder | Every agent | All of it. She can suggest changes |
 | Company foundations and dictionary | The office's own records | Every agent. Each gets the foundations for its job | Can read. The owner approves changes |
-| Task board | One file in the office folder | Every agent | Her area's cards |
+| Task board | One file in the office folder | Every agent. In the plan, agents in her area get only her cards | Her area's cards |
 | Approvals and history | The app's database and private folder | No agent directly | Her own decisions |
 | Passwords and keys | Locked to the office computer | No agent directly | Never shown |
 
-("Unless the area is private" is also part of the plan.)
-
-- **Company knowledge is for everyone.** Every agent can search it, so payroll and HR documents stay in the private
-  area's folder. The app should warn before one is added.
-- **Private cards need their details kept elsewhere**, because every agent can read the board file.
+- **Company knowledge is for everyone.** Every agent can search it, so sensitive documents, such as payroll, stay
+  in their own area's folder. The app should warn before one is added.
 - **View and edit inside the app.** Opening a file in Word would leave a copy on a staff laptop, so downloading is a
   deliberate choice, not what happens on a click. It is offered only in a person's own area, not in one they can view.
 - **Some data lives elsewhere.** HubSpot records and mailboxes stay with those services. What an agent reads to do its
@@ -401,7 +452,7 @@ They never search across computers. Every agent runs on the office computer, nex
 |---|---|
 | Company knowledge | Searches the shared store, by words and by meaning |
 | Its own work | Its own folder and notes |
-| Another agent's work | Asks that agent. It can't open their folder |
+| Another agent's work | Asks that agent. It can't open their folder. In the plan, only where its person may see |
 | HubSpot, a mailbox, Google Drive | Asks the service, through the office's connection |
 | The web | Only the Research agent goes there |
 
@@ -425,8 +476,8 @@ would expose personal files. A team that already shares files in Google Drive ca
 
 ### Step 1. People and areas in the one office
 
-- People, areas made from the agents already there, Can view, private areas, a spending limit for each area, and a name on every
-  decision.
+- Closed walls, people, areas made from the agents already there, Can view, one check on everything between areas, the
+  staff's messages to Michael, **Ask the owner**, a name on every decision, and a spending limit for each area.
 - Still one computer. The owner can use it alone first: open the marketing area and see it as its person would.
 - An office with one person sees nothing new.
 
@@ -441,9 +492,19 @@ answers no unless a rule says yes. The record is `private/people.json`, which no
 it out of its area, so a later hire with the same id isn't shared by accident. Nothing asks these rules yet, since nobody
 else can connect, and no agent behaves differently.
 
-**Still to build in step 1:** private areas, the name on every decision, and the spending limit. The app's own budgets
-were removed in 0.7.0, so a limit for each area would be new, not a setting to reuse. Each of the three changes how the
-office works and is the owner's decision first.
+**Still to build in step 1,** in this order:
+
+1. **Close the walls**, then attack them. This helps every office, not only shared ones.
+2. **Test a reply from start to finish:** how long it takes through Michael and the writer, and what it costs. Small checks in the app take 5 to 9 seconds.
+3. **One check on everything between areas,** with each request stamped with who asked, and a copy of the board for each
+   area.
+4. **Messages from other people to Michael, the reply writer and Ask the owner,** with Michael's advice recorded.
+5. **A name on every decision.**
+6. **Try to break it.** Someone plays a curious employee: many small questions, work that hides a question, planted emails.
+7. **A spending limit for each area.** The app's own budgets were removed in 0.7.0, so this would be new.
+
+Each changes how the office works, so the owner agrees to the exact rules first. An office with one person keeps today's
+behavior.
 
 ### Step 2. The first function done properly
 
@@ -458,8 +519,10 @@ The owner of a one person business gains from this too, so it is worth building 
 2. **The same office network:** pairing, the window, and a check on every request.
 3. **From outside the office**, after the security review below.
 
-This is the largest piece of the work: about 280 calls link the app's screens to its engine today,
-and a person running an area needs a large share of them. Each one needs its own check.
+This is the largest piece of the work. About 280 calls link the app's screens to its engine, and part of the engine is in
+the screens: they are what types messages into the agents. A second copy could send things twice. So the staff window is
+**a small separate window, not the whole app**: the message box, my cards, approvals, files and my agents. Only the few
+calls those need are let through, each with its own check.
 
 I prefer the app over a web page. It reuses the screens and avoids a known way in: in OpenClaw one click on a bad link
 let a web control page hand an attacker the keys
@@ -485,10 +548,10 @@ has to run or pay for it. It would be the one part that isn't on the customer's 
   password ([advisory](https://github.com/advisories/GHSA-xc7w-v5x6-cc87), read once).
 
 So: a separate door where only listed actions pass, no self sign up, no typing into terminals or running commands
-through it (people write to Michael in the message box), no trust because a request looks local, and an outside
+through it (people write in the message box), no trust because a request looks local, and an outside
 security review before release.
 
-### Step 4. An office that never sleeps (option C)
+### Step 4. An office that never sleeps
 
 Several people depending on one laptop makes this matter sooner. Install the office on a spare Mac that stays on, move
 it there with Backup and restore, and the owner joins like everyone else. A version for rented servers can wait until
@@ -498,41 +561,56 @@ someone asks.
 
 | Rule today | Proposed | Who | What people see |
 |---|---|---|---|
-| Only the owner talks to the office, through Michael | Each person does, in their own conversation. He is told who is asking | Michael | Their own chat with the same Michael |
-| Michael reads all the team's work | All but private areas, where he sees a title and a status | Michael | A "Private" mark on the area |
-| Everything goes through Michael | In a private area the person's messages and the agent's answers pass through the app instead | Agents in private areas | The answer comes from the finance agent |
-| Michael answers anyone who writes to him with what he knows | He is told which areas the person runs and can view, and keeps to those | Michael | "That belongs to finance. Shall I ask them?" |
-| Every agent can read every card on the board | A private area's cards show only a title and a status there | Every agent | The full card, for the area's person and the owner |
+| Only the owner talks to the office, through Michael | Each person does, through their own window. The app tells him who is asking | Michael, the app | Their own conversation with Michael |
+| Michael answers whoever wrote | For others he picks what happens, and the app writes the reply from what they may see | Michael, the app | An answer, "I can't share that." with **Ask the owner**, or "I've asked the owner." |
+| Michael writes the work an agent gets | For someone else's area he picks the agent, which gets the person's own words. What he adds is checked | Michael | Their own request on the card |
+| Agents send each other questions, answers and files freely | Between areas, only what the person may see. The rest waits for the owner | Agents in different areas | A card for the owner |
+| Every agent can read every card on the board | An agent in someone's area reads only what that person may see | Agents in other people's areas | Nothing |
+| Agents can write in the shared office folder and read most of the computer | Only their own folders, and what they were given | Every agent, in every office | An agent may say it can't open a folder it used to |
+| Anyone's work can go to the admin agent | Only the owner's | Shared agents | "Ask the owner" |
 | Every card waits for the owner | A card waits for the person whose area it is in, else the owner | Michael, the app | The owner's board gets shorter; a line says who has what |
 | Emails, posts and campaigns need the owner | They need the area's person. The owner can step in | Every agent | "Approved by Priya, marketing" |
-| A member asks any teammate for a fact | As today, except that private areas answer only what their person allows | Every agent | A card to the finance person when someone asks for a private fact |
 | Only the owner hires, connects and schedules | The person does, inside their area and limit | The app | The same screens, showing one area |
 | "The owner said so" outranks every source | The owner still does. A person's word counts only in their area | Every agent | The person's name on a decision |
 | All spending comes to the owner | Up to the area's limit the person decides. Payments need both | Agents that spend | Two names on a payment card |
 
 ## Decisions for the owner
 
-Settled: no cards by email, full control of each function, one Michael and one team with no copies, and Can view
-includes reading files.
+Settled: no cards by email, full control of each function, one Michael and one team with no copies of either, and Can
+view includes reading files.
 
 | # | Decision | I recommend |
 |---|---|---|
-| 1 | Can an area be private, so Michael passes its work along without reading it? | Yes, for payroll and HR |
+| 1 | Does Michael's yes start as advice to the owner, not a release? | Yes, until his mistakes are counted |
 | 2 | Can a person hire, connect tools and set schedules in their area without the owner? | Yes, within a spending limit |
 | 3 | Can a person publish and send campaigns alone? | Yes. The owner sees it afterwards |
 | 4 | Do payments always need the owner as well? | Yes |
 | 5 | Which function first? | Marketing |
 | 6 | Do files open inside the app, with downloading as a separate choice? | Yes |
+| 7 | Can someone with only Can view ask questions about what they can view? | Yes. They still can't give work |
 
 ## Still unknown
 
 - Whether people's own Team seats could run the office, with one Michael working for all of them.
 - Whether the built in connection works well inside our app, and what a relay would cost.
-- How long people wait when several ask Michael at once.
+- How long a reply takes and what it costs, and how long people wait when several ask Michael at once.
 - What the office costs a month on an API key, for a business smaller than the one measured.
 - Which screens each function needs beyond files and cards.
-- How well the wall around a private area holds. It needs testing by someone trying to get through it.
+- How often Michael would say yes when he shouldn't, and how many cards a day the owner would get.
+- How often the check on Michael's writing misses something. No study I found tested an office like this one, so their
+  numbers are not a forecast for ours.
 - Employee privacy rules in the EU, and current US state rules. My US source is from 2022.
+
+## Before committing to build
+
+1. **Claude's rules could stop this.** Staff can't use the owner's Pro or Max plan, and a Team seat may not do a
+   colleague's work. The plan assumes the owner's sign in is fine; Anthropic's answer should come before customers use it.
+   Read the Commercial Terms too: Anthropic asks for them from products that run Claude Code ([legal page](https://code.claude.com/docs/en/legal-and-compliance), read 2026-12-27).
+2. **The bill stays flat only while that assumption holds.** With everything on an API key, the one office measured would
+   be about $1,890 a month.
+3. **It is for people who trust each other,** and the app must say so.
+4. **It needs a Mac or Linux computer that stays on.**
+5. **Nobody has measured the demand.** Talk to three to five of the businesses asking before the staff window is built.
 
 ## Question to send to Anthropic
 
@@ -546,3 +624,6 @@ includes reading files.
 > 3. Could Team seats be used instead: each employee's seat for the agents of their function, and one seat for the
 >    coordinating agent that serves them all?
 > 4. If one person signs in with their own Pro, Max or Team account, may a colleague give work to agents running on it?
+> 5. May one office use both: the owner's own agents on the owner's Pro or Max plan, and the coordinating agent and
+>    colleagues' agents on the business's API key? If a colleague asks something and the owner approves it, may one of
+>    the owner's agents answer on the owner's plan?

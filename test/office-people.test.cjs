@@ -122,6 +122,23 @@ test('editing keeps the person on an area, and moving or removing someone hands 
   assert.deepEqual(P.withoutArea(org(), 'fin').org.people.map((p) => p.canView), [[], [], ['mkt', 'ops']]);
 });
 
+test('a dropped area changes hands in one step, and Undo puts back exactly what was there', () => {
+  const may = (o, person, member) => ALL.filter((a) => P.personMay(o, person, a, member));
+  const start = org();
+  const given = P.withAreaMoved(start, { id: 'mkt', to: 'alex' }).org;
+  assert.deepEqual(may(given, 'alex', 'ryan'), ALL);
+  assert.deepEqual(may(given, 'priya', 'ryan'), [], 'whoever ran it keeps nothing of it');
+  assert.deepEqual(given.people.find((p) => p.id === 'alex').canView, ['fin', 'ops'], 'running it is not viewing it');
+  assert.deepEqual(given.people.find((p) => p.id === 'priya').canView, ['fin'], 'the rest of what they have stays');
+  const back = P.withAreaMoved(given, { id: 'mkt', to: 'priya', view: 'alex' }).org;
+  for (const p of ['priya', 'sam', 'alex']) for (const m of ['ryan', 'oscar', 'pam']) assert.deepEqual(may(back, p, m), may(start, p, m), `${p} ${m}`);
+  const mine = P.withAreaMoved(start, { id: 'fin' }).org;
+  assert.equal('personId' in mine.areas[1], false);
+  assert.deepEqual(may(mine, 'sam', 'oscar'), []);
+  assert.deepEqual(P.withAreaMoved(start, { id: 'nope', to: 'alex' }), { ok: false, problem: 'gone' });
+  assert.deepEqual(P.withAreaMoved(start, { id: 'mkt', to: 'nope' }), { ok: false, problem: 'gone' }, 'someone removed meanwhile is given nothing');
+});
+
 test('the store survives a restart, keeps a broken file, and forgets a deleted agent', (t) => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'people-'));
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));

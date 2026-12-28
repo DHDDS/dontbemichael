@@ -37,6 +37,14 @@ test('a row for each person, the owner first, with the areas they run and nothin
   assert.doesNotMatch(t, /people\.|\{\{/);
 });
 
+test('an area can be dragged only when there is someone to drag it to and no form is open', () => {
+  const html = (o, open = null) => renderToStaticMarkup(createElement(PeopleView, { org: o, open, setOpen: none, done: none }));
+  const drags = (h) => (h.match(/draggable="true"/g) ?? []).length;
+  assert.equal(drags(html(org)), 2, 'every area, and not the tile that adds one');
+  assert.equal(drags(html({ ...org, areas: [{ ...org.areas[1] }], people: [] })), 0);
+  assert.equal(drags(html(org, { kind: 'person', person: org.people[0] })), 0);
+});
+
 test('the list says so when the owner runs nothing, a person has nothing, or there are no agents', () => {
   const view = (o) => words(createElement(PeopleView, { org: { mine: [], ...o }, open: null, setOpen: none, done: none }));
   assert.match(view({ areas: [org.areas[0]], people: org.people.slice(0, 1) }), /\|You\|Others run every area\.\|Add an area\|P\|Priya\|Marketing\|/);

@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { privateRoot } from '../shared/agentPrivatePaths';
-import { cleanPeople, emptyPeople, withArea, withDepartments, withMine, withPerson, withoutArea, withoutMember, withoutPerson, type AreaInput, type DepartmentAgent, type OfficePeople, type PeopleResult, type PersonInput } from '../shared/officePeople';
+import { cleanPeople, emptyPeople, withArea, withAreaMoved, withDepartments, withMine, withPerson, withoutArea, withoutMember, withoutPerson, type AreaInput, type AreaMove, type DepartmentAgent, type OfficePeople, type PeopleResult, type PersonInput } from '../shared/officePeople';
 import { writeFileAtomic } from './atomicFile';
 
 export const PEOPLE_FILE = 'people.json';
@@ -58,6 +58,7 @@ export class OfficePeopleStore {
   }
 
   saveArea(input: AreaInput): PeopleResult { return this.keep(withArea(this.get(), input, this.deps.assignable, randomUUID)); }
+  moveArea(move: AreaMove): PeopleResult { return this.keep(withAreaMoved(this.get(), move)); }
   removeArea(id: string): PeopleResult { return this.keep(withoutArea(this.get(), id)); }
   savePerson(input: PersonInput): PeopleResult { return this.keep(withPerson(this.get(), input, randomUUID)); }
   removePerson(id: string): PeopleResult { return this.keep(withoutPerson(this.get(), id)); }

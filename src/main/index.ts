@@ -126,7 +126,7 @@ import { photonQueryUrl, readPhoton, type AddressSuggestion } from '../shared/ph
 import { dntSet } from './doNotTrack';
 import { MailHoldStore } from './mailHolds';
 import { OfficePeopleStore } from './officePeople';
-import type { AreaInput, DepartmentAgent, PeopleResult, PersonInput } from '../shared/officePeople';
+import type { AreaInput, AreaMove, DepartmentAgent, PeopleResult, PersonInput } from '../shared/officePeople';
 import { readRelease } from '../shared/mailHolds';
 import { createMemorySampler } from './memorySampler';
 import { createFailureReporter, FLUSH_MS } from './failureReport';
@@ -8168,6 +8168,7 @@ peopleCall('people:open', (arg) => officePeople.open((Array.isArray(arg) ? arg :
   .map((a): DepartmentAgent => ({ id: String(a.id), dept: String(a.dept), deptName: String(a.deptName) }))));
 peopleCall('people:keepMine', (arg) => officePeople.keepMine(String(arg)));
 peopleCall('people:saveArea', (arg) => officePeople.saveArea(peopleInput(arg) as unknown as AreaInput));
+peopleCall('people:moveArea', (arg) => officePeople.moveArea(peopleInput(arg) as unknown as AreaMove));
 peopleCall('people:savePerson', (arg) => officePeople.savePerson(peopleInput(arg) as unknown as PersonInput));
 peopleCall('people:removeArea', (arg) => officePeople.removeArea(String(arg)));
 peopleCall('people:removePerson', (arg) => officePeople.removePerson(String(arg)));

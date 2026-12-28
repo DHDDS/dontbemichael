@@ -210,6 +210,23 @@ export function withPerson(org: OfficePeople, input: PersonInput, newId: () => s
   return { ok: true, org: tidyViews({ ...org, areas, people: old ? org.people.map((p) => (p === old ? person : p)) : [...org.people, person] }) };
 }
 
+/** Hand an area to `to`, or back to the owner when absent. `view` is someone who
+ *  can view it afterwards: what Undo gives back to a viewer who was handed it. */
+export interface AreaMove { id: string; to?: string; view?: string }
+
+/** One area changes hands. Whoever ran it before keeps nothing of it. */
+export function withAreaMoved(org: OfficePeople, { id, to, view }: AreaMove): PeopleResult {
+  if (!org.areas.some((a) => a.id === id)) return no('gone');
+  if (to && !org.people.some((p) => p.id === to)) return no('gone');
+  const areas = org.areas.map((a): OfficeArea => {
+    if (a.id !== id) return a;
+    const { personId: _was, ...rest } = a;
+    return to ? { ...rest, personId: to } : rest;
+  });
+  const people = org.people.map((p) => (p.id === view && !p.canView.includes(id) ? { ...p, canView: [...p.canView, id] } : p));
+  return { ok: true, org: tidyViews({ ...org, areas, people }) };
+}
+
 /** The person goes; the areas they ran are the owner's again. */
 export function withoutPerson(org: OfficePeople, id: string): PeopleResult {
   if (!org.people.some((p) => p.id === id)) return no('gone');

@@ -1486,7 +1486,9 @@ are sentence case. Closing time is the closing bar (§7.23), not a dialog.
 person, You first, a hairline between rows: a 32 px initial (You `ink`, others `indigo-soft`) and the name 14 px 600 in
 a 142 px column, then the areas they run as tiles. A tile is a button on its department's `wash`, `r-lg`, at least 48 px
 high: up to three 32 px agent pictures, the area 13 px 600, the agents as a hint. Can view is an eye and a hint line
-under them. A dashed + tile adds an area. An open form sits in its row on `bg`, `r-lg`.
+under them. A dashed + tile adds an area. An open form sits in its row on `bg`, `r-lg`. A tile
+drags to another row: rows that can take it get a 1.5 px dashed `line-2` outline, the one under it `indigo` on
+`indigo-soft`, and the row it lands in says what was given, with Undo.
 
 **Edit agent** (`docs/designs/edit-agent.md`, owner 2026-10-02; sections since
 `docs/designs/edit-agent-hierarchy.md`, owner 2026-10-23) changes only what can change on

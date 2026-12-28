@@ -30,7 +30,7 @@ import type { GoogleAccount, HeldCalendarChange } from '../shared/google';
 import type { TodayGetArgs, TodayView } from '../shared/todayEvents';
 import type { GitHubCapability, HeldWrite } from '../shared/github';
 import type { MemberAsk } from '../shared/memberAsks';
-import type { AreaInput, DepartmentAgent, PeopleResult, PersonInput } from '../shared/officePeople';
+import type { AreaInput, AreaMove, DepartmentAgent, PeopleResult, PersonInput } from '../shared/officePeople';
 import type { OwnerDock } from '../shared/ownerRequests';
 import type { AgentProvider } from '../shared/agentProvider';
 import type { EngineSetupStatus } from '../shared/engineSetup';
@@ -1491,6 +1491,7 @@ const api = {
   openPeople: (team: DepartmentAgent[]): Promise<PeopleReply> => ipcRenderer.invoke('people:open', team),
   keepAgentMine: (id: string): Promise<PeopleReply> => ipcRenderer.invoke('people:keepMine', id),
   saveArea: (input: AreaInput): Promise<PeopleReply> => ipcRenderer.invoke('people:saveArea', input),
+  moveArea: (move: AreaMove): Promise<PeopleReply> => ipcRenderer.invoke('people:moveArea', move),
   savePerson: (input: PersonInput): Promise<PeopleReply> => ipcRenderer.invoke('people:savePerson', input),
   removeArea: (id: string): Promise<PeopleReply> => ipcRenderer.invoke('people:removeArea', id),
   removePerson: (id: string): Promise<PeopleReply> => ipcRenderer.invoke('people:removePerson', id),

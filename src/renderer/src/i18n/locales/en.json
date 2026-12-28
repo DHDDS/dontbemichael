@@ -3975,7 +3975,10 @@
     "othersRunAll": "Others run every area.",
     "leave": "You haven't saved this form. Leave it and lose what you changed?",
     "title": "Who runs what",
-    "tip": "Each person has full control of the areas beside their name, and can be given a view of others. Click an area to change its name or agents. Areas come from your agents' departments.",
-    "newPerson": "New person"
+    "tip": "Each person has full control of the areas beside their name, and can be given a view of others. Drag an area to someone to give it to them, or click it to change its name or agents. Areas come from your agents' departments.",
+    "newPerson": "New person",
+    "moved": "Now runs {{area}}, with its files and mailboxes.",
+    "movedBack": "{{area}} is yours again.",
+    "undo": "Undo"
   }
 }

@@ -49,6 +49,19 @@ What the eye meets first: the colored tiles. Second: whose they are. Third: the 
 
 "Run by" and "Runs" are gone from the rows: the place says it.
 
+### Dragging an area to someone
+
+The owner drags a tile to another person's row, or back to their own.
+
+- While it is dragged, the tile fades, every row that can take it gets a dashed outline, and the one under the pointer
+  turns `indigo-soft`. The row it came from takes nothing.
+- A drop saves at once, in one step (`withAreaMoved`). The new person runs the area, and whoever ran it before keeps
+  nothing of it, not even a view.
+- The row it landed in says what was given, "Now runs HR, with its files and mailboxes.", with **Undo**. Undo puts back
+  who ran it, and the view the new person had. It stays until the next change.
+- Tiles can't be dragged when there is nobody to drag to, or while a form is open.
+- Dropping gives full control. Can view is still given in the person's form.
+
 ## States
 
 | State | What the owner sees |
@@ -61,6 +74,7 @@ What the eye meets first: the colored tiles. Second: whose they are. Third: the 
 | An area with no agents left | "No agents" where the agents go |
 | A new agent for a shared area | A soft indigo line above the rows with its picture, Keep as mine and Add |
 | Adding or editing | A person's form takes the place of their tiles, a new person's is a row at the top, and an area's opens under the tiles with its tile ringed. Until it closes the other buttons go, and the tiles are only pictures |
+| Dropping an area fails | "Couldn't save. Nothing changed. Try again." above the rows, and the tile stays where it was |
 | Save fails | The reason in the form, in `coral-text`. Nothing typed is lost |
 | Closing Settings, or going to another section, with a changed form | It asks before what was typed is lost |
 | The dialog's own Save with a form open | Saves that form too. If it is refused, nothing is saved and the form says why |
@@ -90,6 +104,8 @@ What the eye meets first: the colored tiles. Second: whose they are. Third: the 
 | 2 | Closing with a changed form asks first; the dialog's Save saves the open form | Taken as recommended under the owner's rule on small choices in reviews |
 | 3 | Focus returns to the button that opened the form | The same rule |
 | 4 | Teams: a row for each person with their areas as colored tiles. It replaces how decision 1 looked; the grouping stays | Owner, 2026-12-27 (over Desks and Access grid) |
+| 5 | An area can be dragged to a person | Owner, 2026-12-27 |
+| 6 | A drop saves at once with Undo, in place of asking first. Look at this again when people can join, since a slip would then show someone real work | Taken as recommended under the owner's rule on small choices |
 
 ## What already exists
 
@@ -98,7 +114,9 @@ person and area forms, which keep their fields and words.
 
 ## Not in scope
 
-- Dragging an area from one person to another. Editing the person does it, and says what they will be able to do.
+- Dragging a single agent from one area to another. The area's form does it.
+- Handing an area from one person straight to another by keyboard. It takes two edits: untick it for one, tick it for
+  the other. If it is all the first person has, the form refuses, so give them another area or view first.
 - Folding groups. At most a few people and about nine areas fit without it.
 - Private areas. They get a mark on their tile when they are built.
 
@@ -119,6 +137,9 @@ person and area forms, which keep their fields and words.
 - [x] **T5 (P1)**: Teams: rows with colored tiles in place of the list
   - Surfaced by: the owner, on seeing the list in the app
   - Verify: `test/people-settings.test.cjs`, and the test page in light, dark and narrow, with a long name
+- [x] **T6 (P1)**: drag an area to a person, with Undo
+  - Surfaced by: the owner
+  - Verify: `test/office-people.test.cjs` (who may do what after a move and after Undo), and real mouse drags in the test page
 
 ## Approved Mockups
 

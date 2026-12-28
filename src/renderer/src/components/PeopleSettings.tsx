@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type MutableRefObject, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { NAME_MAX, agentsToPlace, areasRunBy, areasViewedBy, type DepartmentAgent, type OfficeArea, type OfficePeople, type OfficePerson } from '@shared/officePeople';
+import { NAME_MAX, agentsToPlace, areasRunBy, areasViewedBy, type AreaMove, type DepartmentAgent, type OfficeArea, type OfficePeople, type OfficePerson } from '@shared/officePeople';
 import { departmentOf, type OfficeDepartment } from '@shared/officeRoles';
 import { RESEARCH_ID } from '@shared/research';
 import { useStore } from '@/store/store';
@@ -14,10 +14,11 @@ import { PixelButton } from './PixelButton';
 
 /**
  * Settings, People (docs/designs/people-settings.md): a row for each person,
- * the owner first, with the areas they run as tiles. The owner adds a person and says which areas
- * they run and which they can only view. Areas come filled in from the agents'
- * departments. A person's form says in plain words what they will be able to
- * do before the owner saves it.
+ * the owner first, with the areas they run as tiles. The owner adds a person
+ * and says which areas they run and which they can only view, or drags an area
+ * to them. Areas come filled in from the agents' departments. A person's form
+ * says in plain words what they will be able to do before the owner saves it;
+ * a dropped area is saved at once, says what was given, and can be undone.
  */
 
 type Reply = Awaited<ReturnType<typeof window.cth.openPeople>>;
@@ -57,10 +58,23 @@ export function PeopleView({ org, open, setOpen, done, draft }: {
   const nameOf = (id: string): string => team.find((a) => a.id === id)?.name ?? id;
   const cancel = (): void => setOpen(null);
   const [placeFailed, setPlaceFailed] = useState(false);
-  const place = async (call: () => Promise<Reply>): Promise<void> => {
+  const [moved, setMoved] = useState<Moved | null>(null);
+  const place = async (call: () => Promise<Reply>, then: Moved | null = null): Promise<void> => {
     const res = await call().catch((): Reply => ({ ok: false, problem: 'unsaved' }));
     setPlaceFailed(!res.ok);
-    if (res.ok) done(res.org);
+    if (!res.ok) return;
+    setMoved(then);
+    done(res.org);
+  };
+
+  // An area being dragged, and the row under it.
+  const [dragged, setDragged] = useState<OfficeArea | null>(null);
+  const [over, setOver] = useState<string | null>(null);
+  const endDrag = (): void => { setDragged(null); setOver(null); };
+  const drop = (area: OfficeArea, row: string): void => {
+    const to = row === YOU ? undefined : row;
+    const viewed = org.people.some((p) => p.id === to && p.canView.includes(area.id));
+    void place(() => window.cth.moveArea({ id: area.id, to }), { area: area.name, row, undo: { id: area.id, to: area.personId, view: viewed ? to : undefined } });
   };
 
   // The button that opened a form takes the focus back when the form closes;
@@ -68,7 +82,7 @@ export function PeopleView({ org, open, setOpen, done, draft }: {
   const opener = useRef<string | null>(null);
   const addPerson = useRef<HTMLButtonElement | null>(null);
   const opens = (key: string, what: Open) => ({
-    onClick: () => { opener.current = key; setOpen(what); },
+    onClick: () => { opener.current = key; setMoved(null); setOpen(what); },
     buttonRef: (el: HTMLButtonElement | null) => {
       if (key === 'person') addPerson.current = el;
       if (el && opener.current === key) { opener.current = null; el.focus(); }
@@ -90,7 +104,8 @@ export function PeopleView({ org, open, setOpen, done, draft }: {
             {areas.map((a) => (
               <li key={a.id} style={{ maxWidth: '100%' }}>
                 <AreaTile area={a} nameOf={nameOf} dept={a.dept ?? team.find((x) => x.id === a.members[0])?.dept} on={editing === a}
-                  opens={open ? undefined : opens(`area ${a.id}`, { kind: 'area', area: a })} />
+                  opens={open ? undefined : opens(`area ${a.id}`, { kind: 'area', area: a })}
+                  drag={open || !org.people.length ? undefined : { on: dragged?.id === a.id, start: () => setDragged(a), end: endDrag }} />
               </li>
             ))}
             {more && <li>{more}</li>}
@@ -113,7 +128,7 @@ export function PeopleView({ org, open, setOpen, done, draft }: {
   const rows: Array<{ key: string; name: string; body: ReactNode; edit?: ReactNode; you?: boolean }> = [];
   // Under the button that opens it.
   if (open?.kind === 'person' && !open.person) rows.push({ key: 'person', name: t('people.newPerson'), body: <PersonForm org={org} done={done} cancel={cancel} draft={draft} /> });
-  if (org.areas.length > 0 || team.length > 0) rows.push({ key: 'you', name: t('people.you'), you: true, body: (
+  if (org.areas.length > 0 || team.length > 0) rows.push({ key: YOU, name: t('people.you'), you: true, body: (
     <>
       {!mine.length && org.areas.length > 0 && <div style={hint}>{t('people.othersRunAll')}</div>}
       {tiles(mine, addArea)}
@@ -161,26 +176,50 @@ export function PeopleView({ org, open, setOpen, done, draft }: {
       {placeFailed && <div role="alert" style={errorLine}>{t('people.problem.unsaved')}</div>}
       {!rows.length && <div style={{ ...hint, padding: '14px 0' }}>{t('people.noAreas')}</div>}
       <div>
-        {rows.map((r, i) => (
-          <section key={r.key} aria-label={r.name} style={{ display: 'flex', gap: 14, padding: '16px 0', borderTop: i ? '1px solid var(--cth-line)' : 'none' }}>
+        {rows.map((r, i) => {
+          const takes = !!dragged && (dragged.personId ?? YOU) !== r.key;
+          return (
+          <section key={r.key} aria-label={r.name} className={takes ? 'cth-drop-row' : undefined} data-over={(takes && over === r.key) || undefined}
+            style={{ position: 'relative', display: 'flex', gap: 14, padding: '16px 0', borderTop: i ? '1px solid var(--cth-line)' : 'none' }}
+            onDragOver={takes ? (e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setOver(r.key); } : undefined}
+            onDragLeave={takes ? (e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(null); } : undefined}
+            onDrop={takes ? (e) => { e.preventDefault(); endDrag(); drop(dragged, r.key); } : undefined}>
             <div style={who}>
               <Initial name={r.name} you={r.you} fresh={r.key === 'person'} />
               <h4 dir="auto" style={personName}>{r.name}</h4>
             </div>
-            <div style={rowBody}>{r.body}</div>
+            <div style={rowBody}>
+              {r.body}
+              {moved?.row === r.key && (
+                <div role="status" style={{ ...hint, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                  <span dir="auto" style={{ overflowWrap: 'anywhere' }}>{t(r.you ? 'people.movedBack' : 'people.moved', { area: moved.area })}</span>
+                  <PixelButton variant="ghost" size="sm" onClick={() => { opener.current = `area ${moved.undo.id}`; void place(() => window.cth.moveArea(moved.undo)); }}>{t('people.undo')}</PixelButton>
+                </div>
+              )}
+            </div>
             {r.edit && <div style={{ height: 48, display: 'flex', alignItems: 'center', flexShrink: 0 }}>{r.edit}</div>}
           </section>
-        ))}
+          );
+        })}
       </div>
     </div>
   );
 }
 
+/** The owner's own row. A person's row is their id. */
+const YOU = 'you';
+/** The last area dropped on someone, until the next change. */
+interface Moved { area: string; row: string; undo: AreaMove }
+/** Our own type, so a tile dropped on a text box or another app is nothing. */
+const AREA_DRAG = 'application/x-cth-area';
+
 /** One area on its department's tint: its agents' faces, its name, their
- *  names. A click opens it; beside an open form it is only a picture. */
-function AreaTile({ area, nameOf, dept, on, opens }: {
+ *  names. A click opens it, and it can be dragged to another person; beside an
+ *  open form it is only a picture. */
+function AreaTile({ area, nameOf, dept, on, opens, drag }: {
   area: OfficeArea; nameOf: (id: string) => string; dept?: string; on: boolean;
   opens?: { onClick: () => void; buttonRef: (el: HTMLButtonElement | null) => void };
+  drag?: { on: boolean; start: () => void; end: () => void };
 }) {
   const { t } = useTranslation();
   const dark = useAppTheme() === 'dark';
@@ -200,7 +239,10 @@ function AreaTile({ area, nameOf, dept, on, opens }: {
     </>
   );
   if (!opens) return <div style={style}>{inside}</div>;
-  return <button ref={opens.buttonRef} type="button" className="cth-area-tile" onClick={opens.onClick} aria-label={`${t('people.editArea', { name: area.name })}, ${names}`} style={style}>{inside}</button>;
+  return <button ref={opens.buttonRef} type="button" className="cth-area-tile" onClick={opens.onClick} aria-label={`${t('people.editArea', { name: area.name })}, ${names}`} style={drag?.on ? { ...style, opacity: 0.4 } : style}
+    draggable={!!drag} onDragEnd={drag?.end}
+    // The state changes a moment later, so the picture under the pointer is the tile as it was.
+    onDragStart={drag && ((e) => { e.dataTransfer.setData(AREA_DRAG, area.id); e.dataTransfer.effectAllowed = 'move'; setTimeout(drag.start); })}>{inside}</button>;
 }
 
 /** Faces on a tile; the names under it are always complete. */

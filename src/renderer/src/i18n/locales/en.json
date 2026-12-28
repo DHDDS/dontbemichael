@@ -3926,9 +3926,7 @@
     "failed": "Couldn't save. Try again."
   },
   "people": {
-    "people": "People",
-    "peopleTip": "Who runs what in this office. A person has full control of the areas under their name, and can be given a view of others. Areas come from your agents' departments, and an agent is in one area.",
-    "notYet": "People can't join from their own computers yet. This sets what each of them will see.",
+    "notYet": "People can't join from their own computers yet. This sets what they will see.",
     "noAreas": "No agents yet. Areas fill in as you add them.",
     "addArea": "Add an area",
     "addPerson": "Add a person",
@@ -3975,6 +3973,9 @@
     "keepMine": "Keep as mine",
     "you": "You",
     "othersRunAll": "Others run every area.",
-    "leave": "You haven't saved this form. Leave it and lose what you changed?"
+    "leave": "You haven't saved this form. Leave it and lose what you changed?",
+    "title": "Who runs what",
+    "tip": "Each person has full control of the areas beside their name, and can be given a view of others. Click an area to change its name or agents. Areas come from your agents' departments.",
+    "newPerson": "New person"
   }
 }

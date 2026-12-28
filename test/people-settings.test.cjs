@@ -12,7 +12,7 @@ const team = { agents: [{ id: 'god', name: 'Michael', isGod: true }, { id: 'rese
 const Module = require('node:module');
 const resolve = Module._resolveFilename;
 Module._resolveFilename = function (req, ...rest) { return req === '@/store/store' ? 'stub:store' : req.startsWith('@/') ? 'stub:other' : resolve.call(this, req, ...rest); };
-require.cache['stub:other'] = { id: 'stub:other', filename: 'stub:other', loaded: true, exports: { useResolvedGodName: () => 'Michael' } };
+require.cache['stub:other'] = { id: 'stub:other', filename: 'stub:other', loaded: true, exports: { useResolvedGodName: () => 'Michael', useAppTheme: () => 'light', family: (dept) => ({ wash: `wash-${dept}` }), PersonAvatar: () => null } };
 require.cache['stub:store'] = { id: 'stub:store', filename: 'stub:store', loaded: true, exports: { useStore: (f) => f(team) } };
 loadTs('src/renderer/src/i18n/index.ts');
 const { PeopleView, PersonForm } = loadTs('src/renderer/src/components/PeopleSettings.tsx');
@@ -25,31 +25,37 @@ const org = {
 const words = (el) => renderToStaticMarkup(el).replace(/<[^>]+>/g, '|').replace(/&#x27;/g, "'").replace(/\|+/g, '|');
 const none = () => {};
 
-test('one list, grouped by who runs each area, the owner first and nothing said twice', () => {
+test('a row for each person, the owner first, with the areas they run and nothing said twice', () => {
   const t = words(createElement(PeopleView, { org, open: null, setOpen: none, done: none }));
-  assert.match(t, /\|You\|Finance\|Oscar\|Edit\|Priya\|Can view Finance\|Edit\|Marketing\|Ryan\|Edit\|Alex\|Can view Marketing\|Edit\|Add an area\|/);
-  assert.doesNotMatch(t, /Run by|Runs /, 'the heading says it');
-  assert.match(t, /\|Kim isn't in an area yet\. Add to Finance, where others can see its work\?\|Keep as mine\|Add\|You\|/);
+  assert.match(t, /\|Y\|You\|Finance\|Oscar\|P\|Priya\|Marketing\|Ryan\|Can view Finance\|Edit\|A\|Alex\|Can view Marketing\|Edit\|/);
+  assert.doesNotMatch(t, /Run by|Runs /, 'the row says it');
+  const html = renderToStaticMarkup(createElement(PeopleView, { org, open: null, setOpen: none, done: none }));
+  assert.match(html, /<button [^>]*aria-label="Edit Finance, Oscar"/, 'a tile opens its area');
+  assert.match(html, /aria-label="Add an area"/);
+  assert.match(t, /\|Kim isn't in an area yet\. Add to Finance, where others can see its work\?\|Keep as mine\|Add\|Y\|You\|/);
   assert.match(t, /can't join from their own computers yet/);
   assert.doesNotMatch(t, /people\.|\{\{/);
 });
 
 test('the list says so when the owner runs nothing, a person has nothing, or there are no agents', () => {
   const view = (o) => words(createElement(PeopleView, { org: { mine: [], ...o }, open: null, setOpen: none, done: none }));
-  assert.match(view({ areas: [org.areas[0]], people: org.people.slice(0, 1) }), /\|You\|Others run every area\.\|Priya\|Edit\|Marketing\|/);
+  assert.match(view({ areas: [org.areas[0]], people: org.people.slice(0, 1) }), /\|You\|Others run every area\.\|Add an area\|P\|Priya\|Marketing\|/);
   assert.match(view({ areas: [org.areas[1]], people: [{ id: 'z', name: 'Zoe', canView: [] }] }), /\|Zoe\|No access yet\|/);
   const empty = view({ areas: [], people: [] });
-  assert.match(empty, /\|No agents yet\. Areas fill in as you add them\.\|Add an area\|/);
-  assert.doesNotMatch(empty, /\|You\||Add a person/);
+  assert.match(empty, /\|You\|Add an area\|/);
+  assert.doesNotMatch(empty, /Add a person/, 'there is nothing to give yet');
+  const { agents, restorableAgents } = team;
+  team.agents = agents.slice(0, 2); team.restorableAgents = [];
+  try { assert.match(view({ areas: [], people: [] }), /\|No agents yet\. Areas fill in as you add them\.\|/); } finally { Object.assign(team, { agents, restorableAgents }); }
 });
 
-test('a form opens in place of its own line, and no other button can close it', () => {
+test('a form opens in its own row, and no other button can close it', () => {
   const html = renderToStaticMarkup(createElement(PeopleView, { org, open: { kind: 'person', person: org.people[0] }, setOpen: none, done: none }));
   assert.equal(html.match(/<form/g).length, 1);
-  assert.match(html, /<section aria-label="Priya"[^>]*><form/);
-  assert.doesNotMatch(html, />(Edit|Add an area|Add a person)</);
+  assert.match(html, /<section aria-label="Priya"(?:(?!<\/section>).)*<form/);
+  assert.doesNotMatch(html, /aria-label="(Edit|Add an area)|>Add a person</);
   const area = renderToStaticMarkup(createElement(PeopleView, { org, open: { kind: 'area', area: org.areas[1] }, setOpen: none, done: none }));
-  assert.match(area, /<section aria-label="You"[^>]*>.*?<li><form/);
+  assert.match(area, /<section aria-label="You"(?:(?!<\/section>).)*<form/);
 });
 
 test('an area offers every agent once, never Michael or Research, and says which one it moves from', () => {

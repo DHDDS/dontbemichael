@@ -1,16 +1,20 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type MutableRefObject, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { NAME_MAX, agentsToPlace, areasRunBy, areasViewedBy, type DepartmentAgent, type OfficeArea, type OfficePeople, type OfficePerson } from '@shared/officePeople';
-import { departmentOf } from '@shared/officeRoles';
+import { departmentOf, type OfficeDepartment } from '@shared/officeRoles';
 import { RESEARCH_ID } from '@shared/research';
 import { useStore } from '@/store/store';
 import { useResolvedGodName } from '@/hooks/useResolvedGodName';
-import { Field, Panel, hint, lineList } from './fieldText';
+import { useAppTheme } from '@/design/theme';
+import { family } from '@/scene/studio/theme';
+import { AgentAvatar } from './AgentAvatar';
+import { InfoTip } from './InfoTip';
+import { Field, groupName, hint } from './fieldText';
 import { PixelButton } from './PixelButton';
 
 /**
- * Settings, People (docs/designs/people-settings.md): one list grouped by who
- * runs what, the owner first. The owner adds a person and says which areas
+ * Settings, People (docs/designs/people-settings.md): a row for each person,
+ * the owner first, with the areas they run as tiles. The owner adds a person and says which areas
  * they run and which they can only view. Areas come filled in from the agents'
  * departments. A person's form says in plain words what they will be able to
  * do before the owner saves it.
@@ -76,89 +80,150 @@ export function PeopleView({ org, open, setOpen, done, draft }: {
     addPerson.current?.focus();
   }, [open]);
 
-  const areaLines = (areas: OfficeArea[]): ReactNode => areas.length > 0 && (
-    <ul style={areaList}>
-      {areas.map((a) => (
-        <li key={a.id}>
-          {open?.kind === 'area' && open.area?.id === a.id
-            ? <AreaForm org={org} area={a} team={team} done={done} cancel={cancel} draft={draft} />
-            : (
-              <div style={areaLine}>
-                <span dir="auto" style={areaName}>{a.name}</span>
-                <span dir="auto" style={{ ...hint, flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>{a.members.map(nameOf).join(', ') || t('people.noAgentsLeft')}</span>
-                {!open && <PixelButton variant="ghost" size="sm" ariaLabel={t('people.editArea', { name: a.name })} {...opens(`area ${a.id}`, { kind: 'area', area: a })}>{t('people.edit')}</PixelButton>}
-              </div>
-            )}
-        </li>
-      ))}
-    </ul>
-  );
-
   const mine = org.areas.filter((a) => !a.personId);
-  const groups: Array<{ key: string; label: string; body: ReactNode }> = [];
-  // Not beside an open form: answering would close it and lose what was typed.
-  if (!open) for (const { id, area } of agentsToPlace(org, withDepartment(team))) {
-    groups.push({ key: `new ${id}`, label: nameOf(id), body: (
-      <div style={{ ...headLine, flexWrap: 'wrap' }}>
-        <span dir="auto" style={{ flex: 1, minWidth: 200, fontSize: 12.5, lineHeight: '18px', color: 'var(--cth-ink)' }}>{t('people.newAgent', { agent: nameOf(id), area: area.name })}</span>
-        <PixelButton variant="secondary" size="sm" onClick={() => void place(() => window.cth.keepAgentMine(id))}>{t('people.keepMine')}</PixelButton>
-        <PixelButton size="sm" onClick={() => void place(() => window.cth.saveArea({ id: area.id, name: area.name, members: [...area.members, id] }))}>{t('people.addTo')}</PixelButton>
-      </div>
-    ) });
-  }
+  const tiles = (areas: OfficeArea[], more?: ReactNode): ReactNode => {
+    const editing = open?.kind === 'area' && open.area && areas.find((a) => a.id === open.area?.id);
+    return (
+      <>
+        {(areas.length > 0 || more) && (
+          <ul style={tileList}>
+            {areas.map((a) => (
+              <li key={a.id} style={{ maxWidth: '100%' }}>
+                <AreaTile area={a} nameOf={nameOf} dept={a.dept ?? team.find((x) => x.id === a.members[0])?.dept} on={editing === a}
+                  opens={open ? undefined : opens(`area ${a.id}`, { kind: 'area', area: a })} />
+              </li>
+            ))}
+            {more && <li>{more}</li>}
+          </ul>
+        )}
+        {editing && <AreaForm key={editing.id} org={org} area={editing} team={team} done={done} cancel={cancel} draft={draft} />}
+      </>
+    );
+  };
+  const addArea = !open && (() => {
+    const { onClick, buttonRef } = opens('area', { kind: 'area' });
+    return (
+      <button ref={buttonRef} type="button" className="cth-area-tile" onClick={onClick} aria-label={t('people.addArea')} title={t('people.addArea')} style={addTile}>
+        <svg viewBox="0 0 24 24" width={14} height={14} fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+        {!mine.length && <span>{t('people.addArea')}</span>}
+      </button>
+    );
+  })();
+
+  const rows: Array<{ key: string; name: string; body: ReactNode; edit?: ReactNode; you?: boolean }> = [];
   // Under the button that opens it.
-  if (open?.kind === 'person' && !open.person) groups.push({ key: 'person', label: t('people.addPerson'), body: <PersonForm org={org} done={done} cancel={cancel} draft={draft} /> });
-  if (org.areas.length > 0) groups.push({ key: 'you', label: t('people.you'), body: (
+  if (open?.kind === 'person' && !open.person) rows.push({ key: 'person', name: t('people.newPerson'), body: <PersonForm org={org} done={done} cancel={cancel} draft={draft} /> });
+  if (org.areas.length > 0 || team.length > 0) rows.push({ key: 'you', name: t('people.you'), you: true, body: (
     <>
-      <div style={headLine}><h4 style={personName}>{t('people.you')}</h4>{!mine.length && <span style={hint}>{t('people.othersRunAll')}</span>}</div>
-      {areaLines(mine)}
+      {!mine.length && org.areas.length > 0 && <div style={hint}>{t('people.othersRunAll')}</div>}
+      {tiles(mine, addArea)}
+      {open?.kind === 'area' && !open.area && <AreaForm org={org} team={team} done={done} cancel={cancel} draft={draft} />}
     </>
   ) });
   for (const p of org.people) {
     const runs = areasRunBy(org, p.id);
     const views = areasViewedBy(org, p.id);
-    const note = views.length ? t('people.views', { areas: views.map((a) => a.name).join(', ') }) : runs.length ? '' : t('people.hasNothing');
-    groups.push({ key: p.id, label: p.name, body: (
-      <>
-        {open?.kind === 'person' && open.person?.id === p.id
-          ? <PersonForm org={org} person={p} done={done} cancel={cancel} draft={draft} />
-          : (
-            <div style={headLine}>
-              <div style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'baseline', columnGap: 8, flexWrap: 'wrap' }}>
-                <h4 dir="auto" style={personName}>{p.name}</h4>
-                {note && <span dir="auto" style={{ ...hint, overflowWrap: 'anywhere' }}>{note}</span>}
-              </div>
-              {!open && <PixelButton variant="secondary" size="sm" ariaLabel={t('people.editPerson', { name: p.name })} {...opens(`person ${p.id}`, { kind: 'person', person: p })}>{t('people.edit')}</PixelButton>}
-            </div>
-          )}
-        {areaLines(runs)}
-      </>
-    ) });
+    const editing = open?.kind === 'person' && open.person?.id === p.id;
+    rows.push({
+      key: p.id, name: p.name,
+      edit: !open && <PixelButton variant="ghost" size="sm" ariaLabel={t('people.editPerson', { name: p.name })} {...opens(`person ${p.id}`, { kind: 'person', person: p })}>{t('people.edit')}</PixelButton>,
+      body: editing ? <PersonForm org={org} person={p} done={done} cancel={cancel} draft={draft} /> : (
+        <>
+          {tiles(runs)}
+          {views.length > 0 && <div style={{ ...hint, display: 'flex', alignItems: 'flex-start', gap: 6 }}><Eye /><span dir="auto" style={{ overflowWrap: 'anywhere' }}>{t('people.views', { areas: views.map((a) => a.name).join(', ') })}</span></div>}
+          {!runs.length && !views.length && <div style={hint}>{t('people.hasNothing')}</div>}
+        </>
+      )
+    });
   }
-  // Above the button that opens it.
-  if (open?.kind === 'area' && !open.area) groups.push({ key: 'area', label: t('people.addArea'), body: <AreaForm org={org} team={team} done={done} cancel={cancel} draft={draft} /> });
 
   return (
-    <>
-      <p style={{ ...hint, margin: 0 }}>{t('people.notYet')}</p>
-      <Panel
-        title={t('people.people')} info={t('people.peopleTip')}
-        action={!open && org.areas.length > 0 && <PixelButton variant="secondary" size="sm" {...opens('person', { kind: 'person' })}>{t('people.addPerson')}</PixelButton>}
-      >
-        {placeFailed && <div role="alert" style={errorLine}>{t('people.problem.unsaved')}</div>}
-        {!org.areas.length && open?.kind !== 'area' && <div style={hint}>{t('people.noAreas')}</div>}
-        {groups.length > 0 && (
-          <div style={lineList}>
-            {groups.map((g, i) => (
-              <section key={g.key} aria-label={g.label} style={{ padding: '8px 12px', borderTop: i ? '1px solid var(--cth-line)' : 'none' }}>{g.body}</section>
-            ))}
-          </div>
-        )}
-        {!open && <div><PixelButton variant="ghost" size="sm" {...opens('area', { kind: 'area' })}>{t('people.addArea')}</PixelButton></div>}
-      </Panel>
-    </>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <h3 style={groupName}>{t('people.title')}</h3>
+            <InfoTip text={t('people.tip')} label={t('people.title')} />
+          </span>
+          <div style={{ ...hint, marginTop: 2 }}>{t('people.notYet')}</div>
+        </div>
+        {!open && org.areas.length > 0 && <PixelButton variant="secondary" size="sm" {...opens('person', { kind: 'person' })}>{t('people.addPerson')}</PixelButton>}
+      </div>
+      {/* Not beside an open form: answering would close it and lose what was typed. */}
+      {!open && agentsToPlace(org, withDepartment(team)).map(({ id, area }) => (
+        <div key={id} role="group" aria-label={nameOf(id)} style={newAgent}>
+          <AgentAvatar id={id} name={nameOf(id)} size={28} />
+          <span dir="auto" style={{ flex: 1, minWidth: 180, fontSize: 13, lineHeight: '18px', color: 'var(--cth-ink)' }}>{t('people.newAgent', { agent: nameOf(id), area: area.name })}</span>
+          <PixelButton variant="secondary" size="sm" onClick={() => void place(() => window.cth.keepAgentMine(id))}>{t('people.keepMine')}</PixelButton>
+          <PixelButton size="sm" onClick={() => void place(() => window.cth.saveArea({ id: area.id, name: area.name, members: [...area.members, id] }))}>{t('people.addTo')}</PixelButton>
+        </div>
+      ))}
+      {placeFailed && <div role="alert" style={errorLine}>{t('people.problem.unsaved')}</div>}
+      {!rows.length && <div style={{ ...hint, padding: '14px 0' }}>{t('people.noAreas')}</div>}
+      <div>
+        {rows.map((r, i) => (
+          <section key={r.key} aria-label={r.name} style={{ display: 'flex', gap: 14, padding: '16px 0', borderTop: i ? '1px solid var(--cth-line)' : 'none' }}>
+            <div style={who}>
+              <Initial name={r.name} you={r.you} fresh={r.key === 'person'} />
+              <h4 dir="auto" style={personName}>{r.name}</h4>
+            </div>
+            <div style={rowBody}>{r.body}</div>
+            {r.edit && <div style={{ height: 48, display: 'flex', alignItems: 'center', flexShrink: 0 }}>{r.edit}</div>}
+          </section>
+        ))}
+      </div>
+    </div>
   );
 }
+
+/** One area on its department's tint: its agents' faces, its name, their
+ *  names. A click opens it; beside an open form it is only a picture. */
+function AreaTile({ area, nameOf, dept, on, opens }: {
+  area: OfficeArea; nameOf: (id: string) => string; dept?: string; on: boolean;
+  opens?: { onClick: () => void; buttonRef: (el: HTMLButtonElement | null) => void };
+}) {
+  const { t } = useTranslation();
+  const dark = useAppTheme() === 'dark';
+  const names = area.members.map(nameOf).join(', ') || t('people.noAgentsLeft');
+  const style: CSSProperties = { ...tile, background: family(deptOf(dept), dark).wash, ...(on ? { boxShadow: 'inset 0 0 0 1.5px var(--cth-indigo)' } : {}) };
+  const inside = (
+    <>
+      {area.members.length > 0 && (
+        <span style={{ display: 'inline-flex', flexShrink: 0 }}>
+          {area.members.slice(0, FACES).map((id, i) => <AgentAvatar key={id} id={id} name={nameOf(id)} size={32} separator={area.members.length > 1} style={i ? { marginInlineStart: -10 } : undefined} />)}
+        </span>
+      )}
+      <span style={{ minWidth: 0 }}>
+        <span dir="auto" style={{ display: 'block', fontSize: 13, lineHeight: '17px', fontWeight: 600, color: 'var(--cth-ink)', overflowWrap: 'anywhere' }}>{area.name}</span>
+        <span dir="auto" style={{ ...hint, display: 'block', lineHeight: '15px', overflowWrap: 'anywhere' }}>{names}</span>
+      </span>
+    </>
+  );
+  if (!opens) return <div style={style}>{inside}</div>;
+  return <button ref={opens.buttonRef} type="button" className="cth-area-tile" onClick={opens.onClick} aria-label={`${t('people.editArea', { name: area.name })}, ${names}`} style={style}>{inside}</button>;
+}
+
+/** Faces on a tile; the names under it are always complete. */
+const FACES = 3;
+const DEPTS: ReadonlySet<string> = new Set<OfficeDepartment>(['front-desk', 'support', 'sales', 'finance', 'marketing', 'people', 'it', 'operations', 'team']);
+const deptOf = (dept?: string): OfficeDepartment => (dept && DEPTS.has(dept) ? (dept as OfficeDepartment) : 'team');
+
+/** A person's initial: ink for the owner, indigo for others, so people never
+ *  look like agents, who wear their props. */
+function Initial({ name, you, fresh }: { name: string; you?: boolean; fresh?: boolean }) {
+  return (
+    <span aria-hidden="true" style={{
+      width: 32, height: 32, borderRadius: '50%', flexShrink: 0, display: 'grid', placeItems: 'center', fontSize: 13.5, fontWeight: 600,
+      background: you ? 'var(--cth-ink)' : 'var(--cth-indigo-soft)', color: you ? 'var(--cth-bg)' : 'var(--cth-indigo-text)'
+    }}>{fresh ? '+' : [...name][0]?.toUpperCase()}</span>
+  );
+}
+
+const Eye = () => (
+  <svg viewBox="0 0 24 24" width={13} height={13} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flexShrink: 0, marginTop: 2 }}>
+    <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" />
+  </svg>
+);
 
 /** The agents that can be in an area: not Michael or Research, who serve everyone. */
 interface TeamAgent { id: string; name: string; dept: string; deptName: string }
@@ -175,7 +240,7 @@ function useTeam(): TeamAgent[] {
 function Tick({ label, note, checked, onChange }: { label: string; note?: string; checked: boolean; onChange: () => void }) {
   return (
     <label style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 28, fontSize: 13, color: 'var(--cth-ink)' }}>
-      <input type="checkbox" checked={checked} onChange={onChange} />
+      <input type="checkbox" checked={checked} onChange={onChange} style={{ accentColor: 'var(--cth-indigo)', flexShrink: 0 }} />
       <span dir="auto" style={{ overflowWrap: 'anywhere' }}>{label}</span>
       {note && <span style={hint}>{note}</span>}
     </label>
@@ -229,11 +294,11 @@ export function PersonForm({ org, person, done, cancel, draft }: {
       remove={person && { ask: t('people.removePerson', { name: person.name }), run: () => window.cth.removePerson(person.id) }}
     >
       <Field label={t('people.runsLabel')} info={t('people.runsTip')} read>
-        <div>{free.length ? free.map((a) => <Tick key={a.id} label={a.name} checked={runs.includes(a.id)} onChange={() => setRuns(flip(runs, a.id))} />)
+        <div style={tickGrid}>{free.length ? free.map((a) => <Tick key={a.id} label={a.name} checked={runs.includes(a.id)} onChange={() => setRuns(flip(runs, a.id))} />)
           : <span style={hint}>{t('people.noneToRun')}</span>}</div>
       </Field>
       <Field label={t('people.viewLabel')} info={t('people.viewTip')} read>
-        <div>{viewable.length ? viewable.map((a) => <Tick key={a.id} label={a.name} checked={canView.includes(a.id)} onChange={() => setView(flip(canView, a.id))} />)
+        <div style={tickGrid}>{viewable.length ? viewable.map((a) => <Tick key={a.id} label={a.name} checked={canView.includes(a.id)} onChange={() => setView(flip(canView, a.id))} />)
           : <span style={hint}>{t('people.noneToView')}</span>}</div>
       </Field>
       {(runs.length > 0 || canView.length > 0) && (
@@ -305,13 +370,22 @@ function FormShell({ name, setName, nameLabel, placeholder, children, value, dra
   );
 }
 
-const headLine: CSSProperties = { display: 'flex', alignItems: 'center', gap: 8, minHeight: 32 };
-const personName: CSSProperties = { margin: 0, fontFamily: 'var(--cth-font-ui)', fontSize: 13.5, lineHeight: '20px', fontWeight: 600, color: 'var(--cth-ink)', overflowWrap: 'anywhere' };
-const areaList: CSSProperties = { listStyle: 'none', margin: 0, padding: 0, paddingInlineStart: 14 };
-const areaLine: CSSProperties = { display: 'flex', alignItems: 'center', gap: 12, minHeight: 32 };
-const areaName: CSSProperties = { flex: '0 0 40%', minWidth: 0, fontSize: 13, lineHeight: '18px', color: 'var(--cth-ink)', overflowWrap: 'anywhere' };
-// A fill of its own, so an open form stands apart from the lines around it.
-const formStyle: CSSProperties = { display: 'flex', flexDirection: 'column', gap: 14, margin: '4px 0', padding: 12, borderRadius: 'var(--cth-r-md)', background: 'var(--cth-bg)' };
+const who: CSSProperties = { width: 142, flexShrink: 0, minHeight: 48, display: 'flex', alignItems: 'center', gap: 9, alignSelf: 'flex-start' };
+const personName: CSSProperties = { margin: 0, minWidth: 0, fontFamily: 'var(--cth-font-ui)', fontSize: 14, lineHeight: '18px', fontWeight: 600, color: 'var(--cth-ink)', overflowWrap: 'anywhere' };
+const rowBody: CSSProperties = { flex: 1, minWidth: 0, minHeight: 48, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 8 };
+const tileList: CSSProperties = { listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexWrap: 'wrap', gap: 8 };
+const tile: CSSProperties = {
+  display: 'inline-flex', alignItems: 'center', gap: 9, maxWidth: '100%', minHeight: 48, padding: '6px 14px 6px 8px', boxSizing: 'border-box',
+  border: 'none', borderRadius: 'var(--cth-r-lg)', textAlign: 'start', fontFamily: 'var(--cth-font-ui)'
+};
+const addTile: CSSProperties = {
+  ...tile, justifyContent: 'center', minWidth: 48, padding: '6px 14px', gap: 6, cursor: 'pointer', background: 'none', border: '1.5px dashed var(--cth-line-2)',
+  fontSize: 13, fontWeight: 600, color: 'var(--cth-ink-3)'
+};
+const newAgent: CSSProperties = { display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginTop: 12, padding: '10px 12px', borderRadius: 'var(--cth-r-lg)', background: 'var(--cth-indigo-soft)' };
+// A fill of its own, so an open form stands apart from the rows around it.
+const formStyle: CSSProperties = { display: 'flex', flexDirection: 'column', gap: 14, padding: 14, borderRadius: 'var(--cth-r-lg)', background: 'var(--cth-bg)' };
+const tickGrid: CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', columnGap: 12 };
 const buttons: CSSProperties = { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' };
 const input: CSSProperties = { width: '100%', padding: '7px 10px', background: 'var(--cth-card)', border: 'none', fontFamily: 'var(--cth-font-ui)', fontSize: 13, color: 'var(--cth-ink)', outline: 'none' };
 const errorLine: CSSProperties = { margin: 0, fontSize: 12, lineHeight: '18px', color: 'var(--cth-coral-text)' };

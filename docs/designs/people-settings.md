@@ -1,62 +1,66 @@
-# Settings, People: one list grouped by who runs what
+# Settings, People: who runs what
 
 Status: built 2026-12-27, hidden in releases like the rest of step 1 of
 [an office for several people](office-for-several-people.md).
 
 The ask (owner, 2026-12-27): "it looks verbose with every area separated when each of it is managed by same person,
-better to group by owner".
+better to group by owner". The first build answered that with one grouped list. The owner on seeing it, the same day:
+"still looks ugly from design perspective". Three directions were drawn (Teams, Desks, Access grid) and the owner
+picked **Teams**, which is what this page describes.
 
 ## What was wrong
 
 - Every area is its own box of three lines. An owner who runs three areas reads "Run by you" three times.
 - The People list above says who runs what, and the Areas list says it again.
 - Four areas fill a whole screen, so the list has to be scrolled to be read.
+- The grouped list fixed those, and was still a plain table: no faces or department colors, a wide empty gap in the
+  middle, an Edit button on every line, and a box inside a box.
 
 ## The design
 
-One soft panel, **People**. Inside it one white list, with a hairline between groups. Each group is a person, and
-under the name are the areas they run. You come first.
+No panel and no box. A row for each person, You first, with a hairline between rows. On the left the person, on the
+right the areas they run as tiles in their department's color, with the agents' own pictures.
 
 ```
-People (i)                         [Add a person]
-+-----------------------------------------------+
-| You                                           |
-|   Front desk      Pam                    Edit |
-|   HR              Toby                   Edit |
-|   IT              Nick                   Edit |
-+-----------------------------------------------+
-| Priya   Can view HR                    [Edit] |
-|   Marketing       Kelly                  Edit |
-+-----------------------------------------------+
-| Alex    Can view Marketing             [Edit] |
-+-----------------------------------------------+
- Add an area
+Who runs what (i)                          [Add a person]
+People can't join from their own computers yet. ...
+
+(Y) You      [Front desk]  [HR]    [IT]    [ + ]
+             [Pam       ]  [Toby]  [Nick]
+---------------------------------------------------------
+(P) Priya    [Marketing]                             Edit
+             [Kelly    ]
+             (eye) Can view HR
+---------------------------------------------------------
+(A) Alex     (eye) Can view Marketing                Edit
 ```
 
-What the eye meets first: the names. Second: the areas under each. Third: the agents, in gray.
+What the eye meets first: the colored tiles. Second: whose they are. Third: the agents' names, in gray.
 
 | Piece | Style |
 |---|---|
-| Panel | `Panel` from `fieldText.tsx`, title People, one info icon that explains areas and Can view |
-| List | `card` fill, `r-lg`, 1 px `line` ring, hairline between groups: the list in `AppConnections.tsx`, moved to one shared style |
-| Person | 13.5 px 600 `ink`, 32 px line. Can view follows in `hint`. Edit is a secondary small button. "You" has none |
-| Area | One 32 px line, indented 14 px: name 13 px `ink`, agents in `hint`, Edit as a quiet small button |
-| Add an area | Quiet small button under the list. Areas fill in by themselves, so few owners need it |
+| Heading | `groupName` with one info icon, and the "can't join yet" line in `hint` |
+| Person | 142 px column: a 32 px circle with their initial, then the name 14 px 600 `ink`. You are `ink`, others `indigo-soft`, so people never look like agents, who wear their props |
+| Area | A tile, at least 48 px high, `r-lg`, on the `wash` of its department's `family`. Up to three agent pictures at 32 px, the area 13 px 600, every agent's name in `hint`. The whole tile is the button |
+| Can view | An eye and one `hint` line under the tiles |
+| Edit | One quiet small button for each person. You have none |
+| Add an area | A dashed + tile after yours. Areas fill in by themselves, so few owners need it |
+| Form | On `bg`, `r-lg`, in the row it belongs to. Area ticks run in columns; ticks are indigo |
 
-"Run by" and "Runs" are gone: the heading says it.
+"Run by" and "Runs" are gone from the rows: the place says it.
 
 ## States
 
 | State | What the owner sees |
 |---|---|
 | Loading | Nothing until it is read (a few milliseconds from disk), as today |
-| Only you | The "You" group with every area, and Add a person |
-| No agents yet | "No agents yet. Areas fill in as you add them." in place of the list |
-| You run nothing | "You", then "Others run every area." in `hint` |
-| A person with no access left | "No access yet" after the name |
+| Only you | The "You" row with every area, and Add a person |
+| No agents yet | "No agents yet. Areas fill in as you add them." in place of the rows. With agents but no areas, You and a tile that says Add an area |
+| You run nothing | "You", then "Others run every area." in `hint`, and the Add an area tile |
+| A person with no access left | "No access yet" where the tiles go |
 | An area with no agents left | "No agents" where the agents go |
-| A new agent for a shared area | One line at the top of the list with Keep as mine and Add, as today |
-| Adding or editing | Its form opens in the list on a fill of its own: in place of the line it edits, a new person at the top, a new area at the end. Other Edit and Add buttons go until it closes |
+| A new agent for a shared area | A soft indigo line above the rows with its picture, Keep as mine and Add |
+| Adding or editing | A person's form takes the place of their tiles, a new person's is a row at the top, and an area's opens under the tiles with its tile ringed. Until it closes the other buttons go, and the tiles are only pictures |
 | Save fails | The reason in the form, in `coral-text`. Nothing typed is lost |
 | Closing Settings, or going to another section, with a changed form | It asks before what was typed is lost |
 | The dialog's own Save with a form open | Saves that form too. If it is refused, nothing is saved and the form says why |
@@ -67,17 +71,16 @@ What the eye meets first: the names. Second: the areas under each. Third: the ag
 |---|---|---|---|
 | 1 | Open People | "I know this": their team is there | Areas already filled in, under You |
 | 2 | Add a person | Sure of what they are giving | The plain summary in the form |
-| 3 | Save | It worked | The area moves from You to that person's group |
-| 4 | Come back in a year | Can check at a glance | One line for each area, no repeats |
+| 3 | Save | It worked | The tile moves from You to that person's row |
+| 4 | Come back in a year | Can check at a glance | Every area once, in its own color, beside whoever runs it |
 
 ## Width, keyboard and screen readers
 
-- Names and agents wrap. The area name takes up to 40% of the line and the agents the rest, so columns line up at any
-  width Settings opens at. This is a desktop window: there is no phone layout.
-- Each group is a section named by its person. Its areas are a list, so a screen reader says how many there are.
-- Every Edit says what it edits ("Edit HR"). Tab goes down the list in reading order.
-- After a form closes, focus goes back to the Edit or Add button that opened it, or to Add a person when that line was removed.
-- Color carries nothing on its own.
+- Tiles wrap to the next line, and long names wrap at a space. This is a desktop window: there is no phone layout.
+- Each row is a section named by its person. Its areas are a list, so a screen reader says how many there are.
+- Every button says what it opens ("Edit HR, Toby" on a tile). Tab goes down the rows in reading order.
+- After a form closes, focus goes back to the tile or button that opened it, or to Add a person when that one was removed.
+- Color carries nothing on its own: every tile has its area's name.
 
 ## Decisions
 
@@ -86,24 +89,25 @@ What the eye meets first: the names. Second: the areas under each. Third: the ag
 | 1 | One list grouped by person, no separate Areas panel | Owner, 2026-12-27 (over two lists) |
 | 2 | Closing with a changed form asks first; the dialog's Save saves the open form | Taken as recommended under the owner's rule on small choices in reviews |
 | 3 | Focus returns to the button that opened the form | The same rule |
+| 4 | Teams: a row for each person with their areas as colored tiles. It replaces how decision 1 looked; the grouping stays | Owner, 2026-12-27 (over Desks and Access grid) |
 
 ## What already exists
 
-`Panel`, `hint`, `PixelButton`, the hairline list in `AppConnections.tsx`, Settings' own unsaved changes question, and the
+`AgentAvatar`, the department `family` colors, `groupName`, `hint`, `PixelButton`, Settings' own unsaved changes question, and the
 person and area forms, which keep their fields and words.
 
 ## Not in scope
 
 - Dragging an area from one person to another. Editing the person does it, and says what they will be able to do.
 - Folding groups. At most a few people and about nine areas fit without it.
-- Private areas. They get a mark on this list when they are built.
+- Private areas. They get a mark on their tile when they are built.
 
 ## Implementation Tasks
 
 - [x] **T1 (P1)**: `PeopleSettings.tsx`: one list grouped by person, "You" first; forms open in place
   - Surfaced by: pass 1 and pass 4 (stacked boxes, the same fact twice)
   - Verify: `test/people-settings.test.cjs`: each area once, under who runs it, and no "Run by"
-- [x] **T2 (P2)**: one shared hairline list style, used here and in `AppConnections.tsx`
+- [x] **T2 (P2)**: one shared hairline list style, used here and in `AppConnections.tsx` (taken out again by T5, which has no list)
   - Surfaced by: pass 5
   - Verify: `test/field-style-guard.test.cjs`
 - [x] **T3 (P2)**: `SettingsModal.tsx`: Close asks when a People form has changes; Save saves it
@@ -112,12 +116,16 @@ person and area forms, which keep their fields and words.
 - [x] **T4 (P2)**: focus returns to the opening button; groups and lists are named
   - Surfaced by: pass 6
   - Verify: the test page, by keyboard
+- [x] **T5 (P1)**: Teams: rows with colored tiles in place of the list
+  - Surfaced by: the owner, on seeing the list in the app
+  - Verify: `test/people-settings.test.cjs`, and the test page in light, dark and narrow, with a long name
 
 ## Approved Mockups
 
 | Screen | Mockup | Direction |
 |---|---|---|
-| Settings, People | `people-settings-20261227/grouped-a-and-b.png` in the project's gstack designs folder | A, One list (left). Drawn with the app's own styles |
+| Settings, People | `people-settings-20261227/grouped-a-and-b.png` in the project's gstack designs folder | A, One list (left). Replaced the same day |
+| Settings, People | `people-screen-20261227/variant-A.png` in the same folder | A, Teams. Drawn with the app's own styles |
 
 ## Design Review Completion Summary
 
@@ -133,7 +141,8 @@ person and area forms, which keep their fields and words.
 | 7. Decisions | | | 3 made, 0 deferred |
 | **Overall (lowest pass)** | **5** | **9** | |
 
-The scores are for the design on paper, given before it was built.
+The scores are for the one list on paper, given before it was built. The owner still found it ugly, so the look scored too
+high. Teams was picked by the owner from pictures and has not been scored.
 
 ## GSTACK REVIEW REPORT
 

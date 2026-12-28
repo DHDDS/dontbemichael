@@ -370,8 +370,9 @@ moving, and brings you only the decisions that need you.
   again with one click. The coral Needs you button in the top bar hides while the column is on
   screen.
 - Private folders: each team member opens only its own; Michael can read the team's work but not
-  change it. Enforced by Claude Code's sandbox on a Mac. On Windows, the app checks Claude's file
-  tools, but shell commands are not limited yet.
+  change it. The rest of your home folder, such as Downloads and the Desktop, is closed to the whole
+  team: attach a file to give it to them. Enforced by Claude Code's sandbox on a Mac. On Windows,
+  the app checks Claude's file tools, but shell commands are not limited yet.
 - House rules for every agent: say where a fact came from, say when it doesn't know, never make up
   people, customers or quotes. A looping agent is told, then held back while
   Michael steps in, and never ended.

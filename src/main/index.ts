@@ -232,7 +232,8 @@ import { copyOfficeData, homeFolderStatus, homeReadyAtLaunch } from './homeFolde
 import { backfillOfficeRecord, credentialFiles, findOffice, folderLayoutFor, isUsableTeamFolder, officeSwitchGuard, readOfficeRecord, syncOfficeRecord } from './officeFile';
 import { CLOSED_WAITS_FILE, createClosedBusinessReminder } from './closedBusinessReminder';
 import { addBusiness, adoptOpenOffice, businessDraft, businessNameAt, currentOfficeId, listBusinesses, migrateToOfficeSettings, neverOpenedBusiness, noteOfficeClosed, officeClaudeDir, officesAfterMove, relocateBusiness, removeMissingBusiness, removeUnfinishedBusiness, saveBusinessDraft } from './officeSettings';
-import { FOLDER_READ_TOOLS, FOLDER_WRITE_TOOLS, folderPolicy, AGENT_TMP_DIR, agentTmpName, researchFolderPolicy, withAgentTmpWall, withGitMirrorWall, withMemberWall, RESEARCH_TMP_DIR, shellTempWalls, withResearchWall, type AgentFolderPolicy, type FolderLayout } from '../shared/folderAccess';
+import { homeWallFor, repoOf } from './homeWall';
+import { FOLDER_READ_TOOLS, FOLDER_WRITE_TOOLS, folderPolicy, AGENT_TMP_DIR, agentTmpName, researchFolderPolicy, withAgentTmpWall, withGitMirrorWall, withMemberWall, RESEARCH_TMP_DIR, shellTempWalls, withResearchWall, type AgentFolderPolicy, type FolderLayout, type HomeWall } from '../shared/folderAccess';
 import { sandboxNetwork } from '../shared/webAccess';
 import { businessNameMismatch, isOfficeId, legacyBusinessFolder, touchesOffice } from '../shared/officeRecord';
 import { cleanCompanyProfile, companyProfileContext, contactAnswer, industryAnswer, type CompanyProfile } from '../shared/companyProfile';
@@ -715,7 +716,8 @@ const hookServer = new HookServer(
   memberPresent,
   (signal) => onPlanSignal(signal),
   (agentId) => foundationsForAgent(agentId),
-  (agentId) => foundationReadFolders(agentId)
+  (agentId) => foundationReadFolders(agentId),
+  (agentId) => homeWallOf(agentId)
 );
 // Pulse's Kept safe: each step a setting stopped, by gate (proposal 3).
 hookServer.onRefused = (agentId, gate) => pulseTelemetry.record({ agentId: agentId ?? null, kind: 'refused', ts: Date.now(), attrs: { gate } });
@@ -1122,7 +1124,11 @@ function foundationReports(id: FoundationId, since: number): Array<{ from: strin
  *  business folder. Every other member keeps today's rules (D2). */
 function foundationReadFolders(agentId: string): string[] {
   const rec = foundations.read();
-  if (!namedFolders(rec).length) return [];
+  const named = namedFolders(rec);
+  if (!named.length) return [];
+  // Michael reads every folder the owner named (the home folder is closed to
+  // him too, owner 2026-12-27).
+  if (hive.registry().agents[agentId]?.isGod) return Array.from(new Set(named.map((f) => f.path)));
   return readFoldersFor(rec, foundationsTeam().jobs[agentId] ?? []);
 }
 /** What an agent carries of the foundations: its job's part, or all of it for
@@ -3628,6 +3634,29 @@ function privateOnlyFolderPolicy(isGod: boolean, cwd: string): AgentFolderPolicy
   return { ...folderPolicy({ isGod, cwd }, layout, process.platform !== 'linux'), sandboxOnly: false };
 }
 
+/** The closed home folder each agent started with (homeWall.ts), so the hook
+ *  judges file tools by the list its shell was given. */
+const homeWalls = new Map<string, HomeWall>();
+function officeHomeWall(repo: string[] = []): HomeWall {
+  const home = readConfig().harnessHome;
+  return homeWallFor(home ? expandTilde(home) : undefined, [
+    knowledge.root(), memory.env().MEMPALACE_PALACE_PATH,
+    // The app's own programs its commands run: the bundled Node, the document
+    // reader and the skills. In a dev run they sit in a home folder.
+    app.isPackaged ? process.resourcesPath : app.getAppPath(), dirname(dirname(process.execPath)),
+    ...repo
+  ]);
+}
+function startHomeWall(agentId: string, repo: string[]): HomeWall {
+  const wall = officeHomeWall(repo);
+  homeWalls.set(agentId, wall);
+  return wall;
+}
+/** The hook's: none on an office without a business folder, as at start. */
+function homeWallOf(agentId: string): HomeWall | undefined {
+  return homeWalls.get(agentId) ?? (readConfig().businessFolder ? officeHomeWall() : undefined);
+}
+
 function businessFolderLayout(businessFolder: string): FolderLayout {
   const cfg = readConfig();
   const folders = (cfg.businessTeam ?? []).map((m) => m.folder);
@@ -4460,7 +4489,7 @@ async function spawnAgentCore(opts: AgentSpawnOptions, owner: Electron.WebConten
         ...Object.values(hive.registry().agents).filter((a) => a.id !== RESEARCH_ID && a.cwd).map((a) => a.cwd)];
       const memberPolicy = (): AgentFolderPolicy | undefined => {
         const plain = businessFolder
-          ? folderPolicy({ isGod: !!opts.hive!.isGod, cwd: opts.cwd, readFolders: opts.hive!.isGod ? [] : foundationReadFolders(opts.hive!.id) }, businessFolderLayout(businessFolder), process.platform !== 'linux')
+          ? folderPolicy({ isGod: !!opts.hive!.isGod, cwd: opts.cwd, readFolders: foundationReadFolders(opts.hive!.id) }, { ...businessFolderLayout(businessFolder), homeWall: startHomeWall(opts.hive!.id, repoOf(opts.cwd, businessFolder, teamFolders)) }, process.platform !== 'linux')
           : privateOnlyFolderPolicy(!!opts.hive!.isGod, opts.cwd);
         if (!plain) return undefined;
         // The app's git mirrors: each member's shell reads only its own repos'.

@@ -11,6 +11,8 @@
  *    into it, the boss asks the team member.
  *  - Company wide information, policies and rules are shared through the
  *    knowledge feature, which every agent searches; no folder is shared.
+ *  - The rest of the owner's home folder is closed to everyone, Michael
+ *    included (owner, 2026-12-27): homeWall.
  *
  * One pure module feeds both layers that enforce this:
  *  - `folderPolicy` becomes the Claude Code settings for a spawn: the OS
@@ -54,6 +56,22 @@ export interface FolderLayout {
    *  D3). No agent, Michael included, opens them with its shell or file tools,
    *  so none can copy one into a GitHub write. */
   credentialFiles?: string[];
+  /** The owner's home folder, closed for reading but for what an agent needs
+   *  (owner, 2026-12-27). Unset on an office without a business folder. */
+  homeWall?: HomeWall;
+}
+
+/** The rest of the owner's computer: Downloads, Desktop, photos, other
+ *  businesses, keys. All of the home folder is closed and a short list opened,
+ *  since nobody could name everything private in one. */
+export interface HomeWall {
+  home: string;
+  /** Open to every agent: the programs its commands run, company knowledge and
+   *  the app's shared files. */
+  open: string[];
+  /** The app's own folder. The file tool rules above judge what is inside it,
+   *  so the hook leaves it to them; the shell gets its parts in `open`. */
+  app?: string;
 }
 
 export interface AgentFolderPolicy {
@@ -115,6 +133,39 @@ function grantedReads(agent: FolderAgent, layout: FolderLayout, caseInsensitive:
     && !closed.some((c) => inside(c, f)));
 }
 
+/** What an agent opens inside a closed home folder: its own folder, the
+ *  folders the owner named for it, and for Michael the business folder and
+ *  every team folder. Null when its own folder holds the home folder, where
+ *  there is nothing left to close. */
+function openAtHome(agent: FolderAgent, layout: FolderLayout, caseInsensitive: boolean): string[] | null {
+  const wall = layout.homeWall;
+  const inside = insideFn(caseInsensitive);
+  if (!wall || inside(agent.cwd, wall.home)) return null;
+  const boss = agent.isGod ? [layout.business, ...layout.teamFolders] : [];
+  return [agent.cwd, ...boss, ...grantedReads(agent, layout, caseInsensitive), ...wall.open]
+    .filter((f): f is string => !!f && isAbsolute(f) && !inside(f, wall.home));
+}
+
+/** A file tool reading the owner's home folder outside what the agent may
+ *  open. `target` is the file it really is, links followed: a business folder
+ *  is often reached through one (~/Dropbox). A search from a folder above the
+ *  home folder reads what is in it, so that is refused too. */
+export function homeWallDecision(agent: FolderAgent, layout: FolderLayout, tool: string, target: string, caseInsensitive: boolean, godName = 'Michael'): { deny: boolean; reason?: string } {
+  if (!FOLDER_READ_TOOLS.has(tool)) return { deny: false };
+  const wall = layout.homeWall;
+  const open = openAtHome(agent, layout, caseInsensitive);
+  if (!wall || !open) return { deny: false };
+  const inside = insideFn(caseInsensitive);
+  if (!inside(wall.home, target) && !inside(target, wall.home)) return { deny: false };
+  if ([...open, ...(wall.app ? [wall.app] : [])].some((f) => inside(f, target))) return { deny: false };
+  return {
+    deny: true,
+    reason: agent.isGod
+      ? 'That is elsewhere on the owner\'s computer, which is closed to the team. If you need a file from there, ask the owner to attach it to a message or put it in the business folder.'
+      : `That is elsewhere on the owner's computer, which is closed to the team. If you need a file from there, ask ${godName}.`
+  };
+}
+
 /** Claude's file tools that only read. */
 export const FOLDER_READ_TOOLS: ReadonlySet<string> = new Set(['Read', 'Glob', 'Grep', 'LS', 'NotebookRead']);
 /** Claude's file tools that write. */
@@ -148,8 +199,14 @@ export function folderPolicy(agent: FolderAgent, layout: FolderLayout, caseInsen
     policy.deny.push(fileRule('Read', f), fileRule('Edit', f));
   }
 
+  const open = openAtHome(agent, layout, caseInsensitive);
+  if (layout.homeWall && open) {
+    policy.sandbox.denyRead.push(layout.homeWall.home);
+    policy.sandbox.allowRead.push(...open);
+  }
+
   if (agent.isGod) {
-    // Read everything; change nothing that belongs to a team member.
+    // Read everything of the office; change nothing that belongs to a team member.
     for (const f of teamFoldersOf(layout, same)) {
       if (inside(f, agent.cwd)) continue; // never lock Michael out of his own folder
       policy.sandbox.denyWrite.push(f);
@@ -174,6 +231,7 @@ export function folderPolicy(agent: FolderAgent, layout: FolderLayout, caseInsen
   // A folder the owner named for this member's job: its shell reads it from
   // this start (allowRead wins over the business folder's denyRead).
   for (const f of grantedReads(agent, layout, caseInsensitive)) policy.sandbox.allowRead.push(f);
+  policy.sandbox.allowRead = Array.from(new Set(policy.sandbox.allowRead));
   return policy;
 }
 

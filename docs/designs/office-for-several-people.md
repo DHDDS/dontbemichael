@@ -292,11 +292,19 @@ offices too:
 |---|---|---|---|
 | A Claude team member's commands could write anywhere in the shared office folder, so one could send a message as Michael or change the board | Every rule depends on knowing who is asking | A member writes only in its own folder, its work folder and the triage folder, as Codex members already did | **Built 2026-12-27.** With real Claude Code, seven ways to write as Michael or change shared files were blocked, and its normal work still went through |
 | On a business API key, any command could read the key | One person could take the company's billing key | The key is cleared before each command. Claude itself still has it | **Built 2026-12-27.** Tested with a stand in key |
-| Agents can read most of the owner's computer, such as Downloads, and some of the app's own data | "Look in Downloads for the payroll file" would work | Close the home folder, then open what each agent needs, as Research already works. Tested on one folder | Next, once the owner agrees to the rules |
+| Agents could read most of the owner's computer, such as Downloads, and some of the app's own data | "Look in Downloads for the payroll file" would work | The whole home folder is closed, and a short list opened: their own folders, folders the owner named, programs, company knowledge and the app's shared files. Michael keeps the business folder and team folders | **Built 2026-12-27.** With real Claude Code on a Mac, Downloads, Desktop, keys, cloud logins and the app's data were closed to a member and to Michael. Memory search, git, Python and company knowledge still worked |
 
-**What the two built fixes don't cover.** Windows has no sandbox for commands, so only the file tools are held there. A
-PowerShell member, on Windows without Git Bash, still has the key in its commands. On Linux the Read tool may reach the
-key through the system's own process files; not checked, and part of the next fix.
+**What these don't cover.**
+
+- **Windows** has no sandbox for commands, so only the file tools are held there. A PowerShell member, on Windows without
+  Git Bash, still has the key in its commands.
+- **Places outside the home folder**, such as an external drive or a shared folder for every user, stay readable.
+- **Linux** is not tested. The Read tool may reach the key through the system's own process files.
+- **An office without a business folder** keeps the old reading rules.
+- **Two members in one code repository:** git fails for both, since each one's folder is closed to the other.
+
+**Attaching still works.** The app already copies a file the owner attaches into Michael's folder, or into the folder of
+the member who asked. What stops working is pointing: "look in my Downloads for the invoice".
 
 **None of this makes a vault.** Anthropic says Claude Code's sandbox for commands is not a security boundary
 ([docs](https://code.claude.com/docs/en/sandboxing), checked 2026-12-27), and recommends a container or virtual machine

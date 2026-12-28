@@ -213,6 +213,26 @@
     "partAnswer": "Your answer",
     "partOwn": "Or your own answer",
     "anythingElse": "Anything else, or a question (optional)",
+    "areaTitle": "{{from}} wants to tell {{to}} something",
+    "areaWorksFor_one": "{{to}} works for {{person}}.",
+    "areaWorksFor_other": "{{to}} work for {{person}}.",
+    "areaBecause": {
+      "area": "{{person}} can't see {{hidden}}.",
+      "thread": "This conversation has words from {{hidden}}, which {{person}} can't see.",
+      "file": "The file isn't from an area {{person}} can see.",
+      "words": "It seems to give away something {{person}} can't see: {{hidden}}.",
+      "unchecked": "The app couldn't check whether it gives away something {{person}} can't see."
+    },
+    "areaFiles_one": "File that goes with it: {{files}}",
+    "areaFiles_other": "Files that go with it: {{files}}",
+    "areaSend": "Send",
+    "areaDrop": "Don't send",
+    "areaFailed": {
+      "missing": "This card was already answered.",
+      "gone": "{{to}} is no longer on the team, so nothing can be sent.",
+      "changed": "The file changed or moved since this card came up, so nothing was sent. Choose Don't send, then ask for it again.",
+      "failed": "That didn't work, and nothing was sent. Try again."
+    },
     "keptTitle": {
       "name": "{{name}} needs your OK to search a name",
       "company": "{{name}} needs your OK to name a company",

@@ -384,5 +384,6 @@ test('main files a foundation card\'s document through company knowledge, reinde
   };
   const fit = body('const fileFit = fileFitCheck({');
   assert.equal(fit, body('const standingFit = standingFitCheck({'), "the file check runs with the standing check's deps");
+  assert.equal(body('const areaFit = areaCheck({'), fit, 'and so does the check between areas');
   assert.match(fit, /officeDataPath\(STANDING_CHECK_DIR\)/);
 });

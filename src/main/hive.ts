@@ -1,3 +1,4 @@
+import type { AreaDesk } from './areaDesk';
 import { FALLS_SHORT_MAX, MAX_KEPT_OPEN, type KeptResult, type ResearchKept } from '../shared/researchKept';
 import { blankFixed, blankWords } from '../shared/dataClasses';
 /**
@@ -173,6 +174,9 @@ export interface HiveMessage {
   expect_by?: string;
   /** A holding reply to the owner: who the work waits on ("Oscar"). */
   waiting_on?: string;
+  /** Who the asking agent works for, when that is not the owner. The app's
+   *  stamp (areaCheck.ts), never read from a message's file. */
+  asked_for?: string;
   /** Michael's terminal words, filed by the app for the owner (R8). */
   from_notes?: boolean;
 }
@@ -431,6 +435,8 @@ interface PromptPaths {
   outbox: string;
   protocol: string;
   hiveRoot: string;
+  /** Where it reads the roster: the hive, or its person's copy. */
+  rosterDir?: string;
   docText?: string;
 }
 
@@ -603,7 +609,7 @@ export function teamMemberInstructions(name: string, role: string, michael: stri
     '',
     `Business dictionary: the app gives you the owner's approved business dictionary beside your foundations: what words mean in this business, how they relate and the rules that hold. Use its words as defined and follow its rules, above your own notes; never keep or work from your own version. It holds only what the office needs a shared meaning for, so before you propose anything, check five things in order and propose only when all pass. 1. Value or meaning: a specific time, number, date, amount, name or setting for this business is a value and goes to "foundations", never here. 2. A kind of thing, not one particular thing: one particular email, message, template, file, form, report or system step (such as the email a website sign up sends, or the steps for handling it) describes how a piece of work gets done, not what a word means; keep it in your own notes or company knowledge, never here. A kind of thing this business tells apart, such as a deposit invoice, can still pass. The names of this app's own screens and parts, such as Needs you, Pulse or the task board, fail here too, even when this business writes about the app: they describe how the office runs, and your instructions already say what they mean. 3. Need: name the recurring task, decision, rule or question in this office that you or a teammate would get wrong, or could not do, without this; if you cannot name one, do not propose it. 4. Ours: if the meaning would read the same in any business or a general dictionary, drop it, unless this business uses the word differently, more narrowly, or in a way that clashes with common use. 5. Seen in the work: it came up in the office's own work (cards, messages, files), and you cite where; one sighting keeps a quiet draft, and the owner is asked about it only when a second, separate piece of work shows it too, so when your past work already shows two, send it once for each. Examples: "Opening hours" does not belong (its content is a value, and its meaning is the same everywhere); "Email" does not; "Sign up email", the one the website sends for each new sign up, does not (it is one particular message, and what to do with it is how the work gets done); "Invoice" only if this business tells kinds apart, such as a deposit invoice and a final invoice; "Qualified lead" or "Retainer client" belongs when this business defines it its own way and decisions turn on it; "Project" and "Job" belong when the team uses them differently; for "Net 30", the rule "an invoice is overdue when unpaid past its payment terms" can be a rule, while "30 days" is a value for the foundations. The owner's turned down items arrive with the dictionary: never propose those, or anything like them. To propose, send "ontology" a message with "to": "ontology", "act": "inform" and "ontology": {"op": "add", "kind": "term", "name": "<the word>", "definition": "<what it means here, one sentence>", "aliases": ["<other words for it>"], "type": "<one of: role, customer, reference, deal, support case, project, invoice or bill, supplier, stock item, booking, product or service, task, money, policy, other>", "need": "<the task, decision, rule or question that needs it>", "quote": "<the words that showed it, under 200 characters>", "ref": "<the message id, card id, file path or company knowledge document id>"}. A rule is {"op": "add", "kind": "rule", "text": "<the rule, one sentence>", "appliesTo": ["<approved terms>"], ...}; a relationship between two approved terms, only when it decides who does what or where work goes, is {"op": "add", "kind": "relation", "subject": "<term>", "verb": "<such as belongs to>", "object": "<term>", "many": <false when each subject has one object, true when it can have several>, ...}. When other work shows a draft again, send it again with that work's quote and ref, or use "op": "refine" with "target": its name to improve its words; to change or retire an approved item, "op": "change" or "retire" with "target": its name and the new words. Every message needs "quote", "ref" and "need". Nothing you send is in the dictionary until the owner approves it, so keep working from the approved copy.`,
     '',
-    `Only ${michael} assigns work. When work in your role needs a fact that is not in your own records or mail, ask your teammates before you go to ${michael}: read each teammate's role in registry.json in ${p.hiveRoot} (skip any marked "archived": true), and ask every one whose work could hold it, such as whoever handles clients, deals, projects, the mail or research, all in one round, writing to their id with "act": "query". Never decide from a role's title alone that a teammate can't know: read what the role covers. Only when none of them has it do you tell ${michael} or file it for the owner, and then say who you asked and what each said. Answer a teammate's query the same way with "act": "inform". When a teammate asks for a file from your mail, save it with save_attachment and answer with "act": "inform" and "file" set to the path it gave: the app puts the file in their folder. When a teammate asks for files from your own folder, or a folder the owner named for your job, answer the same way with "file" set to the file's full path, or to a list of full paths for several (at most 20): the app copies them into their From teammates folder and tells them where. When you need a file a teammate keeps, to read it or to attach it to an email, ask that teammate for it with "act": "query". If you need someone else to do something, tell ${michael}, who hands it off. Never give a teammate work yourself. A teammate\'s hive folder (agents/<id>/ in the hive), notes and inbox are theirs: never open them, ask instead. Files a teammate hands off or keeps in a shared work folder are fine to read.`,
+    `Only ${michael} assigns work. When work in your role needs a fact that is not in your own records or mail, ask your teammates before you go to ${michael}: read each teammate's role in registry.json in ${p.rosterDir ?? p.hiveRoot} (skip any marked "archived": true), and ask every one whose work could hold it, such as whoever handles clients, deals, projects, the mail or research, all in one round, writing to their id with "act": "query". Never decide from a role's title alone that a teammate can't know: read what the role covers. Only when none of them has it do you tell ${michael} or file it for the owner, and then say who you asked and what each said. Answer a teammate's query the same way with "act": "inform". When a teammate asks for a file from your mail, save it with save_attachment and answer with "act": "inform" and "file" set to the path it gave: the app puts the file in their folder. When a teammate asks for files from your own folder, or a folder the owner named for your job, answer the same way with "file" set to the file's full path, or to a list of full paths for several (at most 20): the app copies them into their From teammates folder and tells them where. When you need a file a teammate keeps, to read it or to attach it to an email, ask that teammate for it with "act": "query". If you need someone else to do something, tell ${michael}, who hands it off. Never give a teammate work yourself. A teammate\'s hive folder (agents/<id>/ in the hive), notes and inbox are theirs: never open them, ask instead. Files a teammate hands off or keeps in a shared work folder are fine to read.`,
     '',
     `Feedback from outside and news for another role's record go to ${michael}, never straight to the teammate: when you see a customer's complaint or praise, or a new item for a record another role keeps (a new customer, a new supplier, a new debt), tell ${michael}, who hands it to the role that keeps that record. Report a customer when they are new to you, the first time you see a clear positive or negative feeling from them, when that feeling flips, or when they leave; an open issue or escalation counts as negative, and so does "please don't name us". Report another record's item the first time you see it. Do not report the same feeling or item again: keep what you reported in your memory notes. A request or question in that message is not feeling news: always hand it on, even when the feeling repeats. Judge unclear messages yourself, or ask ${michael}. Every other fact moves between teammates as above.`,
     '',
@@ -2473,6 +2479,12 @@ export class HiveManager {
         + ` The hive (${root}) is only for coordination: your memory notes, inbox and outbox. Save documents, drafts and other work outside it. You can open PDFs and images directly. ${POST_BLOCK_RULE}`
       : '';
 
+    // Works for someone other than the owner (areaCheck.ts, owner 2026-12-27).
+    const areaCopy = meta.isGod || meta.isResearch ? null : this.areaDesk?.copyFor(meta.id) ?? null;
+    const areaLine = areaCopy
+      ? `WHO YOU WORK FOR: ${areaCopy.person} runs your area. You know only what ${areaCopy.person} may see. The app keeps your cards in ${join(areaCopy.dir, 'tasks.json')} and your teammates in ${join(areaCopy.dir, 'registry.json')}: use these two wherever your instructions name tasks.json, board.md or registry.json. The office's own copies, its plan and log, and what teammates file in triage are closed to you; you still file there yourself. What a teammate outside your area tells or sends you can wait for the owner first; the app tells you when it does, so carry on with what does not depend on it.`
+      : '';
+
     // A business office (one with a business folder) gets the rewritten
     // instructions (agent instructions audit, 2026-09-25): Michael's standing
     // instructions or the shared team member instructions, then the house
@@ -2495,6 +2507,7 @@ export class HiveManager {
         outbox: inDir('outbox'),
         protocol: inRoot('PROTOCOL.md'),
         hiveRoot: root,
+        ...(areaCopy ? { rosterDir: areaCopy.dir } : {}),
         ...(docTextCliPath ? { docText: `"${hiveNode}" "${docTextCliPath}"` } : {})
       };
       const b = business ?? {};
@@ -2506,6 +2519,7 @@ export class HiveManager {
         '',
         this.houseRules(),
         '',
+        areaLine,
         folderLine,
         memoryRule(inDir('memory', 'inbox.md'), inDir('memory')),
         memoryEndOfTask(inDir('memory', 'inbox.md')),
@@ -2526,6 +2540,7 @@ export class HiveManager {
       `3. To ask another agent for something or share information, write ONE message JSON into ${inDir('outbox')} (schema in PROTOCOL.md). NEVER write into another agent's folder — the orchestrator delivers your outbox.`,
       `4. ${memoryEndOfTask(inDir('memory', 'inbox.md'))}`,
       folderLine,
+      areaLine,
       guardrailsLine,
       memoryLine,
       knowledgeLine,
@@ -2841,6 +2856,40 @@ export class HiveManager {
     // and on a Mac or Windows disk her inbox too), so every check reads the
     // roster's own id.
     return reg.agents[to] ? to : Object.keys(reg.agents).find((id) => id.toLowerCase() === t) ?? to;
+  }
+
+  /** The check on what passes between areas (main/areaDesk.ts). */
+  private areaDesk: AreaDesk | null = null;
+  setAreaDesk(desk: AreaDesk | null): void { this.areaDesk = desk; }
+
+  /** Whom this message may not reach now, asked before any of it is delivered.
+   *  What goes to Michael or Research, or is about to be stopped as a loop, is
+   *  not the areas' to judge. */
+  private areaKept(msg: HiveMessage, partial: Partial<HiveMessage>, reg: Registry): Set<string> {
+    const godId = reg.godId ?? 'god';
+    const to = this.recipientId(msg.to, reg, godId);
+    if (!this.areaDesk || msg.hops > HOP_CAP || isPeerAssignment(msg, reg.agents, godId, to)) return new Set();
+    const targets = msg.to === 'broadcast' ? selectBroadcastTargets(reg.agents, msg.from) : [to].filter((t) => t !== msg.from && !!reg.agents[t]);
+    return this.areaDesk.gate(msg, targets, (partial as { file?: unknown }).file);
+  }
+
+  /** A message the areas' check or the owner has passed, with its file. */
+  deliverPassed(msg: HiveMessage, file: unknown): void {
+    const out = { ...msg };
+    if (file !== undefined) this.carryFile(out.from, out, { file } as Partial<HiveMessage>);
+    this.routeMessage(out);
+    this.commit(`hive: msg ${out.from}→${out.to} (${out.act})`);
+  }
+
+  /** A message in Michael's inbox, read or not. */
+  michaelsMail(id: string): { from: string; conversation?: string; in_reply_to?: string | null } | null {
+    if (!isSafeMessageId(id)) return null;
+    const inbox = join(this.agentDir(this.registry().godId ?? 'god'), 'inbox');
+    for (const dir of [inbox, join(inbox, '.done')]) {
+      const m = this.readJson<Partial<HiveMessage> | null>(join(dir, `${id}.json`), null);
+      if (m && typeof m.from === 'string') return { from: m.from, conversation: m.conversation, in_reply_to: m.in_reply_to };
+    }
+    return null;
   }
 
   private carryFile(from: string, msg: HiveMessage, partial: Partial<HiveMessage>): void {
@@ -3917,7 +3966,8 @@ export class HiveManager {
     return msg;
   }
 
-  private routeMessage(msg: HiveMessage, upkeep?: UpkeepKind, byOwner = false): void {
+  /** `kept`: who may not have it now (areaKept); the rest get it as usual. */
+  private routeMessage(msg: HiveMessage, upkeep?: UpkeepKind, byOwner = false, kept?: ReadonlySet<string>): void {
     const reg = this.registry();
     const godId = reg.godId ?? 'god';
     const before = msg.hops > 0 && msg.in_reply_to ? this.hopsById.get(msg.in_reply_to) : undefined;
@@ -4029,7 +4079,7 @@ export class HiveManager {
       this.queueForResearch({ ...msg, to: RESEARCH_ID }, !!upkeep);
       return;
     }
-    const targets = msg.to === 'broadcast'
+    const targets = (msg.to === 'broadcast'
       // The roster for fan-out is the ACTIVE registry: skip the send-only prep
       // assistant and any archived agent (closed tab). Hookless providers are
       // NOT skipped — the per-target path below already serves them a terminal
@@ -4037,7 +4087,7 @@ export class HiveManager {
       // agent that direct mail reaches fine. See selectBroadcastTargets.
       ? selectBroadcastTargets(reg.agents, msg.from)
       // Never deliver to self — guards a god → "human" message looping back to god.
-      : [resolveTo(msg.to)].filter((t) => t !== msg.from);
+      : [resolveTo(msg.to)].filter((t) => t !== msg.from)).filter((t) => !kept?.has(t));
     // Targets that actually took delivery. The log below reports these instead of
     // intent, so a bounced or dropped message can never read as delivered.
     const delivered: string[] = [];
@@ -4299,6 +4349,9 @@ export class HiveManager {
     if (!root) return 0;
     const agentsDir = join(root, 'agents');
     if (!existsSync(agentsDir)) return 0;
+    // Who may see what can't be read just now: nothing moves on a guess.
+    if (this.areaDesk && !this.areaDesk.ready()) return 0;
+    try { this.areaDesk?.tick(); } catch (e) { console.error('[areas] waiting messages', e); }
     const researchOn = this.researchOn();
     try { this.startPrivacyRule(); } catch (e) { console.error('[research] starting the privacy rule', e); }
     try { this.tellLostResearchPending(); } catch { /* next start */ }
@@ -4456,6 +4509,8 @@ export class HiveManager {
           // it is delivered.
           const journal = fileStat ? this.readRouting(id, f, fileStat) : null;
           if (journal) { msg.id = journal.id; msg.created_at = journal.created_at; }
+          const worksFor = this.areaDesk?.copyFor(id)?.person;
+          if (worksFor) msg.asked_for = worksFor;
           const record = (delivered: boolean): void => {
             if (fileStat) this.writeRouting(id, f, { ino: fileStat.ino, birth: fileStat.birthtimeMs, id: msg.id, created_at: msg.created_at, delivered });
           };
@@ -4636,9 +4691,12 @@ export class HiveManager {
           if (!journal?.delivered) {
             // The loop guard is about to stop this one: its file stays with the
             // sender, and Michael's note says there was one (issue 870).
-            if (msg.hops <= HOP_CAP) this.carryFile(id, msg, partial);
+            const kept = this.areaKept(msg, partial, reg);
+            // Kept from the one it is for: the file waits with the words.
+            if (kept.size && msg.to !== 'broadcast') { /* areaDesk has both */ }
+            else if (msg.hops <= HOP_CAP) this.carryFile(id, msg, partial);
             else if ((partial as { file?: unknown }).file !== undefined) msg.body = `${msg.body}\n\n[${FILE_STAYED}]`;
-            this.routeMessage(msg);
+            this.routeMessage(msg, undefined, false, kept);
             record(true);
           }
           // Stamped in place, then one rename archives it.
@@ -5420,6 +5478,7 @@ export class HiveManager {
     const aliases = this.ownerAliases();
     this.ownerQuestionsCache = openOwnerQuestions(toMichael, fromMichael, aliases, this.ownerMessageCheck);
     try { this.guardBoard(); } catch (e) { console.error('[hive] board guard:', e); }
+    try { if (this.areaDesk?.ready()) this.areaDesk.boards(this.readLedger()?.tasks ?? null); } catch (e) { console.error('[areas] boards:', e); }
     const raw = this.tasks() as { tasks?: unknown };
     const tasks = Array.isArray(raw?.tasks) ? (raw.tasks as CardLike[]) : [];
     try { this.tasksObserver?.(tasks); } catch (e) { console.error('[hive] tasks observer:', e); }
@@ -6742,12 +6801,13 @@ export class HiveManager {
       const busyOn = (id: string) => cards.find((t) => t?.assignee === id && t.status === 'doing')?.title;
       // A member gone quiet is not busy, whatever its card says (memberQuiet.ts).
       const quiet = this.quietMemberIds();
+      const worksFor = (id: string): string => { const p = this.areaDesk?.copyFor(id)?.person; return p ? `; works for ${p}, so is told only what ${p} may see` : ''; };
       const lines: string[] = [];
       const tagged: string[] = [];
       const layout: string[] = [];
       for (const a of team) {
         const uses = accessOf?.(a.id);
-        const base = `- ${a.name ?? a.id} (${a.id}), ${a.role ?? 'team member'}${accessOf ? `; uses: ${uses ?? 'no mail or connectors'}` : ''}`;
+        const base = `- ${a.name ?? a.id} (${a.id}), ${a.role ?? 'team member'}${worksFor(a.id)}${accessOf ? `; uses: ${uses ?? 'no mail or connectors'}` : ''}`;
         layout.push(base);
         const tags: string[] = [];
         const busy = busyOn(a.id);

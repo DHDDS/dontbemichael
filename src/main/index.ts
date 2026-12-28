@@ -126,7 +126,9 @@ import { photonQueryUrl, readPhoton, type AddressSuggestion } from '../shared/ph
 import { dntSet } from './doNotTrack';
 import { MailHoldStore } from './mailHolds';
 import { OfficePeopleStore } from './officePeople';
-import type { AreaInput, AreaMove, DepartmentAgent, PeopleResult, PersonInput } from '../shared/officePeople';
+import { AreaDesk, areaCheck } from './areaDesk';
+import type { AreaHeld, AreaHeldResult } from '../shared/areaCheck';
+import type { AreaInput, AreaMove, DepartmentAgent, OfficePeople, PeopleResult, PersonInput } from '../shared/officePeople';
 import { readRelease } from '../shared/mailHolds';
 import { createMemorySampler } from './memorySampler';
 import { createFailureReporter, FLUSH_MS } from './failureReport';
@@ -233,7 +235,7 @@ import { backfillOfficeRecord, credentialFiles, findOffice, folderLayoutFor, isU
 import { CLOSED_WAITS_FILE, createClosedBusinessReminder } from './closedBusinessReminder';
 import { addBusiness, adoptOpenOffice, businessDraft, businessNameAt, currentOfficeId, listBusinesses, migrateToOfficeSettings, neverOpenedBusiness, noteOfficeClosed, officeClaudeDir, officesAfterMove, relocateBusiness, removeMissingBusiness, removeUnfinishedBusiness, saveBusinessDraft } from './officeSettings';
 import { homeWallFor, repoOf } from './homeWall';
-import { FOLDER_READ_TOOLS, FOLDER_WRITE_TOOLS, folderPolicy, AGENT_TMP_DIR, agentTmpName, researchFolderPolicy, withAgentTmpWall, withGitMirrorWall, withMemberWall, RESEARCH_TMP_DIR, shellTempWalls, withResearchWall, type AgentFolderPolicy, type FolderLayout, type HomeWall } from '../shared/folderAccess';
+import { FOLDER_READ_TOOLS, FOLDER_WRITE_TOOLS, folderPolicy, AGENT_TMP_DIR, agentTmpName, researchFolderPolicy, withAgentTmpWall, withGitMirrorWall, withMemberWall, withAreaWall, RESEARCH_TMP_DIR, shellTempWalls, withResearchWall, type AgentFolderPolicy, type FolderLayout, type HomeWall } from '../shared/folderAccess';
 import { sandboxNetwork } from '../shared/webAccess';
 import { businessNameMismatch, isOfficeId, legacyBusinessFolder, touchesOffice } from '../shared/officeRecord';
 import { cleanCompanyProfile, companyProfileContext, contactAnswer, industryAnswer, type CompanyProfile } from '../shared/companyProfile';
@@ -717,7 +719,8 @@ const hookServer = new HookServer(
   (signal) => onPlanSignal(signal),
   (agentId) => foundationsForAgent(agentId),
   (agentId) => foundationReadFolders(agentId),
-  (agentId) => homeWallOf(agentId)
+  (agentId) => homeWallOf(agentId),
+  (agentId) => areaDesk.copyFor(agentId)?.dir ?? null
 );
 // Pulse's Kept safe: each step a setting stopped, by gate (proposal 3).
 hookServer.onRefused = (agentId, gate) => pulseTelemetry.record({ agentId: agentId ?? null, kind: 'refused', ts: Date.now(), attrs: { gate } });
@@ -1721,6 +1724,32 @@ const officePeople = new OfficePeopleStore({
     return !!a && !a.isGod && !a.isAssistant && !a.isResearch && id !== RESEARCH_ID;
   }
 });
+// The check on what passes between areas (main/areaDesk.ts, step 3). It runs in
+// the standing check's folder, with its command and engine.
+const areaDesk = new AreaDesk({
+  home: () => { const h = readConfig().harnessHome; return h ? expandTilde(h) : null; },
+  hiveRoot: () => hive.root(),
+  org: () => officePeople.get(),
+  agents: () => Object.values(hive.registry().agents),
+  godId: () => hive.registry().godId ?? 'god',
+  deliver: (msg, file) => hive.deliverPassed(msg, file),
+  tell: (to, note, about) => hive.send({
+    to, act: 'inform', ...note, ...(about ? { in_reply_to: about.id, conversation: about.conversation } : {})
+  }, 'system').id,
+  mailOf: (id) => hive.michaelsMail(id),
+  check: (prompt) => areaFit(prompt),
+  log: (e) => { try { hive.appendLog(e); } catch { /* best-effort */ } },
+  changed: () => { try { liveWebContents()?.send('areaHeld:updated'); } catch { /* window gone */ } }
+});
+hive.setAreaDesk(areaDesk);
+/** An area changed hands: its agents start again under their new limits. The
+ *  window restarts them, once they are not busy. */
+function areasChangedHands(before: OfficePeople, after: OfficePeople): void {
+  const { restart, cancel } = areaDesk.changedHands(before, after);
+  for (const [ids, on] of [[restart, true], [cancel, false]] as const) {
+    for (const agentId of ids) { try { liveWebContents()?.send('agent:restartForArea', { agentId, on }); } catch { /* its next start does it */ } }
+  }
+}
 const githubHeld = new GitHubHeldStore({
   path: officeDataPath('github-held.json'),
   tell: (to, subject, body) => { try { if (hive.enabled()) hive.send({ to, act: 'inform', subject, body }, 'system'); } catch (e) { console.error('[github] tell', e); } },
@@ -1850,6 +1879,26 @@ function jobCheckDir(): string {
 
 /** Does an email fit a standing approval: a separate quick model decides, never the agent. */
 const standingFit = standingFitCheck({
+  // An empty folder only the app writes, never the office folder agents work
+  // in, so no CLAUDE.md or project settings an agent left can sway the check.
+  cwd: () => {
+    const dir = officeDataPath(STANDING_CHECK_DIR);
+    mkdirSync(dir, { recursive: true });
+    // Trusted up front, as agent folders are at spawn, so the check never
+    // stops on Claude Code's "trust this folder" question.
+    try { ensureClaudePermissionsAccepted(dir); } catch { /* the check fails closed */ }
+    return dir;
+  },
+  command: () => readConfig().defaultCommand ?? 'claude',
+  modelEngine: () => {
+    const cfg = readConfig();
+    return { engine: cfg.godProvider ?? 'claude', engineModel: cfg.godModel };
+  },
+  env: () => memory.env(),
+  log: (event) => { try { hive.appendLog(event); } catch { /* best-effort */ } }
+});
+/** Do Michael's words, or a card's, give another area's facts away (main/areaDesk.ts). */
+const areaFit = areaCheck({
   // An empty folder only the app writes, never the office folder agents work
   // in, so no CLAUDE.md or project settings an agent left can sway the check.
   cwd: () => {
@@ -4498,8 +4547,11 @@ async function spawnAgentCore(opts: AgentSpawnOptions, owner: Electron.WebConten
         const hiveRoot = hive.root();
         // Each member's hive folder and the hive's history are closed to the
         // others, Michael included (owner, 2026-10-16).
-        const walled = withMemberWall(withAgentTmpWall(withResearchWall(base, researchFolders()), home, opts.hive!.id, !!opts.hive!.isGod),
-          hiveRoot ?? '', opts.hive!.id, Object.keys(hive.registry().agents ?? {}), !!opts.hive!.isGod);
+        const walled = withAreaWall(withMemberWall(withAgentTmpWall(withResearchWall(base, researchFolders()), home, opts.hive!.id, !!opts.hive!.isGod),
+          hiveRoot ?? '', opts.hive!.id, Object.keys(hive.registry().agents ?? {}), !!opts.hive!.isGod),
+          // One that works for someone other than the owner reads its own copy
+          // of the board, never the office's (owner, 2026-12-27).
+          home, hiveRoot ?? '', opts.hive!.isGod ? null : areaDesk.copyFor(opts.hive!.id)?.dir ?? null);
         // Michael's commands stay in their sandbox too, where his shell
         // reaches no host and Research's folders are walled (owner, D7.1,
         // D9.1; every office, ship 2 D16).
@@ -4627,6 +4679,16 @@ async function spawnAgentCore(opts: AgentSpawnOptions, owner: Electron.WebConten
   // Set when an explicit Add Agent "resume session" id couldn't be located and we
   // silently fell back to a fresh session — returned so the dialog can surface it.
   let resumeNotFound = false;
+  // Its area went to someone else: it starts with an empty conversation, since
+  // the old one can hold what that person may not see (owner, 2026-12-27).
+  const freshForArea = !!opts.hive && !opts.hive.isGod && hive.enabled() && areaDesk.freshDue().includes(opts.hive.id);
+  if (freshForArea) {
+    opts.resume = false;
+    opts.requireResume = false;
+    opts.resumeSessionId = undefined;
+    const at = opts.args?.indexOf('--resume') ?? -1;
+    if (at >= 0) opts.args = opts.args!.filter((_, i) => i !== at && i !== at + 1);
+  }
   // Set when `--resume` was actually attached (explicit id or restore-on-restart),
   // so the renderer can skip re-orienting a god/assistant that resumed its thread.
   let didResume = false;
@@ -4916,6 +4978,7 @@ async function spawnAgentCore(opts: AgentSpawnOptions, owner: Electron.WebConten
     try { hive.tellHouseRules(opts.hive.id, didResume); } catch (e) { console.error('[house-rules]', e); }
     try { hive.tellToolChanges(opts.hive.id, didResume, ownToolServers); } catch (e) { console.error('[tool-changes]', e); }
   }
+  if (res.ok && freshForArea) { try { areaDesk.startedFresh(opts.hive!.id); } catch (e) { console.error('[areas] fresh start', e); } }
   if (res.ok && opts.hive?.isGod) { standupOnOfficeOpen(); catchUpOwnerAnswers(); }
   // Old card descriptions get the layout once (card-description-layout.md D1).
   if (res.ok && opts.hive?.isGod && hive.enabled()) {
@@ -8189,7 +8252,12 @@ type PeopleReply = PeopleResult | { ok: false; problem: 'unsaved' };
 const peopleCall = (channel: string, run: (arg: unknown) => PeopleResult): void => {
   ipcMain.handle(channel, (evt, arg: unknown): PeopleReply => {
     if (!fromAppPage(evt)) return { ok: false, problem: 'unsaved' };
-    try { return run(arg); } catch (e) { console.error(`[people] ${channel}`, e); return { ok: false, problem: 'unsaved' }; }
+    try {
+      const before = officePeople.get();
+      const r = run(arg);
+      if (r.ok && hive.enabled()) { try { areasChangedHands(before, r.org); } catch (e) { console.error('[areas] changed hands', e); } }
+      return r;
+    } catch (e) { console.error(`[people] ${channel}`, e); return { ok: false, problem: 'unsaved' }; }
   });
 };
 const peopleInput = (arg: unknown): Record<string, unknown> => (arg && typeof arg === 'object' ? arg as Record<string, unknown> : {});
@@ -8201,6 +8269,17 @@ peopleCall('people:moveArea', (arg) => officePeople.moveArea(peopleInput(arg) as
 peopleCall('people:savePerson', (arg) => officePeople.savePerson(peopleInput(arg) as unknown as PersonInput));
 peopleCall('people:removeArea', (arg) => officePeople.removeArea(String(arg)));
 peopleCall('people:removePerson', (arg) => officePeople.removePerson(String(arg)));
+
+// Messages waiting on Needs you because of who they are for.
+ipcMain.handle('areas:held', (evt): AreaHeld[] => {
+  if (!fromAppPage(evt)) return [];
+  try { return areaDesk.ready() ? areaDesk.held() : []; } catch (e) { console.error('[areas] held', e); return []; }
+});
+ipcMain.handle('areas:decide', (evt, id: unknown, send: unknown): AreaHeldResult => {
+  if (!fromAppPage(evt) || typeof id !== 'string' || typeof send !== 'boolean') return { ok: false, why: 'missing' };
+  try { return areaDesk.decide(id, send); } catch (e) { console.error('[areas] decide', e); return { ok: false, why: 'failed' }; }
+});
+ipcMain.handle('areas:freshDue', (): string[] => { try { return areaDesk.freshDue(); } catch { return []; } });
 
 /** The owner deleted this team member for good (Edit agent's Danger zone):
  *  their open Ask me questions are withdrawn and Michael is told about their

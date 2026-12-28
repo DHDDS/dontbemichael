@@ -16,6 +16,7 @@ import { noticeKindOf } from '@shared/noticeCards';
 import { isComposingKey } from '@shared/imeGuard';
 import { ScheduleRequestCards } from './ScheduleRequestCards';
 import { ResearchKeptCards } from './ResearchKeptCards';
+import { AreaHeldCards } from './AreaHeldCards';
 import { WorkStyleUpdateCards } from './WorkStyleUpdateCards';
 import { MailProposalCards } from './MailProposalCards';
 import { GitHubHeldCards } from './GitHubHeldCards';
@@ -121,7 +122,7 @@ export function AskMeTab({ onNewAbove }: {
   const agents = useStore((s) => s.agents);
   const restorable = useStore((s) => s.restorableAgents);
   // One shared read with the pill, the strip and the chips (D3, eng R4).
-  const { tasks, requests: scheduleRequests, researchKept, offers, proposals, githubHeld, memberAsks, calendarHeld, engineSetup, stop, researchNotice, knowledgeNotice, setupNotice, degraded, silent, foundations, ontology, update, updateLater, cliUpdate, cliUpdateLater, newModels, industryAsk, contactAsk, caseStudyWaiting, count: needsCount, reports: noticeCount } = useNeedsYou();
+  const { tasks, requests: scheduleRequests, researchKept, areaHeld, offers, proposals, githubHeld, memberAsks, calendarHeld, engineSetup, stop, researchNotice, knowledgeNotice, setupNotice, degraded, silent, foundations, ontology, update, updateLater, cliUpdate, cliUpdateLater, newModels, industryAsk, contactAsk, caseStudyWaiting, count: needsCount, reports: noticeCount } = useNeedsYou();
   // Michael's team upgrade card (docs/designs/team-upgrade-card.md) keeps All clear away too.
   const cliShown = cliUpdateToastVisible(cliUpdate, cliUpdateLater);
   // Michael's card for a new version (UpdateCard) keeps All clear away too.
@@ -302,6 +303,7 @@ export function AskMeTab({ onNewAbove }: {
   const cards: BoardCard[] = [
     ...scheduleRequests.map((r) => ({ key: `schedule:${r.id}`, dept: deptOf(r.agentId) })),
     ...researchKept.map((k) => ({ key: `kept:${k.id}`, dept: deptOf(k.from) })),
+    ...areaHeld.map((h) => ({ key: `area:${h.id}`, dept: deptOf(h.from) })),
     ...offers.map((o) => ({ key: `offer:${decisionId(o.key, o.agentId)}`, dept: deptOf(o.agentId) })),
     ...proposals.map((p) => ({ key: `mail:${p.id}`, dept: deptOf(p.agentId) })),
     ...githubHeld.map((h) => ({ key: `github:${h.id}`, dept: deptOf(h.agentId) })),
@@ -461,7 +463,7 @@ export function AskMeTab({ onNewAbove }: {
     };
   };
   // The whole board, whatever is picked: All clear and the answered list read it.
-  const boardEmpty = !engineCard && !updateWaiting && !caseShown && !silentShown && !cliShown && !newModelsShown(newModels) && !industryAsk && !contactAsk && shownRows.length === 0 && scheduleRequests.length === 0 && researchKept.length === 0 && offers.length === 0 && proposals.length === 0 && githubHeld.length === 0 && memberAsks.length === 0 && calendarHeld.length === 0;
+  const boardEmpty = !engineCard && !updateWaiting && !caseShown && !silentShown && !cliShown && !newModelsShown(newModels) && !industryAsk && !contactAsk && shownRows.length === 0 && scheduleRequests.length === 0 && researchKept.length === 0 && areaHeld.length === 0 && offers.length === 0 && proposals.length === 0 && githubHeld.length === 0 && memberAsks.length === 0 && calendarHeld.length === 0;
   // All clear shows, and with it Michael's one tip (owner, 2026-11-10).
   // A new office waits for Michael's first note instead (new-office-first-look.md, M3).
   const firstLook = useStore((s) => !!s.firstLook);
@@ -641,6 +643,8 @@ export function AskMeTab({ onNewAbove }: {
       <ScheduleRequestCards requests={scheduleRequests} refresh={refreshScheduleRequests} look={memberLook} hiddenIds={hiddenOf('schedule:')} fold={foldFor('schedule:')} />
       {/* What the privacy check kept back from a question to Research (owner, 2026-11-20). */}
       <ResearchKeptCards kept={researchKept} refresh={refreshNeedsYou} look={memberLook} hiddenIds={hiddenOf('kept:')} fold={foldFor('kept:')} />
+      {/* What an agent may be told depends on who it works for (areaCheck.ts). */}
+      <AreaHeldCards held={areaHeld} refresh={refreshNeedsYou} look={memberLook} hiddenIds={hiddenOf('area:')} fold={foldFor('area:')} />
       <WorkStyleUpdateCards offers={offers} look={memberLook} hiddenIds={hiddenOf('offer:')} fold={foldFor('offer:')} />
       <MailProposalCards proposals={proposals} refresh={refreshNeedsYou} look={memberLook} hiddenIds={hiddenOf('mail:')} fold={foldFor('mail:')} />
       <GitHubHeldCards held={githubHeld} refresh={refreshNeedsYou} look={memberLook} hiddenIds={hiddenOf('github:')} fold={foldFor('github:')} />

@@ -30,6 +30,7 @@ import type { GoogleAccount, HeldCalendarChange } from '../shared/google';
 import type { TodayGetArgs, TodayView } from '../shared/todayEvents';
 import type { GitHubCapability, HeldWrite } from '../shared/github';
 import type { MemberAsk } from '../shared/memberAsks';
+import type { AreaHeld, AreaHeldResult } from '../shared/areaCheck';
 import type { AreaInput, AreaMove, DepartmentAgent, PeopleResult, PersonInput } from '../shared/officePeople';
 import type { OwnerDock } from '../shared/ownerRequests';
 import type { AgentProvider } from '../shared/agentProvider';
@@ -970,6 +971,21 @@ const api = {
   /** Research, the one team member on the internet (shared/research.ts). */
   researchStatus: (): Promise<{ on: boolean; live: boolean; waiting: number; notice: boolean }> => ipcRenderer.invoke('research:status'),
   /** The questions the privacy check held for the owner's yes (shared/researchKept.ts). */
+  /** Messages between areas waiting for the owner (main/areaDesk.ts). */
+  areaHeld: (): Promise<AreaHeld[]> => ipcRenderer.invoke('areas:held'),
+  areaHeldDecide: (id: string, send: boolean): Promise<AreaHeldResult> => ipcRenderer.invoke('areas:decide', id, send),
+  onAreaHeldUpdated: (cb: () => void): (() => void) => {
+    const listener = () => cb();
+    ipcRenderer.on('areaHeld:updated', listener);
+    return () => ipcRenderer.removeListener('areaHeld:updated', listener);
+  },
+  /** Agents whose area changed hands: start again (`on`), or no longer. */
+  areasFreshDue: (): Promise<string[]> => ipcRenderer.invoke('areas:freshDue'),
+  onAgentRestartForArea: (cb: (p: { agentId: string; on: boolean }) => void): (() => void) => {
+    const listener = (_e: IpcRendererEvent, p: { agentId: string; on: boolean }) => cb(p);
+    ipcRenderer.on('agent:restartForArea', listener);
+    return () => ipcRenderer.removeListener('agent:restartForArea', listener);
+  },
   researchKept: (): Promise<ResearchKept[]> => ipcRenderer.invoke('research:kept'),
   /** The owner's answer: share this one question, share it and always the company's name, or keep it private. */
   researchKeptDecide: (id: string, action: KeptAction): Promise<KeptResult> => ipcRenderer.invoke('research:keptDecide', id, action),

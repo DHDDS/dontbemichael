@@ -514,6 +514,49 @@ export function memberWallDecision(hiveRoot: string, agentId: string, tool: stri
   return { deny: true, reason: `That is ${name}'s own folder: their notes, memory and inbox are theirs alone. To learn what ${name} knows, send them a "query" message.` };
 }
 
+/** The office's shared files that say what everyone is doing. An agent that
+ *  works for someone other than the owner reads its person's copy instead
+ *  (main/areaDesk.ts, owner 2026-12-27). */
+const AREA_CLOSED_HIVE = ['tasks.json', 'board.md', 'log.jsonl', 'fleet.json', 'registry.json', 'triage', 'areas'];
+const AREA_CLOSED_APP = ['roster.json', 'hallways.json', 'office.json', 'agent-settings'];
+const areaClosed = (appHome: string, hiveRoot: string): string[] =>
+  [...AREA_CLOSED_HIVE.map((n) => resolve(hiveRoot, n)), ...AREA_CLOSED_APP.map((n) => resolve(appHome, n))];
+
+/** Its commands: those files are closed and only `copyDir` opens. They also
+ *  leave the open list, where the home folder's wall names them one by one.
+ *  No Read rule for triage: Claude Code refuses to write where it may not read,
+ *  and members file there. The hook (areaWallDecision) judges file tools. */
+export function withAreaWall(policy: AgentFolderPolicy, appHome: string, hiveRoot: string, copyDir: string | null): AgentFolderPolicy {
+  if (!copyDir || !appHome || !hiveRoot) return policy;
+  const closed = areaClosed(appHome, hiveRoot);
+  const inside = insideFn(process.platform !== 'linux');
+  return {
+    ...policy,
+    sandbox: {
+      ...policy.sandbox,
+      denyWrite: Array.from(new Set([...policy.sandbox.denyWrite, resolve(hiveRoot, 'areas')])),
+      denyRead: Array.from(new Set([...policy.sandbox.denyRead, ...closed])),
+      allowRead: Array.from(new Set([...policy.sandbox.allowRead.filter((p) => !closed.some((c) => inside(c, p))), copyDir]))
+    },
+    deny: Array.from(new Set([...policy.deny, ...closed.filter((c) => !/[\\/](triage|areas)$/.test(c)).map((c) => rule('Read', c))]))
+  };
+}
+
+/** A file tool of an agent that works for someone other than the owner,
+ *  reaching for those files. It may still file into triage, and read back what
+ *  it filed itself. */
+export function areaWallDecision(appHome: string, hiveRoot: string, copyDir: string | null, agentId: string, tool: string, target: string, caseInsensitive: boolean): { deny: boolean; reason?: string } {
+  if (!copyDir || !FOLDER_READ_TOOLS.has(tool)) return { deny: false };
+  const inside = insideFn(caseInsensitive);
+  if (inside(copyDir, target)) return { deny: false };
+  const triage = resolve(hiveRoot, 'triage');
+  if (inside(triage, target) && target.endsWith(`-${agentId}.json`) && !SEARCH_TOOLS.has(tool)) return { deny: false };
+  const hit = areaClosed(appHome, hiveRoot).some((c) => inside(c, target)) || (SEARCH_TOOLS.has(tool) && inside(target, hiveRoot));
+  return hit
+    ? { deny: true, reason: `The office's shared files show every area's work, so they are closed to you. Your cards are in ${join(copyDir, 'tasks.json')} and your teammates in ${join(copyDir, 'registry.json')}; the app keeps both up to date.` }
+    : { deny: false };
+}
+
 /** A team member's shell reads no other agent's session scratch folder
  *  (ship review pass 2); its own stays open, since allowRead wins over
  *  denyRead in Claude's sandbox. Michael's shell reads them, as team folders. */

@@ -267,14 +267,47 @@ things, so it is a safety net.
 
 - An agent in Priya's area gets a copy of the board and the office's other shared files with only what Priya may see.
 - The app checks everything passing between areas: questions, answers, files and messages to the whole team.
-- When an area first gets a person, or an agent changes area, the app offers a fresh start for its agents, because they
-  may remember what other agents told them. It also lists the files teammates gave them.
+- When an area goes to someone, its agents start fresh, because they may remember what other agents told them. They keep
+  their own notes and files, which could still mention something from before.
+
+The exact rules are in [What passes between areas](#what-passes-between-areas).
 
 **Planted emails.** An email can hide instructions that make an agent fetch things for an outsider. In
 [one test](https://arxiv.org/html/2602.13477v1) four of five models fell for at least one such attack, even with access
 rules in place. The same check between areas limits this to what that one person could see.
 
 **Other rules.** Clashes between people go to the owner. Michael doesn't pick a winner.
+
+### What passes between areas
+
+Built 2026-12-27; the owner chose each rule that day. Everything is judged by who the **receiving** agent works for. An
+agent that works for the owner may be told anything, so an office where the owner runs every area works as before.
+
+| What | Rule |
+|---|---|
+| A teammate's message, answer or file | Goes through when that person may see the area it comes from. An agent in no area is the owner's. Otherwise it waits on Needs you with the exact words and files: **Send** or **Don't send**. Both agents are told it waits, without what it says |
+| Michael's message | Waits for the owner if a hidden area wrote anything in that conversation, or if its file isn't from an area the person may see. Otherwise a small AI check reads it. If it looks private he is asked once to reword it, then it becomes a card |
+| A check that can't run | Tried again for 30 minutes, then a card. A text too long to read whole is a card at once. Nothing goes unchecked |
+| News for everyone | Reaches the owner's agents at once, the others after the check |
+| The board | Agents of someone else read their person's copy: cards for areas that person runs or can view, once the check has read the card's words. The office's board, Michael's plan notes, the log and what others filed are closed to them. The copy also has a team list with names and roles |
+| An area changes hands | After a minute to undo, its agents finish what they are doing, for up to an hour, then restart with an empty conversation. Taking an area back restarts them too, but they keep their conversation |
+
+A refused message is not asked about again. A held file that changed since is not sent.
+
+**Tested.** With real Claude Code in a made up office, nine office files or folders, another area's file and four ways around them (Python, a
+link, a copy, a search) were closed to an agent of someone else. Its own copy, its outbox and filing for Michael worked.
+The AI check, run on 48 made up messages twice each, never passed a private one: 47 of 48 were stopped and one got no
+readable answer, which the app holds and tries again. It also stopped 6 of 48 harmless ones, mostly about asking another
+area something. Half the messages were not used to tune its wording. It took about 8 seconds with six
+running at once.
+
+**What it doesn't cover.**
+
+- The AI check can miss things. These messages were written by us, and real ones will be less clear.
+- Words Michael puts in a schedule for such an agent, and the app's own notes, are not checked.
+- Taking away a Can view doesn't restart that person's agents.
+- Windows has no sandbox for commands, so only the file tools are held there.
+- The restart and the card have not been tried in a real office with a second person.
 
 ### What a reply takes
 
@@ -542,8 +575,9 @@ else can connect, and no agent behaves differently.
 1. **Close the walls**, then attack them. This helps every office, not only shared ones. **Built 2026-12-27** on a Mac.
 2. **Test a reply from start to finish.** **Done 2026-12-27:** about 12 seconds and 12 cents an answer. See
    [What a reply takes](#what-a-reply-takes).
-3. **One check on everything between areas,** with each request stamped with who asked, and a copy of the board for each
-   area.
+3. **One check on everything between areas,** and a copy of the board for each person. **Built 2026-12-27.** See
+   [What passes between areas](#what-passes-between-areas). Messages carry who the asking agent works for. Cards get that
+   with step 4, when people can ask.
 4. **Messages from other people to Michael, the reply writer and Ask the owner,** with Michael's advice recorded.
 5. **A name on every decision.**
 6. **Try to break it.** Someone plays a curious employee: many small questions, work that hides a question, planted emails.
@@ -610,7 +644,7 @@ someone asks.
 | Only the owner talks to the office, through Michael | Each person does, through their own window. The app tells him who is asking | Michael, the app | Their own conversation with Michael |
 | Michael answers whoever wrote | For others he picks what happens, and the app writes the reply from what they may see | Michael, the app | An answer, "I can't share that." with **Ask the owner**, or "I've asked the owner." |
 | Michael writes the work an agent gets | For someone else's area he picks the agent, which gets the person's own words. What he adds is checked | Michael | Their own request on the card |
-| Agents send each other questions, answers and files freely | Between areas, only what the person may see. The rest waits for the owner | Agents in different areas | A card for the owner |
+| Agents send each other questions, answers and files freely | Between areas, only what the person may see. The rest waits for the owner. **Built 2026-12-27** | Agents in different areas | A card for the owner |
 | Every agent can read every card on the board | An agent in someone's area reads only what that person may see | Agents in other people's areas | Nothing |
 | Agents can write in the shared office folder and read most of the computer | Only their own folders, and what they were given | Every agent, in every office | An agent may say it can't open a folder it used to |
 | Anyone's work can go to the admin agent | Only the owner's | Shared agents | "Ask the owner" |

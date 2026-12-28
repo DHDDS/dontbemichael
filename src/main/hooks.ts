@@ -14,7 +14,7 @@ import { INBOX_SWEEP_REASON, sweepsInbox } from '../shared/inboxSweep';
 import type { RefusalGate } from '../shared/pulseSafety';
 import { createServer, type Server } from 'node:net';
 import { existsSync, lstatSync, readlinkSync, realpathSync, rmSync } from 'node:fs';
-import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
 import { Notification, type WebContents } from 'electron';
 import { redactSecrets, SOLO_ENDED, SOLO_RULES, type HiveManager } from './hive';
@@ -106,7 +106,7 @@ export const ASK_TOOL_REFUSAL =
   "Don't ask the owner here: nobody answers your terminal. File it as one new file in the hive's triage folder (your questions as one \"ask\", what you were doing in \"description\"). Michael checks it and puts it on the owner's ASK ME board.";
 
 import { GUARDED_TOOLS, harnessWriteDecision } from './harnessGuard';
-import { FOLDER_READ_TOOLS, FOLDER_WRITE_TOOLS, homeWallDecision, type HomeWall, windowsShellWallDecision, shellTextWallDecision, AGY_SHELL_WALL, AGY_AGENTS_WALL, isAgyRunFile, namesAgentsFolder, namesAgyRunFile, agentTmpDecision, agentTmpName, folderDecision, folderToolTarget, AGENT_TMP_DIR, isSharedTempSave, researchFolderDecision, sharedTempWriteDecision, tempFolders, researchWallDecision, memberWallDecision } from '../shared/folderAccess';
+import { FOLDER_READ_TOOLS, FOLDER_WRITE_TOOLS, homeWallDecision, type HomeWall, windowsShellWallDecision, shellTextWallDecision, AGY_SHELL_WALL, AGY_AGENTS_WALL, isAgyRunFile, namesAgentsFolder, namesAgyRunFile, agentTmpDecision, agentTmpName, folderDecision, folderToolTarget, AGENT_TMP_DIR, isSharedTempSave, researchFolderDecision, sharedTempWriteDecision, tempFolders, researchWallDecision, memberWallDecision, areaWallDecision } from '../shared/folderAccess';
 import { REFUSAL_WEB_TOOL, REFUSAL_WEB_TOOL_OFF, RESEARCH_DESK_DIR, RESEARCH_ID, RESEARCH_NAME, RESEARCH_SANDBOX_ONLY, RESEARCH_UNCHECKED_TOOL, researchText } from '../shared/research';
 import { folderLayoutFor } from './officeFile';
 import { expandTilde } from './fs';
@@ -362,7 +362,10 @@ export class HookServer {
     private readFoldersOf?: (agentId: string) => string[],
     /** The owner's home folder as this agent may read it (homeWall.ts); none
      *  on an office without a business folder. Optional so tests can omit it. */
-    private homeWallOf?: (agentId: string) => HomeWall | undefined
+    private homeWallOf?: (agentId: string) => HomeWall | undefined,
+    /** Its person's copy of the board, for an agent that works for someone
+     *  other than the owner (main/areaDesk.ts). */
+    private areaCopyOf?: (agentId: string) => string | null
   ) {}
 
   start(): void {
@@ -1868,6 +1871,15 @@ export class HookServer {
       for (const root of withReal([hiveRoot])) {
         for (const t of both) {
           const r = memberWallDecision(root, agentId, tool, t, ci, nameOf, roster);
+          if (r.deny) return r;
+        }
+      }
+    }
+    const areaCopy = hiveRoot && home ? this.areaCopyOf?.(agentId) ?? null : null;
+    if (areaCopy) {
+      for (const root of withReal([hiveRoot!])) {
+        for (const t of both) {
+          const r = areaWallDecision(dirname(root), root, join(root, relative(hiveRoot!, areaCopy)), agentId, tool, t, ci);
           if (r.deny) return r;
         }
       }

@@ -1322,6 +1322,18 @@ export function useHive(config: HarnessConfig | null): void {
     void window.cth.connectorsPendingRestarts?.().then((ids) => ids.forEach(queue)).catch(() => {});
     return window.cth.onConnectorsRestartNeeded?.(({ agentId }) => queue(agentId));
   }, [config?.onboardingComplete]);
+  // The owner gave an area to someone, or took it back: its agents restart
+  // under their new limits, and main decides whether that is a fresh start.
+  useEffect(() => {
+    if (!config?.onboardingComplete) return;
+    const set = (agentId: string, on: boolean): void => {
+      const { agents, pendingRestart, setPendingRestart } = useStore.getState();
+      if (on && agents.find((x) => x.id === agentId)?.ptyId) setPendingRestart(agentId, { at: Date.now(), reason: 'area' });
+      if (!on && pendingRestart[agentId]?.reason === 'area') setPendingRestart(agentId, undefined);
+    };
+    void window.cth.areasFreshDue?.().then((ids) => ids.forEach((id) => set(id, true))).catch(() => {});
+    return window.cth.onAgentRestartForArea?.(({ agentId, on }) => set(agentId, on));
+  }, [config?.onboardingComplete]);
   // A member stopped on a prompt the owner can't answer: restart now, which
   // clears it; they resume where they left off (owner, 2026-10-15).
   useEffect(() => {
@@ -1346,7 +1358,11 @@ export function useHive(config: HarnessConfig | null): void {
     const CEILING_MS = 10 * 60_000;
     const POLL_MS = 5_000;
     const BUSY = new Set(['thinking', 'working', 'compacting', 'looping']);
-    const WHY = { email: 'turn on email', whatsapp: 'turn on WhatsApp', google: 'turn on Google', connectors: 'apply its connectors', integrations: 'apply its integrations', engine: 'start on Claude Code', stuck: 'clear a stuck prompt', silent: 'report to the app again' } as const;
+    const WHY = { email: 'turn on email', whatsapp: 'turn on WhatsApp', google: 'turn on Google', connectors: 'apply its connectors', integrations: 'apply its integrations', engine: 'start on Claude Code', stuck: 'clear a stuck prompt', silent: 'report to the app again', area: 'start under its new limits' } as const;
+    // An area that changed hands: a minute for the owner to undo a slip, then
+    // it finishes what it is doing, for up to an hour.
+    const AREA_UNDO_MS = 60_000;
+    const AREA_CEILING_MS = 60 * 60_000;
     const inFlight = new Set<string>();
     let freeBefore: ReadonlySet<string> = new Set();
     let nextMoveAt = 0;
@@ -1397,13 +1413,16 @@ export function useHive(config: HarnessConfig | null): void {
         if (inFlight.has(agentId)) continue;
         const a = agents.find((x) => x.id === agentId);
         if (!a || !a.ptyId) { setPendingRestart(agentId, undefined); continue; } // not running: its next start applies it
-        const overdue = Date.now() - entry.at >= CEILING_MS;
+        const waited = Date.now() - entry.at;
+        if (entry.reason === 'area' && waited < AREA_UNDO_MS && !entry.now) continue;
+        const ceiling = entry.reason === 'area' ? AREA_CEILING_MS : CEILING_MS;
+        const overdue = waited >= ceiling;
         if (BUSY.has(a.status) && !overdue && !entry.now) continue;
         inFlight.add(agentId);
         void respawnResumed(a, a.ptyId).then((res) => {
           if (res.ok) {
             setPendingRestart(agentId, undefined);
-            updateAgent(agentId, { status: 'idle', action: overdue ? `restarted after ${Math.round(CEILING_MS / 60_000)} minutes to ${WHY[entry.reason]}` : `restarted to ${WHY[entry.reason]}` });
+            updateAgent(agentId, { status: 'idle', action: overdue ? `restarted after ${Math.round(ceiling / 60_000)} minutes to ${WHY[entry.reason]}` : `restarted to ${WHY[entry.reason]}` });
           } else {
             console.error('[restart] restart failed for', agentId, entry.reason, res.error);
             // Say so on the Access tab and give Restart now back.

@@ -51,7 +51,9 @@ export const HIDDEN_CALL_KINDS = [
   // The reply parts check (docs/designs/mixed-topic-messages.md).
   'reply-check-unread',
   // The plain words on a member's ask (docs/designs/member-asks-to-run.md).
-  'member-ask-words-unread'
+  'member-ask-words-unread',
+  // Do words for one person give another area's facts away (areaDesk.ts).
+  'area-check-unread'
 ] as const;
 
 /** Every literal error a background check can end with, and its code side
@@ -259,6 +261,8 @@ export const LOG_KIND_CLASS: Readonly<Record<string, FailureClass>> = {
   'member-quiet': 'none',
   'memory-read': 'none', 'memory-reset': 'none', 'memory-reset-start': 'none', 'memory-tidy': 'none',
   'memory-tidy-abort': 'none', 'message': 'none', 'message-held-for-trust-layer': 'none',
+  // What passes between areas, by the owner's own setting (areaDesk.ts).
+  'area-held': 'none', 'area-allowed': 'none', 'area-returned': 'none',
   'message-held-not-reporting': 'none', 'outbox-repair': 'none', 'owner-reply-unmatched': 'none',
   'owner-request-closed': 'none', 'rename': 'none', 'reroute': 'none', 'research-reply-flagged': 'none',
   'role': 'none', 'run-compare-held': 'none', 'schedule-request': 'none', 'session': 'none',

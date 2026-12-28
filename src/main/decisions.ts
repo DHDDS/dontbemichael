@@ -24,7 +24,7 @@ const SAW_MAX = 20_000;
 export const DECISION_CHANNELS = [
   'mailProposals:decide', 'whatsapp:decide', 'githubHeld:decide', 'calendarHeld:decide', 'memberAsks:decide', 'research:keptDecide', 'areas:decide',
   'personAsks:answer', 'personAsks:disallow', 'ontology:decide', 'hive:patchTask', 'hive:closeTask', 'hive:moveTask', 'mailStanding:revoke',
-  'missions:upsert', 'missions:delete', 'missions:setEnabled', 'agent:closedByOwner', 'agent:deleted', 'roster:write',
+  'missions:upsert', 'missions:delete', 'missions:setEnabled', 'agent:closedByOwner', 'agent:deleted',
   'people:keepMine', 'people:saveArea', 'people:moveArea', 'people:savePerson', 'people:removeArea', 'people:removePerson',
   'mail:setCapabilities', 'mail:setSendOnly', 'google:setCapability', 'whatsapp:setCapability', 'integrations:setAccess', 'connectors:setGrant', 'connectors:setOn', 'github:setRepos', 'quickbooks:setAccess'
 ] as const;

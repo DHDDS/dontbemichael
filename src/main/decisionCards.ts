@@ -31,7 +31,6 @@ export interface DecisionSources {
   org: () => OfficePeople;
   capabilities: () => Record<string, unknown>;
   connectorsOn: () => unknown;
-  roster: () => unknown[] | null;
 }
 
 const text = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
@@ -128,15 +127,6 @@ export function describeDecisions(s: DecisionSources): Record<DecisionChannel, D
     'missions:delete': mission('deleted'),
     'agent:closedByOwner': ([id]) => (typeof id === 'string' ? { kind: 'team', did: 'closed', about: s.agentName(id) } : null),
     'agent:deleted': ([id]) => (typeof id === 'string' ? { kind: 'team', did: 'deleted', about: s.agentName(id) } : null),
-    'roster:write': ([snap]) => {
-      // The first write of a new office is setup, not a hire.
-      const had = s.roster();
-      const next = (snap as { agents?: unknown } | null)?.agents;
-      if (!had || !Array.isArray(next)) return null;
-      const ids = new Set(had.map((a) => (a as { id?: unknown } | null)?.id));
-      const added = next.filter((a): a is { id: string; name?: string; description?: string } => typeof (a as { id?: unknown } | null)?.id === 'string' && !ids.has((a as { id: string }).id));
-      return added.length ? { kind: 'team', did: 'hired', about: added.map((a) => a.name ?? a.id).join(', '), wrote: added.map((a) => lines(a.name ?? a.id, a.description)).join('\n\n') } : null;
-    },
     'people:keepMine': people, 'people:saveArea': people, 'people:moveArea': people, 'people:savePerson': people, 'people:removeArea': people, 'people:removePerson': people,
     'mail:setCapabilities': access, 'mail:setSendOnly': access, 'google:setCapability': access, 'whatsapp:setCapability': access,
     'integrations:setAccess': access, 'connectors:setGrant': access, 'github:setRepos': access, 'quickbooks:setAccess': access,

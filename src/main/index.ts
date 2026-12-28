@@ -572,8 +572,7 @@ decisionBook.watch(ipcMain, describeDecisions({
   missions: () => readConfig().missions ?? [],
   org: () => officePeople.get(),
   capabilities: () => readConfig().agentCapabilities ?? {},
-  connectorsOn: () => { const c = readConfig(); return { ...(c.connectorsOn ?? {}), quickbooks: c.quickbooksClaude === true }; },
-  roster: () => roster.read()?.agents ?? null
+  connectorsOn: () => { const c = readConfig(); return { ...(c.connectorsOn ?? {}), quickbooks: c.quickbooksClaude === true }; }
 }), () => ({ by: 'owner', name: '' }));
 const michaelsDecision = (d: NewDecision): void => decisionBook.record({ by: 'michael', name: michaelName() }, d);
 ipcMain.handle('cliUpdate:current', () => lastCliUpdate);
@@ -4643,6 +4642,9 @@ async function spawnAgentCore(opts: AgentSpawnOptions, owner: Electron.WebConten
         // D9.1; every office, ship 2 D16).
         return { ...walled, sandboxOnly: true };
       };
+      // Someone this office has never had: a hire. The floor's own list won't
+      // do, since it fills up again one by one each time the app opens.
+      const hired = !opts.hive.isGod && !isResearch && !hive.registry().agents[opts.hive.id];
       const inj = await hive.ensureAgent(
         { ...opts.hive, cwd: opts.cwd, provider, isResearch },
         isResearch ? {
@@ -4731,6 +4733,7 @@ async function spawnAgentCore(opts: AgentSpawnOptions, owner: Electron.WebConten
       // A clean start clears the card.
       if (inj.degraded) ownerToast('Agent running degraded', inj.degraded);
       noteDegradedStart(opts.hive.id, opts.hive.name, inj.degraded);
+      if (hired) decisionBook.record({ by: 'owner', name: '' }, { kind: 'team', did: 'hired', about: opts.hive.name?.trim() || opts.hive.id, wrote: opts.hive.role });
       // Point the agent's mempalace CLI at the shared palace + the `kg` CLI at the
       // enterprise knowledge store (both no-ops / empty when their flags are off).
       opts.env = isResearch ? { ...(opts.env ?? {}), ...inj.env } : { ...(opts.env ?? {}), ...inj.env, ...memory.env(), ...knowledge.env() };

@@ -13,7 +13,7 @@ const index = fs.readFileSync(path.join(__dirname, '..', 'src', 'main', 'index.t
 function office(t, over = {}) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'decisions-'));
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
-  const state = { org: { areas: [{ id: 'm', name: 'Marketing', members: ['mia'] }], people: [], mine: [] }, caps: {}, mail: { id: 'e1', agentId: 'mia', to: 'sam@example.com', subject: 'Quote', body: 'It is $240.', state: 'waiting' }, cards: [{ id: 'c1', title: 'Newsletter', status: 'doing', askedBy: 'Dana' }], roster: [{ id: 'mia', name: 'Mia' }] };
+  const state = { org: { areas: [{ id: 'm', name: 'Marketing', members: ['mia'] }], people: [], mine: [] }, caps: {}, mail: { id: 'e1', agentId: 'mia', to: 'sam@example.com', subject: 'Quote', body: 'It is $240.', state: 'waiting' }, cards: [{ id: 'c1', title: 'Newsletter', status: 'doing', askedBy: 'Dana' }] };
   const none = () => [];
   const handlers = new Map();
   const ipc = { handle: (c, f) => handlers.set(c, f) };
@@ -21,7 +21,7 @@ function office(t, over = {}) {
   book.watch(ipc, describeDecisions({
     agentName: (id) => ({ mia: 'Mia', ty: 'Ty' })[id] ?? id, mail: (id) => (state.mail?.id === id ? state.mail : undefined), github: none, calendar: none, asks: none, research: none, areas: none, words: none, missions: none, allowed: none,
     people: () => [{ id: 'pa-1', at: 0, person: 'Dana', question: 'What do we charge?', because: 'hidden', advice: 'Fine for ads', answer: 'It is $240.', agent: null, from: [{ name: 'prices.md', area: 'Finance' }] }],
-    cards: () => state.cards, org: () => state.org, capabilities: () => state.caps, connectorsOn: () => ({}), roster: () => state.roster
+    cards: () => state.cards, org: () => state.org, capabilities: () => state.caps, connectorsOn: () => ({})
   }), () => ({ by: 'owner', name: '' }));
   const call = (c, ...args) => handlers.get(c)({}, ...args);
   return { home, state, ipc, book, call, dir: path.join(home, 'private', 'decisions') };
@@ -81,7 +81,7 @@ test('what an employee asked carries their name, with the advice beside the owne
 });
 
 // Value: who gave whom access can be looked up later.
-test('access, areas and hires are written in plain words, and nothing when nothing changed', async (t) => {
+test('access and areas are written in plain words, and nothing when nothing changed', async (t) => {
   const o = office(t);
   o.ipc.handle('people:moveArea', () => { o.state.org = { ...o.state.org, people: [{ id: 'd', name: 'Dana', canView: [] }], areas: [{ ...o.state.org.areas[0], personId: 'd' }] }; return { ok: true }; });
   await o.call('people:moveArea', {});
@@ -94,11 +94,6 @@ test('access, areas and hires are written in plain words, and nothing when nothi
   const n = o.book.recent().length;
   await o.call('connectors:setGrant', 'mia', 'notion', true);
   assert.equal(o.book.recent().length, n);
-  o.ipc.handle('roster:write', () => ({ ok: true }));
-  await o.call('roster:write', { agents: [{ id: 'mia', name: 'Mia' }] });
-  assert.equal(o.book.recent().length, n, 'the floor is saved often; only someone new is a hire');
-  await o.call('roster:write', { agents: [{ id: 'mia', name: 'Mia' }, { id: 'ty', name: 'Ty' }] });
-  assert.equal(o.book.recent()[0].about, 'Ty');
   const a = { areas: [{ id: 'm', name: 'Marketing', members: ['mia'] }], people: [{ id: 'd', name: 'Dana', canView: ['m'] }], mine: [] };
   assert.deepEqual(peopleChanges(a, { ...a, people: [{ id: 'd', name: 'Dana', canView: [] }] }, String), ['Dana can no longer view Marketing']);
 });
@@ -115,4 +110,11 @@ test('a full file is put aside and still read; off writes nothing', async (t) =>
   const off = office(t, { on: false });
   off.book.record({ by: 'owner', name: '' }, { kind: 'ask', did: 'approved', about: 'no' });
   assert.equal(fs.existsSync(off.dir), false);
+});
+
+// Value: opening the office is not hiring everyone in it again.
+test('a hire is someone the office has never had, not a floor filling up', () => {
+  assert.ok(!DECISION_CHANNELS.includes('roster:write'));
+  assert.match(index, /const hired = !opts\.hive\.isGod && !isResearch && !hive\.registry\(\)\.agents\[opts\.hive\.id\];\s*const inj = await hive\.ensureAgent\(/);
+  assert.match(index, /if \(hired\) decisionBook\.record\(/);
 });

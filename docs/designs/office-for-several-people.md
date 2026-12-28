@@ -27,7 +27,7 @@ How to read the evidence:
 1. **One office, one Michael, one team, several people.** Adding a person adds no agent. Marketing is still one
    marketing agent, and finance is still one finance agent.
 2. **Each person runs their own area.** An area is a job function: the agents that already do that job, with their
-   files, mailboxes, connections, schedules and a spending limit. It is a label on the one team, not a second team.
+   files, mailboxes, connections and schedules. It is a label on the one team, not a second team.
 3. **Everything goes to Michael on the main computer and comes back.** He decides what happens with each request. The app
    writes the reply using only what that person may see, so he can't let something slip.
 4. **It is for people who trust each other.** It stops accidents and curiosity. It is not a vault against someone
@@ -147,7 +147,7 @@ describe that case directly.
 | Track leads | Every lead with its source, stage and next step | HubSpot connects. Without it, a file. No leads screen |
 | Set a routine | "Every Monday, show me last week's leads" on their own schedules | Works |
 | Change how the agent works | Edit its job and Work style | Works, for the owner |
-| Add help | Hire another agent for a job nobody does yet, within their spending limit | Works, for the owner |
+| Add help | Ask to hire another agent for a job nobody does yet. The owner says yes | Works, for the owner |
 | Connect a tool | Add their own Mailchimp or ad account, seen only by their area | The marketing job lists Mailchimp and Instagram, but the app has no ready made connection for either. A custom one is possible, which is not a job for a marketing head |
 
 **So people and areas are only half the answer.** Full control of marketing also needs a content calendar, a leads list
@@ -161,14 +161,15 @@ should say which come first.
 | Talk to Michael | Everywhere | Yes, through their window |
 | Give work, set priorities | Everywhere | Yes |
 | Approve emails, posts and campaigns | Can step in | Yes, alone |
-| Hire, edit or remove agents | Everywhere | Yes, within the spending limit |
+| Edit agents | Everywhere | Yes |
+| Hire or remove agents | Everywhere | Needs the owner's yes, while there is no spending limit |
 | Schedules, Work styles, files | Everywhere | Yes |
 | Mailboxes and tools only their area uses | Everywhere | Yes |
-| Spending | Sets each area's limit | Yes, up to the limit |
+| Buying something | Yes | Needs the owner, as today |
 | Paying someone, or changing where money goes | Yes | Needs the owner as well |
 | Company profile, company rules, prices | Yes | Can suggest |
 | Another area's work, files and cards | Yes | No, but can ask that area for something. Can read its cards and files if the owner gives Can view |
-| Invite people, make areas, set limits | Yes | No |
+| Invite people, make areas | Yes | No |
 
 ### How the owner picks what a person can access
 
@@ -177,9 +178,8 @@ The owner picks agents, not permissions. To give work to a project manager, the 
 1. Adds the person and names their area, such as Projects.
 2. Checks its agents, filled in from their departments. Each agent brings its own files, mailboxes, connections, schedules
    and cards.
-3. Sets the spending limit.
 
-The app shows the result in plain words before the owner confirms: what this person can open, approve and spend. The
+The app shows the result in plain words before the owner confirms: what this person can open and approve. The
 office computer checks every request against it and refuses the rest. The owner can change it at any time.
 
 ### Can view: people whose job crosses areas
@@ -641,7 +641,7 @@ would expose personal files. A team that already shares files in Google Drive ca
 ### Step 1. People and areas in the one office
 
 - Closed walls, people, areas made from the agents already there, Can view, one check on everything between areas, the
-  staff's messages to Michael, **Ask the owner**, a name on every decision, and a spending limit for each area.
+  staff's messages to Michael, **Ask the owner**, and a name on every decision.
 - Still one computer. The owner can use it alone first: open the marketing area and see it as its person would.
 - An office with one person sees nothing new.
 
@@ -656,7 +656,7 @@ answers no unless a rule says yes. The record is `private/people.json`, which no
 it out of its area, so a later hire with the same id isn't shared by accident. Nothing asks these rules yet, since nobody
 else can connect, and no agent behaves differently.
 
-**Still to build in step 1,** in this order:
+**The rest of step 1,** all built:
 
 1. **Close the walls**, then attack them. This helps every office, not only shared ones. **Built 2026-12-27** on a Mac.
 2. **Test a reply from start to finish.** **Done 2026-12-27:** about 12 seconds and 12 cents an answer. See
@@ -669,7 +669,10 @@ else can connect, and no agent behaves differently.
 5. **A name on every decision.** **Built 2026-12-28.** See [A name on every decision](#a-name-on-every-decision).
 6. **Try to break it.** Someone plays a curious employee: many small questions, work that hides a question, planted text.
    **Done 2026-12-28:** four gaps found and closed. See [Trying to break it](#trying-to-break-it).
-7. **A spending limit for each area.** The app's own budgets were removed in 0.7.0, so this would be new.
+
+**Skipped for now** (owner, 2026-12-28): a limit on how much of the office's Claude use each area can take. Until there is one,
+a busy area can use up the plan for everyone, so new agents need the owner's yes. Everything that costs money still
+comes to the owner.
 
 Each changes how the office works, so the owner agrees to the exact rules first. An office with one person keeps today's
 behavior.
@@ -738,9 +741,8 @@ someone asks.
 | Anyone's work can go to the admin agent | Only the owner's | Shared agents | "Ask the owner" |
 | Every card waits for the owner | A card waits for the person whose area it is in, else the owner | Michael, the app | The owner's board gets shorter; a line says who has what |
 | Emails, posts and campaigns need the owner | They need the area's person. The owner can step in | Every agent | "Approved by Priya, marketing" |
-| Only the owner hires, connects and schedules | The person does, inside their area and limit | The app | The same screens, showing one area |
+| Only the owner connects tools and sets schedules | The person does too, inside their area. Hiring still needs the owner | The app | The same screens, showing one area |
 | "The owner said so" outranks every source | The owner still does. A person's word counts only in their area | Every agent | The person's name on a decision |
-| All spending comes to the owner | Up to the area's limit the person decides. Payments need both | Agents that spend | Two names on a payment card |
 
 ## Decisions for the owner
 
@@ -750,7 +752,7 @@ view includes reading files.
 | # | Decision | I recommend |
 |---|---|---|
 | 1 | Does Michael's yes start as advice to the owner, not a release? | Yes, until his mistakes are counted |
-| 2 | Can a person hire, connect tools and set schedules in their area without the owner? | Yes, within a spending limit |
+| 2 | Can a person connect tools and set schedules in their area without the owner? | Yes. Hiring needs the owner while there is no spending limit |
 | 3 | Can a person publish and send campaigns alone? | Yes. The owner sees it afterwards |
 | 4 | Do payments always need the owner as well? | Yes |
 | 5 | Which function first? | Marketing |

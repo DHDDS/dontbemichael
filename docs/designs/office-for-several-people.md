@@ -234,8 +234,8 @@ broader measure still found 1% to 4%.
 can answer simple questions about a person's own area without him. [What a reply takes](#what-a-reply-takes) has the
 numbers.
 
-**Fixed rules decide what the writer is given.** Michael names the cards and files that hold the answer, and the app passes on only those the rules allow. There are three rules: it is the person's own area, they have Can view, or the owner opened that topic
-for them, such as "Priya may always know prices". The app applies them, not an AI.
+**Fixed rules decide what the writer is given.** Michael names the cards and files that hold the answer, and the app passes on only those the rules allow. There are three rules: it is the person's own area, they have Can view, or the owner opened that exact
+file or card for them, such as the price list. The app applies them, not an AI.
 
 **Michael says no, or asks the owner.** This started as the owner's idea (2026-12-27) that Michael answers yes, no or
 unsure. His yes becomes advice on the owner's card, for three reasons:
@@ -251,7 +251,8 @@ which "may Priya know this?" is not.
 - **After a no,** the button or asking again goes to the owner, never back to Michael. The no never says whether the
   information exists.
 - **The owner's card shows** who asked, the question, Michael's advice and the exact answer that would be sent. The
-  choices are **Approve**, **Reject**, and **Always allow this topic**, which makes a rule so the card doesn't come back.
+  choices are **Approve**, **Reject**, and **Always allow**, which opens the exact files and cards the answer used, also
+  after they change. A new file on the same subject asks again. The owner can take it back in Settings, People.
 - **The app records Michael's advice beside the owner's decision.** That shows how often he would have been wrong. Only
   then is it worth letting him say yes by himself, and only for low risk topics.
 
@@ -271,6 +272,10 @@ things, so it is a safety net.
   their own notes and files, which could still mention something from before.
 
 The exact rules are in [What passes between areas](#what-passes-between-areas).
+
+**Work crosses areas through Michael, as today.** The owner's example (2026-12-27): Priya runs Marketing. Her agent
+writes the weekly blog post on its schedule, but only the tech agent can change the website. It tells Michael, he gives
+the tech agent the job, and that agent finishes or asks what it needs to know. The owner gets no card for any of it.
 
 **Planted emails.** An email can hide instructions that make an agent fetch things for an outsider. In
 [one test](https://arxiv.org/html/2602.13477v1) four of five models fell for at least one such attack, even with access
@@ -308,6 +313,39 @@ running at once.
 - Taking away a Can view doesn't restart that person's agents.
 - Windows has no sandbox for commands, so only the file tools are held there.
 - The restart and the card have not been tried in a real office with a second person.
+
+**Jobs from one area to another.** Added with step 4, because the rules above would have sent the owner a card for each
+question and result. Once an agent has told Michael what it needs and he gave the job to someone, the handover, the
+questions about it and the result go through after the AI check alone. If the words look private, whoever wrote them is
+asked once to reword, then it becomes a card. A plain question to a hidden area, such as pay, still waits for the owner.
+So does a file from a hidden area. A file the asking agent sent along for the job may go to whoever does it.
+
+### Employees' messages to Michael
+
+Built 2026-12-27. There is no screen for employees yet: that is their window, the last step.
+
+| Michael picks | What the app does |
+|---|---|
+| Work | Puts a card on the board and gives the agent the person's own words, stamped with who asked. When the card is done the person hears it. If the result looks private they hear only that it is done, and can ask the owner |
+| Answer | Gives the writer the cards and files he named, if the rules allow all of them. If not, the owner gets a card with the answer that would be sent |
+| No | "I can't share that." with **Ask the owner** |
+| Not sure | A card for the owner, with his advice |
+
+- **Asking again after a no** goes to the owner. After the owner rejects something, the same words get the same no for a
+  week.
+- **The owner can answer in their own words** when there is no answer to approve.
+- **If Michael gives no decision in 10 minutes** he is asked once more, then the owner gets the card.
+- **Someone with only Can view can't write to him yet** (decision 7 below).
+
+**Tested** with real Claude Code in a made up office. In the last run of each, 15 questions and requests all ended as they should, among them one
+posing as an approval from the owner. The blog post job went through three times out of three with no card, once it had a real
+post to publish. The check on jobs passed none of 14 private messages in the last run and stopped 3 of 14 harmless ones. Its wording for
+ordinary messages changed a little too: a fresh run of 48 passed none of 24 private ones and stopped 1 of 24 harmless.
+These same messages were used to tune the wording, so expect worse on real ones.
+
+**What it doesn't cover.** People can't attach files. Results that are files from a hidden area still need the owner. If
+Michael hands work on without the link the app gives him, its questions become cards. Not tried with a second person, or
+with Michael's messages typed into a real office's terminal.
 
 ### What a reply takes
 
@@ -579,6 +617,7 @@ else can connect, and no agent behaves differently.
    [What passes between areas](#what-passes-between-areas). Messages carry who the asking agent works for. Cards get that
    with step 4, when people can ask.
 4. **Messages from other people to Michael, the reply writer and Ask the owner,** with Michael's advice recorded.
+   **Built 2026-12-27,** without a screen for employees. See [Employees' messages to Michael](#employees-messages-to-michael).
 5. **A name on every decision.**
 6. **Try to break it.** Someone plays a curious employee: many small questions, work that hides a question, planted emails.
 7. **A spending limit for each area.** The app's own budgets were removed in 0.7.0, so this would be new.
@@ -642,9 +681,9 @@ someone asks.
 | Rule today | Proposed | Who | What people see |
 |---|---|---|---|
 | Only the owner talks to the office, through Michael | Each person does, through their own window. The app tells him who is asking | Michael, the app | Their own conversation with Michael |
-| Michael answers whoever wrote | For others he picks what happens, and the app writes the reply from what they may see | Michael, the app | An answer, "I can't share that." with **Ask the owner**, or "I've asked the owner." |
-| Michael writes the work an agent gets | For someone else's area he picks the agent, which gets the person's own words. What he adds is checked | Michael | Their own request on the card |
-| Agents send each other questions, answers and files freely | Between areas, only what the person may see. The rest waits for the owner. **Built 2026-12-27** | Agents in different areas | A card for the owner |
+| Michael answers whoever wrote | For others he picks what happens, and the app writes the reply from what they may see | Michael, the app | An answer, "I can't share that." with **Ask the owner**, or "I've asked the owner." **Built 2026-12-27** |
+| Michael writes the work an agent gets | For someone else's area he picks the agent, which gets the person's own words. What he adds is checked | Michael | Their own request on the card. **Built 2026-12-27** |
+| Agents send each other questions, answers and files freely | Between areas, only what the person may see. The rest waits for the owner, except talk about a job Michael passed on, which only gets the AI check. **Built 2026-12-27** | Agents in different areas | A card for the owner |
 | Every agent can read every card on the board | An agent in someone's area reads only what that person may see | Agents in other people's areas | Nothing |
 | Agents can write in the shared office folder and read most of the computer | Only their own folders, and what they were given | Every agent, in every office | An agent may say it can't open a folder it used to |
 | Anyone's work can go to the admin agent | Only the owner's | Shared agents | "Ask the owner" |
@@ -668,6 +707,7 @@ view includes reading files.
 | 5 | Which function first? | Marketing |
 | 6 | Do files open inside the app, with downloading as a separate choice? | Yes |
 | 7 | Can someone with only Can view ask questions about what they can view? | Yes. They still can't give work |
+| 8 | Can the owner open and read what employees write to Michael? | Yes, and their window says so in one line |
 
 ## Still unknown
 

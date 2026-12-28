@@ -953,6 +953,23 @@ export function useHive(config: HarnessConfig | null): void {
     });
   }, [config?.onboardingComplete]);
 
+  // What people other than the owner ask Michael is typed to him like the
+  // owner's questions. The app keeps each one until it is claimed, so one that
+  // came while no window was open is typed when there is one.
+  useEffect(() => {
+    if (!config?.onboardingComplete) return;
+    const pull = async (): Promise<void> => {
+      const waiting = await window.cth.personAsksPending().catch(() => []);
+      for (const m of waiting) {
+        const { messageQueues, enqueueMessage } = useStore.getState();
+        if ((messageQueues[GOD_ID] ?? []).some((q) => q.personAskId === m.id)) continue;
+        enqueueMessage(GOD_ID, m.text, { instruction: m.workOrder, personAskId: m.id });
+      }
+    };
+    void pull();
+    return window.cth.onPersonAsksUpdated(() => { void pull(); });
+  }, [config?.onboardingComplete]);
+
   // 2e) PROVIDER-AGNOSTIC PTY-QUIESCENCE IDLE FALLBACK (the linchpin that makes
   //     canReceiveInbox:true safe for every bridged engine).
   //     Hook events are the authoritative status source, but a bridge whose turn-end
@@ -1120,6 +1137,10 @@ export function useHive(config: HarnessConfig | null): void {
       // window stops mid-typing, and a withdraw can no longer race it.
       if (next.ownerRequestId) {
         const claim = await window.cth.ownerDelivered(next.ownerRequestId).catch(() => ({ ok: false }));
+        if (!claim.ok) { inFlight.delete(flightKey); removeQueuedMessage(srcId, next.id); return { sent: false }; }
+      }
+      if (next.personAskId) {
+        const claim = await window.cth.personAskClaim(next.personAskId).catch(() => ({ ok: false }));
         if (!claim.ok) { inFlight.delete(flightKey); removeQueuedMessage(srcId, next.id); return { sent: false }; }
       }
       try {

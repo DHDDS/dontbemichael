@@ -1,5 +1,6 @@
 import type { ResearchKept } from '@shared/researchKept';
 import type { AreaHeld } from '@shared/areaCheck';
+import type { PersonAskHeld } from '@shared/personAsk';
 import { useSyncExternalStore } from 'react';
 import type { ScheduleRequest } from '@shared/missions';
 import type { MailProposal } from '@shared/mailProposals';
@@ -41,6 +42,8 @@ export interface NeedsYouFeed {
   researchKept: ResearchKept[];
   /** Messages for an agent whose person may not see where they come from. */
   areaHeld: AreaHeld[];
+  /** What people who work here asked that needs the owner. */
+  personAsks: PersonAskHeld[];
   /** Owner answers Michael has not closed yet (card-lifecycle.md): the Tasks
    *  view shows those cards as with Michael. They wait on him, not the owner,
    *  so they are not in `count`. */
@@ -125,7 +128,7 @@ const CLI_LATER_KEY = 'cth.cliUpdateLaterFor';
 function readCliLater(): string | null {
   try { return window.localStorage.getItem(CLI_LATER_KEY); } catch { return null; }
 }
-let feed: NeedsYouFeed = { status: 'unknown', tasks: [], requests: [], researchKept: [], areaHeld: [], ownerRequests: [], offers: [], proposals: [], githubHeld: [], memberAsks: [], calendarHeld: [], engineSetup: null, stop: null, silent: [], update: null, updateLater: null, cliUpdate: null, cliUpdateLater: readCliLater(), newModels: null, industryAsk: null, contactAsk: null, caseStudyWaiting: false, caseStudyOpen: false, updateRestarting: false, count: 0, reports: 0, researchNotice: false, knowledgeNotice: false, setupNotice: false, degraded: [], foundations: null, ontology: null };
+let feed: NeedsYouFeed = { status: 'unknown', tasks: [], requests: [], researchKept: [], areaHeld: [], personAsks: [], ownerRequests: [], offers: [], proposals: [], githubHeld: [], memberAsks: [], calendarHeld: [], engineSetup: null, stop: null, silent: [], update: null, updateLater: null, cliUpdate: null, cliUpdateLater: readCliLater(), newModels: null, industryAsk: null, contactAsk: null, caseStudyWaiting: false, caseStudyOpen: false, updateRestarting: false, count: 0, reports: 0, researchNotice: false, knowledgeNotice: false, setupNotice: false, degraded: [], foundations: null, ontology: null };
 // The offers need the team and the packs, which this module does not import;
 // the app hands it the reader at start (App.tsx).
 let offersSource: (() => Promise<WorkStyleOffer[]>) | null = null;
@@ -175,6 +178,7 @@ let offRequests: (() => void) | null = null;
 let offProposals: (() => void) | null = null;
 let offGitHub: (() => void) | null = null;
 let offAreaHeld: (() => void) | null = null;
+let offPersonAsks: (() => void) | null = null;
 let offAsks: (() => void) | null = null;
 let offCalendar: (() => void) | null = null;
 let offEngine: (() => void) | null = null;
@@ -196,7 +200,7 @@ let taskReads = 0;
 let requestReads = 0;
 let ownerReads = 0;
 
-function publish(next: Partial<Pick<NeedsYouFeed, 'status' | 'tasks' | 'requests' | 'researchKept' | 'areaHeld' | 'ownerRequests' | 'offers' | 'proposals' | 'githubHeld' | 'memberAsks' | 'calendarHeld' | 'engineSetup' | 'stop' | 'silent' | 'researchNotice' | 'knowledgeNotice' | 'setupNotice' | 'degraded' | 'foundations' | 'ontology' | 'update' | 'updateLater' | 'cliUpdate' | 'cliUpdateLater' | 'newModels' | 'industryAsk' | 'contactAsk' | 'caseStudyWaiting' | 'caseStudyOpen' | 'updateRestarting'>>): void {
+function publish(next: Partial<Pick<NeedsYouFeed, 'status' | 'tasks' | 'requests' | 'researchKept' | 'areaHeld' | 'personAsks' | 'ownerRequests' | 'offers' | 'proposals' | 'githubHeld' | 'memberAsks' | 'calendarHeld' | 'engineSetup' | 'stop' | 'silent' | 'researchNotice' | 'knowledgeNotice' | 'setupNotice' | 'degraded' | 'foundations' | 'ontology' | 'update' | 'updateLater' | 'cliUpdate' | 'cliUpdateLater' | 'newModels' | 'industryAsk' | 'contactAsk' | 'caseStudyWaiting' | 'caseStudyOpen' | 'updateRestarting'>>): void {
   // A poll that brings nothing new changes nothing, so nobody re-renders.
   const changed = (Object.keys(next) as Array<keyof typeof next>).some((k) => JSON.stringify(next[k]) !== JSON.stringify(feed[k]));
   if (!changed) return;
@@ -239,8 +243,8 @@ function publish(next: Partial<Pick<NeedsYouFeed, 'status' | 'tasks' | 'requests
  *  (engine setup, a stop, silent members, app and team updates, a case study),
  *  which `count` adds on top. The closed business reminder saves this number
  *  (docs/designs/idle-business-reminder.md, D9 and D10). */
-export function ownerItems(f: Pick<NeedsYouFeed, 'tasks' | 'foundations' | 'requests' | 'researchKept' | 'offers' | 'proposals' | 'githubHeld' | 'calendarHeld'> & Partial<Pick<NeedsYouFeed, 'memberAsks' | 'areaHeld'>>, now = Date.now()): number {
-  return f.tasks.reduce((n, t) => n + shownQuestions(t, f.foundations, now).length, 0) + f.requests.length + f.researchKept.length + (f.areaHeld?.length ?? 0) + f.offers.length + f.proposals.length + f.githubHeld.length + (f.memberAsks?.length ?? 0) + f.calendarHeld.length;
+export function ownerItems(f: Pick<NeedsYouFeed, 'tasks' | 'foundations' | 'requests' | 'researchKept' | 'offers' | 'proposals' | 'githubHeld' | 'calendarHeld'> & Partial<Pick<NeedsYouFeed, 'memberAsks' | 'areaHeld' | 'personAsks'>>, now = Date.now()): number {
+  return f.tasks.reduce((n, t) => n + shownQuestions(t, f.foundations, now).length, 0) + f.requests.length + f.researchKept.length + (f.areaHeld?.length ?? 0) + (f.personAsks?.length ?? 0) + f.offers.length + f.proposals.length + f.githubHeld.length + (f.memberAsks?.length ?? 0) + f.calendarHeld.length;
 }
 
 /** When each owner item hidden now comes back on its own (a foundation card's
@@ -340,6 +344,9 @@ function readKept(): void {
     .catch(() => { /* keep the last value */ });
   void window.cth.areaHeld?.()
     .then((all) => { if (mine === keptReads) publish({ areaHeld: Array.isArray(all) ? all : [] }); })
+    .catch(() => { /* keep the last value */ });
+  void window.cth.personAsksHeld?.()
+    .then((all) => { if (mine === keptReads) publish({ personAsks: Array.isArray(all) ? all : [] }); })
     .catch(() => { /* keep the last value */ });
 }
 
@@ -515,6 +522,7 @@ export function subscribeNeedsYou(listener: () => void): () => void {
     offProposals = window.cth.onMailProposalsUpdated?.(readProposals) ?? null;
     offGitHub = window.cth.onGitHubHeldUpdated?.(readGitHubHeld) ?? null;
     offAreaHeld = window.cth.onAreaHeldUpdated?.(readKept) ?? null;
+    offPersonAsks = window.cth.onPersonAsksUpdated?.(readKept) ?? null;
     offAsks = window.cth.onMemberAsksUpdated?.(readMemberAsks) ?? null;
     offCalendar = window.cth.onCalendarHeldUpdated?.(readCalendarHeld) ?? null;
     offEngine = window.cth.onEngineSetupChanged?.(() => readEngine()) ?? null;
@@ -550,8 +558,10 @@ export function subscribeNeedsYou(listener: () => void): () => void {
       offProposals = null;
       offGitHub?.();
       offAreaHeld?.();
+      offPersonAsks?.();
       offGitHub = null;
       offAreaHeld = null;
+      offPersonAsks = null;
       offAsks?.();
       offAsks = null;
       offCalendar?.();

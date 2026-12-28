@@ -5,7 +5,8 @@
  * The router asks `gate` about every message an agent sends, before anything of
  * it is delivered. What may not pass is kept in the app's private folder: a
  * teammate's words go straight to a Needs you card, Michael's wait for the
- * separate check. `tick` runs the checks, and `boards` keeps each person's copy
+ * separate check, and so do both sides of a job one area gave another through
+ * him (`onOneJob`). `tick` runs the checks, and `boards` keeps each person's copy
  * of the task board and roster. With nobody but the owner running an area it
  * does nothing and writes nothing.
  */
@@ -16,7 +17,7 @@ import { privateRoot } from '../shared/agentPrivatePaths';
 import { RESEARCH_ID } from '../shared/research';
 import { areasRunBy, emptyPeople, type OfficePeople, type OfficePerson } from '../shared/officePeople';
 import {
-  agentsSeenBy, areaCheckPrompt, areaWords, cardWords, cardsFor, mayTell, parseAreaVerdict, personBehind, rosterFor, tooLongToCheck,
+  agentsSeenBy, areaCheckPrompt, areaWords, cardWords, cardsFor, handOn, mayTell, parseAreaVerdict, personBehind, rosterFor, tooLongToCheck,
   type AreaHeld, type AreaHeldResult, type AreaVerdict, type HeldBecause
 } from '../shared/areaCheck';
 import { hiddenFailLog, hiddenFailReason } from '../shared/failureReport';
@@ -26,6 +27,8 @@ import { quickCheckOptions, type QuickCheckDeps } from './standingCheck';
 import type { HiveMessage } from './hive';
 
 export const AREAS_DIR = 'areas';
+/** How the id of a person's own message to Michael starts. */
+export const PERSON_ASK = 'pa-';
 const HELD_FILE = 'area-held.json';
 const WAITING_FILE = 'area-waiting.json';
 const CARDS_FILE = 'area-cards.json';
@@ -45,7 +48,13 @@ const REWORD_WINDOW_MS = 60 * 60_000;
 interface SentFile { path: string; size: number; mtimeMs: number }
 interface HeldRow { key: string; at: number; msg: HiveMessage; to: string[]; personId: string; because: HeldBecause; hidden: string | null; note: string | null; file?: unknown; files: SentFile[]; closed?: boolean }
 interface WaitingRow { key: string; msg: HiveMessage; to: string[]; personId: string; file?: unknown; firstAt: number; tries: number; nextAt: number }
-interface ThreadRow { id: string; root: string; from: string }
+/** `to` and `act` say which agents share a job; `files` are the marks of what an
+ *  agent sent Michael with it. Rows from before jobs were tracked have none. */
+interface ThreadRow { id: string; root: string; from: string; to?: string[]; act?: string; files?: string[] }
+/** The sender of a person's own message in a thread. */
+const PERSON = 'person:';
+/** A bigger file is not marked: it waits for the owner like any other. */
+const MARK_MAX = 100 * 1024 * 1024;
 
 export interface DeskAgent { id: string; name: string; role?: string; cwd?: string; isGod?: boolean; isAssistant?: boolean; archived?: boolean }
 export interface AreaDeskDeps {
@@ -86,6 +95,13 @@ export function areaCheck(deps: QuickCheckDeps): AreaDeskDeps['check'] {
 const sha = (...parts: string[]): string => createHash('sha256').update(parts.join('\u0000')).digest('hex').slice(0, 32);
 const real = (p: string): string => { try { return realpathSync.native(p); } catch { return resolve(p); } };
 const within = (dir: string, p: string): boolean => { const r = relative(dir, p); return r === '' || (!r.startsWith(`..${sep}`) && r !== '..' && !isAbsolute(r)); };
+/** What a file holds, as a mark: Michael's copy of it has the same one. */
+function fileMark(p: string): string | null {
+  try {
+    const s = lstatSync(p);
+    return s.isFile() && s.size <= MARK_MAX ? createHash('sha256').update(readFileSync(p)).digest('hex') : null;
+  } catch { return null; }
+}
 const pathsOf = (file: unknown): string[] => (Array.isArray(file) ? file : [file]).filter((p): p is string => typeof p === 'string' && !!p);
 
 export class AreaDesk {
@@ -154,8 +170,8 @@ export class AreaDesk {
   private rootOf(msg: Pick<HiveMessage, 'conversation' | 'in_reply_to'>): string {
     return (msg.in_reply_to && this.threadMap().get(msg.in_reply_to)?.root) || msg.conversation;
   }
-  private note(id: string, root: string, from: string): void {
-    const row = { id, root, from };
+  private note(id: string, root: string, from: string, more: Omit<ThreadRow, 'id' | 'root' | 'from'> = {}): void {
+    const row: ThreadRow = { id, root, from, ...more };
     this.threadMap().set(id, row);
     const p = this.file(THREADS_FILE);
     if (!p) return;
@@ -178,6 +194,64 @@ export class AreaDesk {
     return [...out];
   }
 
+  // — a job one area gave another —
+
+  /** A person asked Michael something: what follows from it is their job. */
+  personAsked(id: string, personId: string): void {
+    if (!this.threadMap().has(id)) this.note(id, id, PERSON + personId, { to: [this.deps.godId()], act: 'request' });
+  }
+  /** Work a person asked for, handed over as Michael. Their own agent and the
+   *  owner's get it at once; another person's gets it after the check. */
+  giveJob(personId: string, msg: HiveMessage): void {
+    this.people = this.deps.org();
+    const behind = personBehind(this.people, msg.to);
+    if (behind && behind.id !== personId) { if (!this.gate(msg, [msg.to], undefined).size) this.deps.deliver(msg, undefined); return; }
+    this.note(msg.id, this.rootOf(msg), msg.from, { to: [msg.to], act: msg.act });
+    this.deps.deliver(msg, undefined);
+  }
+  /** Whether this person may read these words of Michael's about their job. */
+  async fits(personId: string, text: string): Promise<AreaVerdict | null> {
+    this.people = this.deps.org();
+    const person = this.people.people.find((p) => p.id === personId);
+    if (!person) return null;
+    if (tooLongToCheck(text)) return { ok: false, area: '', note: '' };
+    return this.deps.check(this.prompt(person, 'message', areasRunBy(this.people, personId).flatMap((a) => a.members), text, { from: null }));
+  }
+  /** The cards on a person's copy of the board. */
+  boardOf(personId: string): unknown[] {
+    const root = this.deps.hiveRoot();
+    try { return root ? (JSON.parse(readFileSync(join(root, AREAS_DIR, personId, 'tasks.json'), 'utf8')) as { tasks: unknown[] }).tasks : []; } catch { return []; }
+  }
+  /** Whether Michael gave one of these two a job the other asked him for, in
+   *  this conversation. An owner's agent counts as asking only when it sent him
+   *  a request: a plain note of its own is not a job for someone else. */
+  private onOneJob(root: string, a: string, b: string): boolean {
+    const god = this.deps.godId();
+    const rows = [...this.threadMap().values()].filter((r) => r.root === root);
+    const asked = (r: ThreadRow, who: string): boolean => {
+      if (!r.to?.includes(god)) return false;
+      const person = personBehind(this.people, who);
+      return r.from === who ? r.act === 'request' || !!person : !!person && r.from === PERSON + person.id;
+    };
+    const gave = (asker: string, worker: string): boolean => {
+      const at = rows.findIndex((r) => asked(r, asker));
+      return at >= 0 && rows.slice(at + 1).some((r) => r.from === god && r.act === 'request' && !!r.to?.includes(worker));
+    };
+    return gave(a, b) || gave(b, a);
+  }
+  /** What Michael reads under a message that may be a job for another area. */
+  linkFor(msg: HiveMessage): string | null {
+    if (!this.on() || msg.from === RESEARCH_ID || msg.from === this.deps.godId() || (msg.act !== 'request' && !personBehind(this.people, msg.from))) return null;
+    // An answer to his own request is the end of a job, not a new one.
+    const before = msg.in_reply_to ? this.threadMap().get(msg.in_reply_to) : undefined;
+    return before?.from === this.deps.godId() ? null : handOn(msg.id, this.nameOf(msg.from));
+  }
+  /** The marks of the files an agent sends Michael, read from its own folder. */
+  private marks(from: string, file: unknown): string[] {
+    const cwd = this.deps.agents().find((a) => a.id === from)?.cwd;
+    return cwd ? pathsOf(file).filter((p) => within(real(cwd), real(p))).flatMap((p) => { const m = fileMark(p); return m ? [m] : []; }) : [];
+  }
+
   // — the gate —
 
   /**
@@ -187,9 +261,11 @@ export class AreaDesk {
   gate(msg: HiveMessage, targets: string[], file: unknown): Set<string> {
     const kept = new Set<string>();
     if (!this.on()) return kept;
-    this.note(msg.id, this.rootOf(msg), msg.from);
-    if (msg.from === RESEARCH_ID) return kept;
     const god = msg.from === this.deps.godId();
+    const root = this.rootOf(msg);
+    const files = !god && file !== undefined && targets.includes(this.deps.godId()) ? this.marks(msg.from, file) : [];
+    this.note(msg.id, root, msg.from, { to: targets, act: msg.act, ...(files.length ? { files } : {}) });
+    if (msg.from === RESEARCH_ID) return kept;
     // One card or one check per person, however many of their agents it is for.
     const byPerson = new Map<string, string[]>();
     for (const t of targets) {
@@ -199,7 +275,7 @@ export class AreaDesk {
     }
     for (const [personId, to] of byPerson) {
       const key = sha(msg.id, personId);
-      if (god) {
+      if (god || to.every((t) => this.onOneJob(root, msg.from, t))) {
         const rows = this.read<WaitingRow>(WAITING_FILE);
         if (!rows.some((r) => r.key === key)) this.write(WAITING_FILE, [...rows, { key, msg, to, personId, ...(file === undefined ? {} : { file }), firstAt: this.now(), tries: 0, nextAt: 0 }]);
       } else this.hold(msg, to, personId, 'area', this.areaName(msg.from), null, file);
@@ -316,12 +392,16 @@ export class AreaDesk {
       send(r.to.filter((t) => !kept.has(t)));
       return;
     }
-    const outside = this.fileNotTheirs(person, r.file);
-    if (outside) { if (done()) this.hold(msg, r.to, r.personId, 'file', null, null, r.file); return; }
-    const hidden = this.writersBefore(msg).filter((w) => this.deps.agents().some((a) => a.id === w && !a.isGod && w !== RESEARCH_ID) && !mayTell(this.people, w, theirs[0]));
+    const god = this.deps.godId();
+    const root = this.rootOf(msg);
+    if (this.fileNotTheirs(person, r.file, root)) { if (done()) this.hold(msg, r.to, r.personId, 'file', null, null, r.file); return; }
+    const outsiders = this.writersBefore(msg).filter((w) => this.deps.agents().some((a) => a.id === w && !a.isGod && w !== RESEARCH_ID) && !mayTell(this.people, w, theirs[0]));
+    // Those on the same job are checked, not held; anyone else who wrote is.
+    const hidden = outsiders.filter((w) => !theirs.every((t) => this.onOneJob(root, w, t)));
+    const job = outsiders.length > 0 || root.startsWith(PERSON_ASK);
     if (hidden.length) { if (done()) this.hold(msg, r.to, r.personId, 'thread', [...new Set(hidden.map((h) => this.areaName(h)))].join(', '), null, r.file); return; }
     const text = `${msg.subject}\n\n${msg.body}`;
-    const v = tooLongToCheck(text) ? null : await this.deps.check(this.prompt(person, 'message', r.to, text));
+    const v = tooLongToCheck(text) ? null : await this.deps.check(this.prompt(person, 'message', r.to, text, job ? { from: msg.from === god ? null : msg.from } : undefined));
     if (v?.ok) { if (done()) send(r.to); return; }
     if (!v) {
       if (tooLongToCheck(text) || this.now() - r.firstAt >= CHECK_WAIT_MS) { if (done()) this.hold(msg, r.to, r.personId, 'unchecked', null, null, r.file); return; }
@@ -331,7 +411,6 @@ export class AreaDesk {
       return;
     }
     if (!done()) return;
-    const root = this.rootOf(msg);
     this.reworded = this.reworded.filter((x) => this.now() - x.at < REWORD_WINDOW_MS);
     const asked = this.reworded.filter((x) => x.to === r.personId);
     if (asked.some((x) => x.root === root) || asked.length >= 2) { this.hold(msg, r.to, r.personId, 'words', v.area, v.note, r.file); return; }
@@ -340,17 +419,19 @@ export class AreaDesk {
     this.note(this.deps.tell(msg.from, areaWords.reword(this.names(r.to), person.name, v), msg), root, 'system');
   }
 
-  private prompt(person: OfficePerson, kind: 'message' | 'card', to: string[], text: string): string {
+  private prompt(person: OfficePerson, kind: 'message' | 'card', to: string[], text: string, job?: { from: string | null }): string {
     const team = this.deps.agents().filter((a) => !a.isGod && !a.isAssistant && a.id !== RESEARCH_ID && !a.archived);
-    return areaCheckPrompt(this.people, person, team, { kind, to, text }, randomBytes(6).toString('hex'));
+    return areaCheckPrompt(this.people, person, team, { kind, to, text, ...(job ? { job } : {}) }, randomBytes(6).toString('hex'));
   }
 
-  /** A file that is not in the folder of an agent this person may see. */
-  private fileNotTheirs(person: OfficePerson, file: unknown): boolean {
+  /** A file that is not in the folder of an agent this person may see, nor one
+   *  an agent sent Michael for the job this is about. */
+  private fileNotTheirs(person: OfficePerson, file: unknown, root: string): boolean {
     if (file === undefined) return false;
     const seen = new Set(agentsSeenBy(this.people, person.id));
     const folders = this.deps.agents().filter((a) => seen.has(a.id) && a.cwd).map((a) => real(a.cwd!));
-    return pathsOf(file).some((p) => !folders.some((f) => within(f, real(p))));
+    const sent = new Set([...this.threadMap().values()].filter((x) => x.root === root).flatMap((x) => x.files ?? []));
+    return pathsOf(file).some((p) => !folders.some((f) => within(f, real(p))) && !(sent.size && sent.has(fileMark(p) ?? '')));
   }
 
   // — each person's board —

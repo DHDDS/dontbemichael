@@ -20,6 +20,7 @@ import { resolveCommand as resolveCliCommand, userShellPath, userShellDoNotTrack
 import { buildPtyEnv } from './ptyEnv';
 import { isSameOrInside } from './pathInside';
 import { extractDocumentTextApart } from './docTextProcess';
+import { isImagePath } from './docText';
 import { AttachmentSaveError, TEAMMATE_FILES_FOLDER, copyOwnerFiles, handOverAttachment, ownerFileRefused, inAttachmentsFolder, markFromOutsideNow, saveAttachmentFile, saveFilesInOrder } from './attachmentSave';
 import { OutgoingFiles, parseAttachPaths, readerLaunch, realWalls, type ReaderWalls } from './outgoingFiles';
 import { readOneFile } from './fileReader';
@@ -127,6 +128,8 @@ import { dntSet } from './doNotTrack';
 import { MailHoldStore } from './mailHolds';
 import { OfficePeopleStore } from './officePeople';
 import { AreaDesk, areaCheck } from './areaDesk';
+import { PersonDesk, personWriter } from './personDesk';
+import type { PersonAskAnswer, PersonAskHeld, PersonAskResult } from '../shared/personAsk';
 import type { AreaHeld, AreaHeldResult } from '../shared/areaCheck';
 import type { AreaInput, AreaMove, DepartmentAgent, OfficePeople, PeopleResult, PersonInput } from '../shared/officePeople';
 import { readRelease } from '../shared/mailHolds';
@@ -1742,6 +1745,38 @@ const areaDesk = new AreaDesk({
   changed: () => { try { liveWebContents()?.send('areaHeld:updated'); } catch { /* window gone */ } }
 });
 hive.setAreaDesk(areaDesk);
+// What people other than the owner ask Michael (main/personDesk.ts, step 4).
+const personDesk = new PersonDesk({
+  home: () => { const h = readConfig().harnessHome; return h ? expandTilde(h) : null; },
+  org: () => officePeople.get(),
+  agents: () => Object.values(hive.registry().agents),
+  godId: () => hive.registry().godId ?? 'god',
+  tasks: () => hive.boardCards(),
+  boardOf: (id) => areaDesk.boardOf(id),
+  addCard: (card) => hive.addTask(card),
+  give: (personId, to, m) => areaDesk.giveJob(personId, hive.asMichael({ to, act: 'request', subject: m.subject, body: m.body, conversation: m.id }, m.askedFor)),
+  personAsked: (id, personId) => areaDesk.personAsked(id, personId),
+  isWork: (path) => {
+    const cfg = readConfig();
+    const home = cfg.harnessHome ? expandTilde(cfg.harnessHome) : null;
+    const root = hive.root();
+    if ((root && isSameOrInside(root, path)) || (home && isSameOrInside(privateRoot(home), path))) return false;
+    const work = [cfg.businessFolder, cfg.officeFolder, ...Object.values(hive.registry().agents).map((a) => a.cwd)];
+    return work.some((dir) => typeof dir === 'string' && !!dir && isSameOrInside(expandTilde(dir), path));
+  },
+  readText: async (path) => {
+    const r = await knowledge.readDocument(path);
+    if (r.kind === 'text') return r.text;
+    if (r.kind === 'unreadable' || isImagePath(path)) return null;
+    return readFileSync(path, 'utf8');
+  },
+  knowledge: (id) => { const d = knowledge.get(id); return d ? { title: d.meta.title, text: d.text } : null; },
+  write: (prompt) => personReply(prompt),
+  fits: (personId, text) => areaDesk.fits(personId, text),
+  log: (e) => { try { hive.appendLog(e); } catch { /* best-effort */ } },
+  changed: () => { try { liveWebContents()?.send('personAsks:updated'); } catch { /* window gone */ } }
+});
+hive.setPersonDesk(personDesk);
 /** An area changed hands: its agents start again under their new limits. The
  *  window restarts them, once they are not busy. */
 function areasChangedHands(before: OfficePeople, after: OfficePeople): void {
@@ -1899,6 +1934,26 @@ const standingFit = standingFitCheck({
 });
 /** Do Michael's words, or a card's, give another area's facts away (main/areaDesk.ts). */
 const areaFit = areaCheck({
+  // An empty folder only the app writes, never the office folder agents work
+  // in, so no CLAUDE.md or project settings an agent left can sway the check.
+  cwd: () => {
+    const dir = officeDataPath(STANDING_CHECK_DIR);
+    mkdirSync(dir, { recursive: true });
+    // Trusted up front, as agent folders are at spawn, so the check never
+    // stops on Claude Code's "trust this folder" question.
+    try { ensureClaudePermissionsAccepted(dir); } catch { /* the check fails closed */ }
+    return dir;
+  },
+  command: () => readConfig().defaultCommand ?? 'claude',
+  modelEngine: () => {
+    const cfg = readConfig();
+    return { engine: cfg.godProvider ?? 'claude', engineModel: cfg.godModel };
+  },
+  env: () => memory.env(),
+  log: (event) => { try { hive.appendLog(event); } catch { /* best-effort */ } }
+});
+/** The reply to someone other than the owner (main/personDesk.ts). */
+const personReply = personWriter({
   // An empty folder only the app writes, never the office folder agents work
   // in, so no CLAUDE.md or project settings an agent left can sway the check.
   cwd: () => {
@@ -8278,6 +8333,30 @@ ipcMain.handle('areas:held', (evt): AreaHeld[] => {
 ipcMain.handle('areas:decide', (evt, id: unknown, send: unknown): AreaHeldResult => {
   if (!fromAppPage(evt) || typeof id !== 'string' || typeof send !== 'boolean') return { ok: false, why: 'missing' };
   try { return areaDesk.decide(id, send); } catch (e) { console.error('[areas] decide', e); return { ok: false, why: 'failed' }; }
+});
+// Employees' messages: what the window types to Michael, and the owner's cards.
+ipcMain.handle('personAsks:pending', (evt) => {
+  if (!fromAppPage(evt) || !hive.enabled()) return [];
+  try { return personDesk.pending(); } catch (e) { console.error('[people] pending', e); return []; }
+});
+ipcMain.handle('personAsks:claim', (evt, id: unknown) => {
+  try { return { ok: fromAppPage(evt) && typeof id === 'string' && personDesk.claim(id) }; } catch (e) { console.error('[people] claim', e); return { ok: false }; }
+});
+ipcMain.handle('personAsks:held', (evt): PersonAskHeld[] => {
+  if (!fromAppPage(evt)) return [];
+  try { return personDesk.held(); } catch (e) { console.error('[people] held', e); return []; }
+});
+ipcMain.handle('personAsks:answer', (evt, id: unknown, what: unknown, own: unknown): PersonAskResult => {
+  if (!fromAppPage(evt) || typeof id !== 'string' || !['approve', 'reject', 'always'].includes(what as string)) return { ok: false, why: 'missing' };
+  try { return personDesk.answer(id, what as PersonAskAnswer, typeof own === 'string' ? own : undefined); } catch (e) { console.error('[people] answer', e); return { ok: false, why: 'failed' }; }
+});
+ipcMain.handle('personAsks:allowed', (evt, personId: unknown) => {
+  if (!fromAppPage(evt) || typeof personId !== 'string') return [];
+  try { return personDesk.allowedFor(personId); } catch (e) { console.error('[people] allowed', e); return []; }
+});
+ipcMain.handle('personAsks:disallow', (evt, personId: unknown, kind: unknown, ref: unknown) => {
+  if (!fromAppPage(evt) || typeof personId !== 'string' || typeof kind !== 'string' || typeof ref !== 'string') return { ok: false };
+  try { personDesk.disallow(personId, kind, ref); return { ok: true }; } catch (e) { console.error('[people] disallow', e); return { ok: false }; }
 });
 ipcMain.handle('areas:freshDue', (): string[] => { try { return areaDesk.freshDue(); } catch { return []; } });
 

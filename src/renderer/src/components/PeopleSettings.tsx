@@ -343,6 +343,7 @@ export function PersonForm({ org, person, done, cancel, draft }: {
         <div style={tickGrid}>{viewable.length ? viewable.map((a) => <Tick key={a.id} label={a.name} checked={canView.includes(a.id)} onChange={() => setView(flip(canView, a.id))} />)
           : <span style={hint}>{t('people.noneToView')}</span>}</div>
       </Field>
+      {person && <Allowed person={person} />}
       {(runs.length > 0 || canView.length > 0) && (
         <Field label={t('people.summary', { name: name.trim() || t('people.someone') })} read>
           <ul style={{ margin: 0, paddingInlineStart: 18, fontSize: 13, lineHeight: '20px', color: 'var(--cth-ink-2)' }}>
@@ -353,6 +354,27 @@ export function PersonForm({ org, person, done, cancel, draft }: {
         </Field>
       )}
     </FormShell>
+  );
+}
+
+/** What Always allow opened for them on a card; taking one back is at once. */
+function Allowed({ person }: { person: OfficePerson }) {
+  const { t } = useTranslation();
+  const [list, setList] = useState<Awaited<ReturnType<typeof window.cth.personAllowed>>>([]);
+  const read = (): void => { void window.cth.personAllowed(person.id).then(setList).catch(() => { /* none shown */ }); };
+  useEffect(read, [person.id]);
+  if (!list.length) return null;
+  return (
+    <Field label={t('people.allowedLabel')} info={t('people.allowedTip')} read>
+      <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+        {list.map((a) => (
+          <li key={`${a.kind} ${a.ref}`} style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 28, fontSize: 13, color: 'var(--cth-ink)' }}>
+            <span dir="auto" title={a.kind === 'file' ? a.ref : undefined} style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>{a.name}</span>
+            <PixelButton variant="ghost" size="sm" ariaLabel={t('people.disallow', { name: a.name })} onClick={() => void window.cth.personDisallow(person.id, a.kind, a.ref).then(read)}>{t('people.remove')}</PixelButton>
+          </li>
+        ))}
+      </ul>
+    </Field>
   );
 }
 

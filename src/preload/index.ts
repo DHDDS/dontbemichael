@@ -31,6 +31,7 @@ import type { TodayGetArgs, TodayView } from '../shared/todayEvents';
 import type { GitHubCapability, HeldWrite } from '../shared/github';
 import type { MemberAsk } from '../shared/memberAsks';
 import type { AreaHeld, AreaHeldResult } from '../shared/areaCheck';
+import type { PersonAskAnswer, PersonAskHeld, PersonAskResult } from '../shared/personAsk';
 import type { AreaInput, AreaMove, DepartmentAgent, PeopleResult, PersonInput } from '../shared/officePeople';
 import type { OwnerDock } from '../shared/ownerRequests';
 import type { AgentProvider } from '../shared/agentProvider';
@@ -972,6 +973,17 @@ const api = {
   researchStatus: (): Promise<{ on: boolean; live: boolean; waiting: number; notice: boolean }> => ipcRenderer.invoke('research:status'),
   /** The questions the privacy check held for the owner's yes (shared/researchKept.ts). */
   /** Messages between areas waiting for the owner (main/areaDesk.ts). */
+  personAsksPending: (): Promise<Array<{ id: string; text: string; workOrder: string }>> => ipcRenderer.invoke('personAsks:pending'),
+  personAskClaim: (id: string): Promise<{ ok: boolean }> => ipcRenderer.invoke('personAsks:claim', id),
+  personAsksHeld: (): Promise<PersonAskHeld[]> => ipcRenderer.invoke('personAsks:held'),
+  personAskAnswer: (id: string, what: PersonAskAnswer, own?: string): Promise<PersonAskResult> => ipcRenderer.invoke('personAsks:answer', id, what, own),
+  personAllowed: (personId: string): Promise<Array<{ kind: 'file' | 'card'; ref: string; name: string }>> => ipcRenderer.invoke('personAsks:allowed', personId),
+  personDisallow: (personId: string, kind: string, ref: string): Promise<{ ok: boolean }> => ipcRenderer.invoke('personAsks:disallow', personId, kind, ref),
+  onPersonAsksUpdated: (cb: () => void): (() => void) => {
+    const listener = (): void => cb();
+    ipcRenderer.on('personAsks:updated', listener);
+    return () => ipcRenderer.removeListener('personAsks:updated', listener);
+  },
   areaHeld: (): Promise<AreaHeld[]> => ipcRenderer.invoke('areas:held'),
   areaHeldDecide: (id: string, send: boolean): Promise<AreaHeldResult> => ipcRenderer.invoke('areas:decide', id, send),
   onAreaHeldUpdated: (cb: () => void): (() => void) => {

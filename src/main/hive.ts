@@ -1,4 +1,5 @@
 import type { AreaDesk } from './areaDesk';
+import type { PersonDesk } from './personDesk';
 import { FALLS_SHORT_MAX, MAX_KEPT_OPEN, type KeptResult, type ResearchKept } from '../shared/researchKept';
 import { blankFixed, blankWords } from '../shared/dataClasses';
 /**
@@ -295,6 +296,8 @@ export interface HiveTask {
   closedBy?: 'owner';
   closedAt?: string;
   closedReason?: string;
+  /** Who asked for the work, when it was not the owner (shared/personAsk.ts). */
+  askedBy?: string;
 }
 
 /**
@@ -2861,6 +2864,13 @@ export class HiveManager {
   /** The check on what passes between areas (main/areaDesk.ts). */
   private areaDesk: AreaDesk | null = null;
   setAreaDesk(desk: AreaDesk | null): void { this.areaDesk = desk; }
+  /** What people other than the owner ask Michael (main/personDesk.ts). */
+  private personDesk: PersonDesk | null = null;
+  setPersonDesk(desk: PersonDesk | null): void { this.personDesk = desk; }
+  /** The app hands work over in Michael's name, as he decided. */
+  asMichael(partial: Partial<HiveMessage>, askedFor: string): HiveMessage {
+    return { ...this.normalize(partial, this.registry().godId ?? 'god'), asked_for: askedFor };
+  }
 
   /** Whom this message may not reach now, asked before any of it is delivered.
    *  What goes to Michael or Research, or is about to be stopped as a loop, is
@@ -2868,8 +2878,9 @@ export class HiveManager {
   private areaKept(msg: HiveMessage, partial: Partial<HiveMessage>, reg: Registry): Set<string> {
     const godId = reg.godId ?? 'god';
     const to = this.recipientId(msg.to, reg, godId);
-    if (!this.areaDesk || msg.hops > HOP_CAP || isPeerAssignment(msg, reg.agents, godId, to)) return new Set();
-    const targets = msg.to === 'broadcast' ? selectBroadcastTargets(reg.agents, msg.from) : [to].filter((t) => t !== msg.from && !!reg.agents[t]);
+    if (!this.areaDesk || msg.hops > HOP_CAP) return new Set();
+    // Work for a teammate goes to Michael instead: a job he may hand on.
+    const targets = isPeerAssignment(msg, reg.agents, godId, to) ? [godId] : msg.to === 'broadcast' ? selectBroadcastTargets(reg.agents, msg.from) : [to].filter((t) => t !== msg.from && !!reg.agents[t]);
     return this.areaDesk.gate(msg, targets, (partial as { file?: unknown }).file);
   }
 
@@ -4352,6 +4363,7 @@ export class HiveManager {
     // Who may see what can't be read just now: nothing moves on a guess.
     if (this.areaDesk && !this.areaDesk.ready()) return 0;
     try { this.areaDesk?.tick(); } catch (e) { console.error('[areas] waiting messages', e); }
+    try { this.personDesk?.tick(); } catch (e) { console.error('[people] messages', e); }
     const researchOn = this.researchOn();
     try { this.startPrivacyRule(); } catch (e) { console.error('[research] starting the privacy rule', e); }
     try { this.tellLostResearchPending(); } catch { /* next start */ }
@@ -4573,6 +4585,24 @@ export class HiveManager {
             routed++;
             continue;
           }
+          // What Michael decided about a message from someone other than the
+          // owner (shared/personAsk.ts). Only his counts. Never mail.
+          const person = (partial as { person?: unknown }).person;
+          if (person !== undefined && this.personDesk && id === (reg.godId ?? 'god')) {
+            if (!journal?.delivered) {
+              let reply: string | null;
+              try { reply = this.personDesk.decided(person); } catch (e) {
+                reply = 'Not used: the app hit an error. Send it again in a moment.';
+                console.error('[people] decision', e);
+              }
+              if (reply) this.routeMessage(this.normalize({ to: id, act: 'inform', subject: 'Your choice about a person\'s message', body: reply }, 'system'));
+              record(true);
+            }
+            stampSent();
+            archived(join(outbox, '.sent'));
+            routed++;
+            continue;
+          }
           // A release for a reply held for a flagged email (shared/mailHolds.ts):
           // only Michael's counts; anyone else is told so. Never mail.
           const release = (partial as { release?: unknown }).release;
@@ -4692,6 +4722,10 @@ export class HiveManager {
             // The loop guard is about to stop this one: its file stays with the
             // sender, and Michael's note says there was one (issue 870).
             const kept = this.areaKept(msg, partial, reg);
+            const lead = reg.godId ?? 'god';
+            const goesTo = this.recipientId(msg.to, reg, lead);
+            const link = goesTo === lead || isPeerAssignment(msg, reg.agents, lead, goesTo) ? this.areaDesk?.linkFor(msg) : null;
+            if (link) msg.body = `${msg.body}\n\n${link}`;
             // Kept from the one it is for: the file waits with the words.
             if (kept.size && msg.to !== 'broadcast') { /* areaDesk has both */ }
             else if (msg.hops <= HOP_CAP) this.carryFile(id, msg, partial);
@@ -4809,6 +4843,9 @@ export class HiveManager {
     this.commit(`hive: tasks (${merged.length})`);
     return true;
   }
+
+  /** The board's cards, or null while it does not parse. */
+  boardCards(): unknown[] | null { return this.readLedger()?.tasks ?? null; }
 
   /** Append one card against the latest on-disk ledger. Renderer callers must
    *  use this instead of re-writing a collection they read before another

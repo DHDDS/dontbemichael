@@ -233,6 +233,27 @@
       "changed": "The file changed or moved since this card came up, so nothing was sent. Choose Don't send, then ask for it again.",
       "failed": "That didn't work, and nothing was sent. Try again."
     },
+    "personTitle": "{{person}} asks",
+    "personWork": "{{person}} wants {{agent}} to do something",
+    "personAdvice": "{{god}}: {{advice}}",
+    "personBecause": {
+      "unsure": "{{god}} wasn't sure.",
+      "hidden": "The answer uses something {{person}} can't see.",
+      "again": "{{person}} was told no and asked you.",
+      "noDecision": "{{god}} couldn't settle this one."
+    },
+    "personReply": "Reply that would be sent",
+    "personFrom": "Uses something {{person}} can't see: {{from}}",
+    "personFromArea": "{{name}} in {{area}}",
+    "personApprove": "Approve",
+    "personAlways": "Always allow",
+    "personReject": "Reject",
+    "personFailed": {
+      "missing": "This card was already answered.",
+      "empty": "Write an answer first.",
+      "gone": "That agent is no longer on the team. Reject this, or give the work to someone else.",
+      "failed": "That didn't work, and nothing was sent. Try again."
+    },
     "keptTitle": {
       "name": "{{name}} needs your OK to search a name",
       "company": "{{name}} needs your OK to name a company",
@@ -3971,6 +3992,9 @@
     "someone": "this person",
     "sumRuns": "{{area}}: give work, approve, change files and agents, and read its mailboxes.",
     "sumViews": "{{area}}: read every task card and every file, whatever is in them. Nothing else.",
+    "allowedLabel": "Always allowed",
+    "allowedTip": "You let this person have answers from these files and cards.",
+    "disallow": "Stop allowing {{name}}",
     "sumNoMichael": "Can't message {{god}}, since they run no area.",
     "remove": "Remove",
     "removeArea": "Remove {{name}}? Its agents stay and are yours again.",

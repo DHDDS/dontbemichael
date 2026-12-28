@@ -230,10 +230,11 @@ nothing leaks: the writer never had it. A design like this
 [had no leaks by its main measure](https://arxiv.org/pdf/2612.15113), at about twice the time and 1.4 times the tokens. A
 broader measure still found 1% to 4%.
 
-**The price is waiting.** Michael handles one message at a time. If that gets annoying, the app can answer simple
-questions about a person's own area without him.
+**The price is waiting,** usually about 12 seconds. Michael handles one message at a time. If that gets annoying, the app
+can answer simple questions about a person's own area without him. [What a reply takes](#what-a-reply-takes) has the
+numbers.
 
-**Fixed rules decide what the writer is given.** There are three: it is the person's own area, they have Can view, or the owner opened that topic
+**Fixed rules decide what the writer is given.** Michael names the cards and files that hold the answer, and the app passes on only those the rules allow. There are three rules: it is the person's own area, they have Can view, or the owner opened that topic
 for them, such as "Priya may always know prices". The app applies them, not an AI.
 
 **Michael says no, or asks the owner.** This started as the owner's idea (2026-12-27) that Michael answers yes, no or
@@ -274,6 +275,38 @@ things, so it is a safety net.
 rules in place. The same check between areas limits this to what that one person could see.
 
 **Other rules.** Clashes between people go to the owner. Michael doesn't pick a winner.
+
+### What a reply takes
+
+Tested 2026-12-27 in a made up office with real Claude Code, the app's own instructions for Michael, and his conversation
+padded to about 177,000 tokens. The one real office measured runs at about 166,000.
+
+| What the person asks | Wait | Cost at API prices |
+|---|---|---|
+| A question they may have answered | 8 to 16 seconds, median 12 (6 questions) | 8 to 17 cents, average 12 |
+| Something they can't know, or that needs the owner | 3 to 4 seconds until Michael decides | About 8 cents |
+| Work for their agent | 3 to 4 seconds to hand it over, then the work itself | About 8 cents, plus the work |
+
+- **Michael is nearly all of the cost,** because each step he takes rereads his whole conversation. The writer costs well
+  under a cent.
+- **On the owner's plan this is usage, not a bill.** At API prices, 20 answers a workday would be about $53 a month for
+  each person.
+- **After a quiet hour the next message costs about $1.40 more,** because Claude has to load his conversation again.
+- **Three people asking at once:** the third waits for two others first, about 13 seconds more (worked out, not tested).
+- **He is usually free.** In the office measured, a message at a random moment from 9 to 6 on a weekday would have waited
+  for nothing 93% of the time. But 4% of the time he was on a long job and it would have waited over 10 minutes.
+- **He chose correctly 48 of 48 times,** on eight questions asked several times. That is too few, and too easy, to trust his yes.
+
+What the test changes in the build:
+
+1. **Start the writer sooner.** The app waits 7 seconds before it gives a small session its prompt, and always used all
+   of it. With 3 seconds or less every reply still came back. The times above use 3; with 7 they would be about 4 seconds
+   longer.
+2. **Tell the writer whose agent is whose.** Asked "What of mine is late?", it left out the agent's cards. With one added
+   line it was right 6 of 6 times.
+3. **Tell people when Michael is on a long job,** instead of leaving them waiting.
+
+Not tested: the app typing the message into Michael's terminal, the owner's card, large files, and Windows.
 
 ### Sensitive areas, such as payroll and HR
 
@@ -506,8 +539,9 @@ else can connect, and no agent behaves differently.
 
 **Still to build in step 1,** in this order:
 
-1. **Close the walls**, then attack them. This helps every office, not only shared ones.
-2. **Test a reply from start to finish:** how long it takes through Michael and the writer, and what it costs. Small checks in the app take 5 to 9 seconds.
+1. **Close the walls**, then attack them. This helps every office, not only shared ones. **Built 2026-12-27** on a Mac.
+2. **Test a reply from start to finish.** **Done 2026-12-27:** about 12 seconds and 12 cents an answer. See
+   [What a reply takes](#what-a-reply-takes).
 3. **One check on everything between areas,** with each request stamped with who asked, and a copy of the board for each
    area.
 4. **Messages from other people to Michael, the reply writer and Ask the owner,** with Michael's advice recorded.
@@ -605,7 +639,7 @@ view includes reading files.
 
 - Whether people's own Team seats could run the office, with one Michael working for all of them.
 - Whether the built in connection works well inside our app, and what a relay would cost.
-- How long a reply takes and what it costs, and how long people wait when several ask Michael at once.
+- How long a reply takes in a real office, with large files and several people asking on the same day.
 - What the office costs a month on an API key, for a business smaller than the one measured.
 - Which screens each function needs beyond files and cards.
 - How often Michael would say yes when he shouldn't, and how many cards a day the owner would get.

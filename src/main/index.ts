@@ -129,8 +129,11 @@ import { MailHoldStore } from './mailHolds';
 import { OfficePeopleStore } from './officePeople';
 import { AreaDesk, areaCheck } from './areaDesk';
 import { PersonDesk, personWriter } from './personDesk';
+import { DecisionBook } from './decisions';
+import { describeDecisions } from './decisionCards';
 import type { PersonAskAnswer, PersonAskHeld, PersonAskResult } from '../shared/personAsk';
 import type { AreaHeld, AreaHeldResult } from '../shared/areaCheck';
+import type { Decision, NewDecision } from '../shared/decisions';
 import type { AreaInput, AreaMove, DepartmentAgent, OfficePeople, PeopleResult, PersonInput } from '../shared/officePeople';
 import { readRelease } from '../shared/mailHolds';
 import { createMemorySampler } from './memorySampler';
@@ -193,7 +196,7 @@ import { ControlRegistry } from './control';
 import { WorkerWakeWatchdog, type WorkerWakeFacts } from './workerWake';
 import { inboxNudgeText } from '../shared/hiveNudge';
 import { resolveGodName } from '../shared/godIdentity';
-import { REPLY_CHECK, SHOW_DELIVERY_SWITCH, SHOW_GOOGLE, SHOW_LOCAL_GIT, SHOW_MAILBOXES, SHOW_WHATSAPP } from '../shared/buildFeatures';
+import { REPLY_CHECK, SHOW_DELIVERY_SWITCH, SHOW_GOOGLE, SHOW_LOCAL_GIT, SHOW_MAILBOXES, SHOW_PEOPLE, SHOW_WHATSAPP } from '../shared/buildFeatures';
 import { ReplyChecker } from './replyCheck';
 import { GMAIL_SCOPE, GOOGLE_SERVICES, gmailScopes, hasGoogleTools, scopesFor, secretRefForGoogle, type GoogleAccount, type GoogleLevel, type GoogleService } from '../shared/google';
 import { TodayCalendar } from './todayCalendar';
@@ -547,6 +550,32 @@ async function refreshCliUpdate(): Promise<void> {
 }
 // Claude Code's own updater runs in the background, so poll for it.
 setInterval(() => { void refreshCliUpdate(); }, 10 * 60_000).unref();
+// Who decided what (main/decisions.ts, step 5 of docs/designs/office-for-several-people.md).
+// Before the first handler, so each one that decides something is written down.
+// Kept only where People shows, until the owner turns that on in a release.
+const decisionBook = new DecisionBook({
+  home: () => { const h = readConfig().harnessHome; return h ? expandTilde(h) : null; },
+  on: () => SHOW_PEOPLE || !app.isPackaged
+});
+decisionBook.watch(ipcMain, describeDecisions({
+  agentName: (id) => { try { return hive.registry().agents[id]?.name?.trim() || id; } catch { return id; } },
+  mail: (id) => mailApprovals.get(id),
+  github: () => githubHeld.waiting(),
+  calendar: () => calendarHeld.waiting(),
+  asks: () => memberAsks.waiting(),
+  research: () => hive.researchKept(),
+  areas: () => areaDesk.held(),
+  people: () => personDesk.held(),
+  allowed: (id) => personDesk.allowedFor(id),
+  words: () => ontology.view()?.drafts ?? [],
+  cards: () => hive.boardCards() ?? [],
+  missions: () => readConfig().missions ?? [],
+  org: () => officePeople.get(),
+  capabilities: () => readConfig().agentCapabilities ?? {},
+  connectorsOn: () => { const c = readConfig(); return { ...(c.connectorsOn ?? {}), quickbooks: c.quickbooksClaude === true }; },
+  roster: () => roster.read()?.agents ?? null
+}), () => ({ by: 'owner', name: '' }));
+const michaelsDecision = (d: NewDecision): void => decisionBook.record({ by: 'michael', name: michaelName() }, d);
 ipcMain.handle('cliUpdate:current', () => lastCliUpdate);
 /** PTY id → the spawn it should auto restart-and-continue into once a first-time
  *  CLI install finishes. The missing-CLI short-circuit runs the engine's installer
@@ -1774,6 +1803,7 @@ const personDesk = new PersonDesk({
   write: (prompt) => personReply(prompt),
   fits: (personId, text) => areaDesk.fits(personId, text),
   log: (e) => { try { hive.appendLog(e); } catch { /* best-effort */ } },
+  decision: michaelsDecision,
   changed: () => { try { liveWebContents()?.send('personAsks:updated'); } catch { /* window gone */ } }
 });
 hive.setPersonDesk(personDesk);
@@ -2883,7 +2913,8 @@ const scheduleRequests = makeScheduleRequests({
   godId: hiveGodId,
   agentName: (id) => hive.registry().agents[id]?.name,
   hive: { enabled: () => hive.enabled(), send: (msg, from, upkeep) => { hive.send(msg, from, upkeep); } },
-  updated: () => { liveWebContents()?.send('scheduleRequests:updated'); }
+  updated: () => { liveWebContents()?.send('scheduleRequests:updated'); },
+  decided: (by, d) => { if (by === 'michael') michaelsDecision(d); else decisionBook.record({ by: 'owner', name: '' }, d); }
 });
 const { receiveScheduleRequest, decideScheduleRequest, sweepScheduleRequests } = scheduleRequests;
 let scheduleSweepTimer: NodeJS.Timeout | null = null;
@@ -8358,6 +8389,7 @@ ipcMain.handle('personAsks:disallow', (evt, personId: unknown, kind: unknown, re
   if (!fromAppPage(evt) || typeof personId !== 'string' || typeof kind !== 'string' || typeof ref !== 'string') return { ok: false };
   try { personDesk.disallow(personId, kind, ref); return { ok: true }; } catch (e) { console.error('[people] disallow', e); return { ok: false }; }
 });
+ipcMain.handle('decisions:recent', (evt): Decision[] => (fromAppPage(evt) ? decisionBook.recent() : []));
 ipcMain.handle('areas:freshDue', (): string[] => { try { return areaDesk.freshDue(); } catch { return []; } });
 
 /** The owner deleted this team member for good (Edit agent's Danger zone):

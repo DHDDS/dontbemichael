@@ -4023,6 +4023,48 @@
     "newPerson": "New person",
     "moved": "Now runs {{area}}, with its files and mailboxes.",
     "movedBack": "{{area}} is yours again.",
-    "undo": "Undo"
+    "undo": "Undo",
+    "decisions": {
+      "title": "Decisions",
+      "tip": "Who decided what, and what they saw when they did. No agent can read or change this.",
+      "none": "Nothing decided yet.",
+      "saw": "What they saw",
+      "wrote": "What they wrote or changed",
+      "for": "from {{name}}",
+      "did": {
+        "approved": "{{who}} approved {{what}}",
+        "always": "{{who}} always allowed {{what}}",
+        "declined": "{{who}} said no to {{what}}",
+        "changes": "{{who}} asked for changes to {{what}}",
+        "answered": "{{who}} answered {{what}}",
+        "passedOn": "{{who}} passed on {{what}}",
+        "toOwner": "{{who}} asked you about {{what}}",
+        "moved": "{{who}} moved {{what}}",
+        "closed": "{{who}} closed {{what}}",
+        "changed": "{{who}} changed {{what}}",
+        "hired": "{{who}} hired {{what}}",
+        "deleted": "{{who}} deleted {{what}}",
+        "stopped": "{{who}} stopped {{what}}",
+        "decided": "{{who}} decided on {{what}}"
+      },
+      "kind": {
+        "email": "an email",
+        "whatsapp": "a WhatsApp message",
+        "github": "a GitHub change",
+        "calendar": "a calendar change",
+        "command": "a command",
+        "schedule": "a schedule",
+        "research": "a question to Research",
+        "areas": "a message between areas",
+        "ask": "a request",
+        "question": "a question",
+        "word": "a dictionary entry",
+        "card": "a card",
+        "people": "who runs what",
+        "access": "what an agent can use",
+        "team": "a team member",
+        "standing": "a standing yes"
+      }
+    }
   }
 }

@@ -32,6 +32,7 @@ import type { GitHubCapability, HeldWrite } from '../shared/github';
 import type { MemberAsk } from '../shared/memberAsks';
 import type { AreaHeld, AreaHeldResult } from '../shared/areaCheck';
 import type { PersonAskAnswer, PersonAskHeld, PersonAskResult } from '../shared/personAsk';
+import type { Decision } from '../shared/decisions';
 import type { AreaInput, AreaMove, DepartmentAgent, PeopleResult, PersonInput } from '../shared/officePeople';
 import type { OwnerDock } from '../shared/ownerRequests';
 import type { AgentProvider } from '../shared/agentProvider';
@@ -1523,6 +1524,7 @@ const api = {
   savePerson: (input: PersonInput): Promise<PeopleReply> => ipcRenderer.invoke('people:savePerson', input),
   removeArea: (id: string): Promise<PeopleReply> => ipcRenderer.invoke('people:removeArea', id),
   removePerson: (id: string): Promise<PeopleReply> => ipcRenderer.invoke('people:removePerson', id),
+  recentDecisions: (): Promise<Decision[]> => ipcRenderer.invoke('decisions:recent'),
   listMemberAsks: (): Promise<MemberAsk[]> => ipcRenderer.invoke('memberAsks:list'),
   decideMemberAsk: (id: string, decision: 'allow' | 'deny', note?: string): Promise<{ ok: boolean }> => ipcRenderer.invoke('memberAsks:decide', id, decision, note),
   onMemberAsksUpdated: (cb: () => void): (() => void) => {

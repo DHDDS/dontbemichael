@@ -14,6 +14,7 @@ import {
   applyScheduleRequest, buildScheduleRequest, fileScheduleRequest, foldScheduleRequests, missionsFor, requestSummary, whenWords,
   type ScheduledMission, type ScheduleRequest
 } from '../shared/missions';
+import type { NewDecision } from '../shared/decisions';
 import type { UpkeepKind } from '../shared/upkeep';
 
 /** How long Michael has to decide a request before it goes to the owner. */
@@ -32,6 +33,8 @@ export interface ScheduleRequestDeps {
   /** The window's request list changed. */
   updated: () => void;
   ownerToast: (title: string, body: string) => void;
+  /** Written in the office's record of decisions. */
+  decided?: (by: 'owner' | 'michael', d: NewDecision) => void;
   now?: () => number;
 }
 
@@ -193,6 +196,7 @@ export function makeScheduleRequests(deps: ScheduleRequestDeps) {
     }
     writeConfig({ scheduleRequests: (readConfig().scheduleRequests ?? []).filter((r) => r.id !== id) });
     updated();
+    deps.decided?.(by, { kind: 'schedule', did: approve ? 'approved' : 'declined', about: described, saw: JSON.stringify(req, null, 1), wrote: note || undefined });
     if (hive.enabled()) {
       const who = by === 'michael' ? deps.michaelName() : 'The owner';
       hive.send({

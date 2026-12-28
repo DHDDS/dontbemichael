@@ -8,6 +8,7 @@ import { useResolvedGodName } from '@/hooks/useResolvedGodName';
 import { useAppTheme } from '@/design/theme';
 import { family } from '@/scene/studio/theme';
 import { AgentAvatar } from './AgentAvatar';
+import { DecisionList } from './DecisionList';
 import { InfoTip } from './InfoTip';
 import { Field, groupName, hint } from './fieldText';
 import { PixelButton } from './PixelButton';
@@ -202,6 +203,7 @@ export function PeopleView({ org, open, setOpen, done, draft }: {
           );
         })}
       </div>
+      {!open && <DecisionList />}
     </div>
   );
 }

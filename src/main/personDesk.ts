@@ -23,6 +23,7 @@ import {
   WRITER_TEXT_MAX, askWorkOrder, parseDecision, parseReply, personWords, sameAsk, writerPrompt,
   type AlwaysAllowed, type AskBecause, type PersonAskAnswer, type PersonAskHeld, type PersonAskResult, type PersonDecision, type PersonTurn, type Source
 } from '../shared/personAsk';
+import type { NewDecision } from '../shared/decisions';
 import { RESEARCH_ID } from '../shared/research';
 import { PERSON_ASK, type DeskAgent } from './areaDesk';
 import { writeFileAtomic } from './atomicFile';
@@ -91,6 +92,8 @@ export interface PersonDeskDeps {
   /** May this person read these words of Michael's. */
   fits: (personId: string, text: string) => Promise<AreaVerdict | null>;
   log: (e: Record<string, unknown>) => void;
+  /** What Michael chose, for the office's record of decisions. */
+  decision?: (d: NewDecision) => void;
   changed?: () => void;
   now?: () => number;
 }
@@ -233,6 +236,10 @@ export class PersonDesk {
     const person = this.person(org, r.personId);
     if (!person) return null;
     this.deps.log({ kind: 'person-decided', id: d.id, choice: d.choice });
+    this.deps.decision?.({
+      kind: 'ask', did: ({ work: 'passedOn', answer: 'answered', no: 'declined', unsure: 'toOwner' } as const)[d.choice], asked: person.name, about: r.text, saw: r.text,
+      wrote: [d.agent && `For ${this.nameOf(d.agent)}`, ...[...d.files, ...d.cards, ...d.docs].map((x) => `Uses ${x}`), d.advice].filter(Boolean).join('\n')
+    });
     const row = { ...r, decision: d };
     if (d.choice === 'no') { this.set(r.id, { state: 'closed', decision: d, ended: 'no', canAskOwner: true }, personWords.no); return null; }
     if (d.choice === 'unsure') { this.toOwner(row, 'unsure'); return null; }

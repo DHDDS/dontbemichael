@@ -324,7 +324,7 @@ export const RESEARCH_TMP_DIR = '.tmp';
  * app's home with the hive, the business folder, team folders, the shared
  * memory and company knowledge); `own` its own folders inside them (its agent
  * folder and its desk), which the sandbox opens again. Its shell writes only
- * its own folders (hive.sandboxWritableDirs), and the hook judges its file
+ * its own folders (hive.agentWritableDirs), and the hook judges its file
  * tools (researchFolderDecision), since a deny rule can't be opened again.
  */
 export function researchFolderPolicy(walled: string[], own: string[], home?: string): AgentFolderPolicy {
@@ -386,8 +386,13 @@ export function withResearchWall(policy: AgentFolderPolicy, researchFolders: str
  *  denyRead in Claude's sandbox. Its file tools get a Read rule on every other
  *  member's folder and the history, so a search over the hive leaves them out;
  *  the hook (memberWallDecision) also judges each call, members hired later
- *  included. */
-export function withMemberWall(policy: AgentFolderPolicy, hiveRoot: string, ownId: string, memberIds: string[]): AgentFolderPolicy {
+ *  included.
+ *
+ *  A member's shell writes none of it either, nor the board, the task list or
+ *  the roster. It is given only its own folder and triage (hive.agentWritableDirs),
+ *  but its work folder is always open, and an owner may pick one that holds the
+ *  hive: there these rules are what keeps it from writing as Michael. */
+export function withMemberWall(policy: AgentFolderPolicy, hiveRoot: string, ownId: string, memberIds: string[], isGod = false): AgentFolderPolicy {
   if (!hiveRoot || !isAbsolute(hiveRoot)) return policy;
   const agents = resolve(hiveRoot, 'agents');
   const git = resolve(hiveRoot, '.git');
@@ -398,6 +403,9 @@ export function withMemberWall(policy: AgentFolderPolicy, hiveRoot: string, ownI
     walledMembers: members,
     sandbox: {
       ...policy.sandbox,
+      ...(isGod ? {} : {
+        denyWrite: Array.from(new Set([...policy.sandbox.denyWrite, ...others, git, ...['board.md', 'tasks.json', 'registry.json'].map((f) => resolve(hiveRoot, f))]))
+      }),
       denyRead: Array.from(new Set([...policy.sandbox.denyRead, agents, git])),
       allowRead: Array.from(new Set([...policy.sandbox.allowRead, resolve(agents, ownId)]))
     },

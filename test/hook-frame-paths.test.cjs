@@ -223,7 +223,7 @@ test('each agent\'s session scratch folder is its own; Michael reads them all', 
   assert.deepEqual(walled.sandbox.allowRead, ['/Users/x/.dbm/agent-tmp/pam']);
   assert.equal(F.withAgentTmpWall(base, home, 'god', true), base);
   const idx = fs.readFileSync(path.join(__dirname, '..', 'src/main/index.ts'), 'utf8');
-  assert.match(idx, /const walled = withMemberWall\(withAgentTmpWall\(withResearchWall\(base, researchFolders\(\)\), home, opts\.hive!\.id, !!opts\.hive!\.isGod\),\n\s+hiveRoot \?\? '', opts\.hive!\.id, Object\.keys\(hive\.registry\(\)\.agents \?\? \{\}\)\);/);
+  assert.match(idx, /const walled = withMemberWall\(withAgentTmpWall\(withResearchWall\(base, researchFolders\(\)\), home, opts\.hive!\.id, !!opts\.hive!\.isGod\),\n\s+hiveRoot \?\? '', opts\.hive!\.id, Object\.keys\(hive\.registry\(\)\.agents \?\? \{\}\), !!opts\.hive!\.isGod\);/);
 });
 
 test('the shared temp check reads a save\'s path as the file it names', { skip: process.platform === 'win32' ? 'posix paths' : false }, () => {

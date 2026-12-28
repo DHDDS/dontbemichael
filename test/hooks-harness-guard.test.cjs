@@ -58,7 +58,7 @@ async function floor(t, config) {
     cwd: finance,
     ...over
   });
-  return { home, hiveRoot: path.join(home, 'hive'), finance, write, sent };
+  return { hive, home, hiveRoot: path.join(home, 'hive'), finance, write, sent };
 }
 
 const denied = (r) => r && r.hookSpecificOutput && r.hookSpecificOutput.permissionDecision === 'deny';
@@ -82,11 +82,18 @@ test('the same install still lets an agent write its memory and its work, and re
   assert.ok(!denied(read));
 });
 
-test('an older install with no Office folder is left exactly as before', async (t) => {
-  // Michael on such an install works INSIDE the harness folder; refusing here
-  // would lock him out of the only place he has.
+test('an older install with no Office folder leaves Michael as before, and keeps a member to its own folders', async (t) => {
+  // Michael on such an install works INSIDE the harness folder; refusing him
+  // would lock him out of the only place he has. A member there writes its own
+  // folders only, since a file it leaves in the hive can speak for Michael
+  // (2026-12-27).
   const f = await floor(t, ({ home }) => ({ harnessHome: home }));
-  assert.ok(!denied(await f.write(path.join(f.hiveRoot, 'shared', 'brand-voice.md'))));
+  await f.hive.ensureAgent({ id: 'god', name: 'Michael', provider: 'claude', isGod: true, cwd: f.home });
+  assert.ok(!denied(await f.write(path.join(f.hiveRoot, 'shared', 'brand-voice.md'), { agent_id: 'god', cwd: f.home })));
+  assert.ok(denied(await f.write(path.join(f.hiveRoot, 'shared', 'brand-voice.md'))));
+  assert.ok(denied(await f.write(path.join(f.hiveRoot, 'agents', 'god', 'outbox', 'x.json'))), 'never as Michael');
+  assert.ok(!denied(await f.write(path.join(f.finance, 'brand-voice.md'))));
+  assert.ok(!denied(await f.write(path.join(f.hiveRoot, 'agents', 'oscar', 'outbox', 'x.json'))));
 });
 
 test('Michael keeps his board through the real hook, and is still kept out of the rest of the hive', async (t) => {

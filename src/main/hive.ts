@@ -1686,13 +1686,13 @@ export class HiveManager {
               // agentProvider.ts). workspace-write only covers cwd, so the agent
               // folder (inbox/.done, memory.md, outbox) and the triage folder are
               // added as extra writable roots; Michael also gets the hive for the
-              // board (engineWritableDirs). Harmless without its sandbox.
-              for (const d of this.engineWritableDirs(meta, dir, root, opts.extraWritableDirs)) preArgs.push('--add-dir', d);
+              // board (agentWritableDirs). Harmless without its sandbox.
+              for (const d of this.agentWritableDirs(meta, dir, root, opts.extraWritableDirs)) preArgs.push('--add-dir', d);
             }
             else if (desc.shim === 'gemini') {
               // Point only this worker at a per-agent system settings file so
               // the bridge is trusted and ~/.gemini/settings.json stays untouched.
-              const writable = this.engineWritableDirs(meta, dir, root, opts.extraWritableDirs);
+              const writable = this.agentWritableDirs(meta, dir, root, opts.extraWritableDirs);
               env.GEMINI_CLI_TRUST_WORKSPACE = "true";
               env.GEMINI_CLI_SYSTEM_SETTINGS_PATH = this.installGeminiHooks(dir, writable);
               // The agent folder and triage folder join its workspace, the
@@ -1710,7 +1710,7 @@ export class HiveManager {
               // every member's folder, and the shell always runs in agy's
               // sandbox. The agent folder and triage folder join the workspace,
               // as Codex's --add-dir.
-              const writable = this.engineWritableDirs(meta, dir, root, opts.extraWritableDirs);
+              const writable = this.agentWritableDirs(meta, dir, root, opts.extraWritableDirs);
               const settings = this.installAgyBridge(meta, dir, root, opts.folderPolicy);
               preArgs.push('--settings', settings, '--sandbox');
               for (const d of writable) preArgs.push('--add-dir', d);
@@ -1800,14 +1800,14 @@ export class HiveManager {
       // A Git Bash the app found is pinned, so Claude Code picks the same one.
       const shell = hookShell();
       if (shell.gitBash) env.CLAUDE_CODE_GIT_BASH_PATH = shell.gitBash;
-      // Outside the hive (issue 100): the shell sandbox lets an agent write
-      // anywhere in the hive, and these settings set its sandbox at its next
-      // start, so they live in the app's own folder, out of every agent's reach.
+      // Outside the hive (issue 100): these settings set an agent's sandbox at
+      // its next start, and Michael's shell writes anywhere in the hive, so they
+      // live in the app's own folder, out of every agent's reach.
       // The copy an older build left in the agent folder is removed.
       const settingsPath = this.settingsPathFor(dir);
       rmSync(join(dir, 'settings.json'), { force: true });
       mkdirSync(dirname(settingsPath), { recursive: true });
-      const writable = this.sandboxWritableDirs(meta, dir, root, opts.extraWritableDirs);
+      const writable = this.agentWritableDirs(meta, dir, root, opts.extraWritableDirs);
       this.atomicWriteJson(settingsPath, this.hookSettings(shim, opts.theme, writable, opts.folderPolicy, stripConnectors ? [] : opts.connectors?.deny ?? [], shell.shell, opts.network, meta.isResearch ? this.researchShellWrite(dir, meta.cwd) : undefined, opts.cliVersion, this.agyRunFiles(meta, writable)));
       this.writableAtStart.set(meta.id, writable);
       args.push('--settings', settingsPath);
@@ -1816,11 +1816,15 @@ export class HiveManager {
       // A `claude` the agent starts from its shell has no hook and no deny
       // rules, so it would load every connector on the account (TODOS, P1).
       // Claude Code sources CLAUDE_ENV_FILE before each shell command, so the
-      // agent keeps its connectors and its shell children get none. Bash only;
-      // a PowerShell agent (Windows without Git Bash) is not covered yet.
+      // agent keeps its connectors and its shell children get none. The key the
+      // office's Claude signs in with goes the same way: Claude needs it, no
+      // command does (2026-12-27). Not CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: outside
+      // Research it turns bypass mode off, so every command stops on a prompt
+      // (verified live, 2.1.358). Bash only; a PowerShell agent (Windows without
+      // Git Bash) is not covered yet.
       if (shell.shell === 'bash') {
         const envFile = settingsPath.replace(/\.json$/, '.env.sh');
-        writeFileSync(envFile, 'export ENABLE_CLAUDEAI_MCP_SERVERS=false\nexport CLAUDE_CODE_ENABLE_CFC=0\n');
+        writeFileSync(envFile, 'export ENABLE_CLAUDEAI_MCP_SERVERS=false\nexport CLAUDE_CODE_ENABLE_CFC=0\nunset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN\n');
         env.CLAUDE_ENV_FILE = envFile;
       }
     }
@@ -2110,27 +2114,24 @@ export class HiveManager {
   /** Whether Claude agents get their prompt through a file (Windows, issue 768). */
   promptViaFile = process.platform === 'win32';
 
-  private sandboxWritableDirs(meta: AgentMeta, dir: string, root: string, extra?: string[]): string[] {
-    // Research writes only its own folders: never the hive, the palace or
-    // anything shared (eng review R1).
-    if (meta.isResearch) return Array.from(new Set([dir, meta.cwd].filter((d) => typeof d === 'string' && d.length > 0)));
-    const out = [dir, root, ...(extra ?? [])].filter((d) => typeof d === 'string' && d.length > 0);
-    return Array.from(new Set(out));
-  }
-
   /**
-   * What an engine that can't wall part of a folder (Codex `--add-dir`, Gemini
-   * `--include-directories`) may write: never the whole hive, which holds the
-   * hook program every Claude agent runs outside its sandbox (`bin`) and every
-   * member's private folder (owner, 2026-11-09). A member gets its own folder
-   * and the triage folder it files into. Michael keeps the hive, since he alone
-   * writes the board and tasks.json at its top.
+   * Where an agent may write, on every engine: its commands (Claude's sandbox,
+   * Codex `--add-dir`, Gemini `--include-directories`) and its file tools. A
+   * member gets its own folder and the triage folder it files into, never the
+   * whole hive (owner, 2026-11-09; Claude members too since 2026-12-27). The
+   * router takes a message's sender from the outbox it lies in, so a member who
+   * could write the hive could write as Michael, change the board, or make
+   * itself Michael in registry.json. Michael keeps the hive, since he alone
+   * writes the board and tasks.json at its top. Research writes only its own
+   * folders: never the hive, the palace or anything shared (eng review R1).
    */
-  private engineWritableDirs(meta: AgentMeta, dir: string, root: string, extra?: string[]): string[] {
-    if (meta.isGod || meta.isResearch) return this.sandboxWritableDirs(meta, dir, root, extra);
+  private agentWritableDirs(meta: AgentMeta, dir: string, root: string, extra?: string[]): string[] {
+    const some = (dirs: Array<string | undefined>): string[] => Array.from(new Set(dirs.filter((d): d is string => typeof d === 'string' && d.length > 0)));
+    if (meta.isResearch) return some([dir, meta.cwd]);
+    if (meta.isGod) return some([dir, root, ...(extra ?? [])]);
     const triage = join(root, 'triage');
     try { mkdirSync(triage, { recursive: true }); } catch { /* the agent's filing fails and says so */ }
-    return Array.from(new Set([dir, triage, ...(extra ?? [])].filter((d) => typeof d === 'string' && d.length > 0)));
+    return some([dir, triage, ...(extra ?? [])]);
   }
 
   /** Where Research's shell may write: its mail, its notes and its desk, never

@@ -4470,7 +4470,7 @@ async function spawnAgentCore(opts: AgentSpawnOptions, owner: Electron.WebConten
         // Each member's hive folder and the hive's history are closed to the
         // others, Michael included (owner, 2026-10-16).
         const walled = withMemberWall(withAgentTmpWall(withResearchWall(base, researchFolders()), home, opts.hive!.id, !!opts.hive!.isGod),
-          hiveRoot ?? '', opts.hive!.id, Object.keys(hive.registry().agents ?? {}));
+          hiveRoot ?? '', opts.hive!.id, Object.keys(hive.registry().agents ?? {}), !!opts.hive!.isGod);
         // Michael's commands stay in their sandbox too, where his shell
         // reaches no host and Research's folders are walled (owner, D7.1,
         // D9.1; every office, ship 2 D16).

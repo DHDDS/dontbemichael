@@ -40,7 +40,10 @@ test('a member\'s shell reads its own hive folder and no one else\'s, nor the hi
   assert.deepEqual(w.sandbox.allowRead, ['/h/hive/agents/pam']);
   for (const d of ['/h/hive/.git', '/h/hive/agents/god', '/h/hive/agents/jim']) assert.ok(w.deny.some((r) => r.includes(d)), d);
   assert.ok(!w.deny.some((r) => r.includes('/h/hive/agents/pam')), 'its own folder stays open to its file tools');
-  const god = F.withMemberWall(base, '/h/hive', 'god', ['god', 'pam']);
+  const closed = ['/h/hive/agents/god', '/h/hive/agents/jim', '/h/hive/.git', '/h/hive/board.md', '/h/hive/tasks.json', '/h/hive/registry.json'];
+  assert.deepEqual(w.sandbox.denyWrite, closed, 'nor writes them, even from a work folder that holds the hive');
+  const god = F.withMemberWall(base, '/h/hive', 'god', ['god', 'pam'], true);
+  assert.deepEqual(god.sandbox.denyWrite, [], 'Michael still writes the board and the task list');
   assert.deepEqual(god.sandbox.allowRead, ['/h/hive/agents/god'], 'Michael too: only his own');
   assert.ok(god.deny.some((r) => r.includes('/h/hive/agents/pam')));
   assert.equal(F.withMemberWall(base, '', 'pam', ['god']), base, 'no hive, nothing to wall');

@@ -288,11 +288,15 @@ things in about 38 places in the code, such as drafts that failed a check, and e
 Checked in the code and with real Claude Code on a Mac, in a made up office (2026-12-27). These matter in today's
 offices too:
 
-| Gap today | Why it matters | Fix |
-|---|---|---|
-| A team member's commands can write anywhere in the shared office folder, so one could send a message as Michael or change the board | Every rule depends on knowing who is asking | Let commands write only in the agent's own folder and the triage folder, as Codex members already do. Tested: it stopped the false message |
-| Agents can read most of the owner's computer, such as Downloads, and some of the app's own data | "Look in Downloads for the payroll file" would work | Close the home folder, then open what each agent needs, as Research already works. Tested on one folder |
-| On a business API key, any agent can read the key | One person could take the company's billing key | Hide it from the commands agents run, as Research already does. Not tested |
+| Gap | Why it matters | Fix | Status |
+|---|---|---|---|
+| A Claude team member's commands could write anywhere in the shared office folder, so one could send a message as Michael or change the board | Every rule depends on knowing who is asking | A member writes only in its own folder, its work folder and the triage folder, as Codex members already did | **Built 2026-12-27.** With real Claude Code, seven ways to write as Michael or change shared files were blocked, and its normal work still went through |
+| On a business API key, any command could read the key | One person could take the company's billing key | The key is cleared before each command. Claude itself still has it | **Built 2026-12-27.** Tested with a stand in key |
+| Agents can read most of the owner's computer, such as Downloads, and some of the app's own data | "Look in Downloads for the payroll file" would work | Close the home folder, then open what each agent needs, as Research already works. Tested on one folder | Next, once the owner agrees to the rules |
+
+**What the two built fixes don't cover.** Windows has no sandbox for commands, so only the file tools are held there. A
+PowerShell member, on Windows without Git Bash, still has the key in its commands. On Linux the Read tool may reach the
+key through the system's own process files; not checked, and part of the next fix.
 
 **None of this makes a vault.** Anthropic says Claude Code's sandbox for commands is not a security boundary
 ([docs](https://code.claude.com/docs/en/sandboxing), checked 2026-12-27), and recommends a container or virtual machine

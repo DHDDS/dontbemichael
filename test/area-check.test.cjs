@@ -74,7 +74,7 @@ test('an office where only the owner runs areas is exactly as it was', async (t)
   assert.deepEqual(fs.existsSync(privateRoot(o.home)) ? fs.readdirSync(privateRoot(o.home)).filter((f) => f.startsWith('area-')) : [], []);
 });
 
-test('words from an area the person can\'t see wait for the owner; everything else goes straight through', async (t) => {
+test('words from an area the person can\'t see wait for the owner; those from one they view are checked', async (t) => {
   const o = await office(t);
   o.send('hal', { to: 'mia', act: 'inform', subject: 'Pay', body: 'The designer gets 61,000' });
   o.send('ivy', { to: 'mia', act: 'inform', subject: 'Loose', body: 'from no area' });
@@ -92,7 +92,8 @@ test('words from an area the person can\'t see wait for the owner; everything el
   const told = o.inbox('mia').filter((m) => m.from === 'system');
   assert.equal(told.length, 2);
   assert.ok(!JSON.stringify(told).includes('61,000') && !JSON.stringify(told).includes('Pay'), 'the wait gives nothing away, subject included');
-  assert.equal(o.prompts.length, 0, 'a teammate\'s message needs no check');
+  assert.equal(o.prompts.length, 1, 'only Sol, who works for someone who sees more, is checked');
+  assert.match(o.prompts[0], /Sol, Sol work wrote the message/);
 });
 
 test('the owner\'s yes sends those words once; a no is remembered', async (t) => {
@@ -283,4 +284,65 @@ test('the check\'s answer is read strictly', () => {
   assert.deepEqual(A.parseAreaVerdict('OK'), { ok: true });
   assert.deepEqual(A.parseAreaVerdict('PRIVATE: HR | It says what someone is paid.'), { ok: false, area: 'HR', note: 'It says what someone is paid.' });
   for (const bad of ['', 'It is OK to send', 'PRIVATE', 'OK but the pay is private']) assert.equal(A.parseAreaVerdict(bad), null, bad);
+});
+
+// Value: a bare "yes" says nothing to the check unless it reads what was asked.
+test('the check reads what that person\'s side asked, and only theirs', async (t) => {
+  const o = await office(t);
+  o.send('mia', { to: 'god', act: 'query', subject: 'Budget', body: 'Is Sam paid more than 60k?' });
+  await o.route();
+  const [asked] = o.from('god', 'mia');
+  o.send('god', { to: 'mia', act: 'inform', subject: 'Re: Budget', body: 'Yes.', in_reply_to: asked.id });
+  await o.route();
+  const p = o.prompts.at(-1);
+  assert.match(p, /--- ASKED \w+ ---\nBudget\nIs Sam paid more than 60k\?\n--- END ASKED/);
+  assert.match(p, /--- TEXT \w+ ---\nRe: Budget\n\nYes\./);
+  // Nothing was asked: the check is as it was, and its answer is one line.
+  o.send('god', { to: 'mia', act: 'inform', subject: 'Hours', body: 'We close at five.' });
+  await o.route();
+  assert.doesNotMatch(o.prompts.at(-1), /ASKED|MEANS/);
+});
+
+// Value: one agent's folder inside another's must not open with it.
+test('a folder inside one they may see keeps its own rules', async (t) => {
+  const o = await office(t);
+  const inner = path.join(o.folder('mia'), 'HR');
+  fs.mkdirSync(inner);
+  await o.hive.ensureAgent({ id: 'hal', name: 'Hal', role: 'HR', provider: 'claude', cwd: inner });
+  fs.writeFileSync(path.join(inner, 'pay.csv'), 'x');
+  o.send('god', { to: 'mia', act: 'inform', subject: 'File', body: 'see file', file: path.join(inner, 'pay.csv') });
+  await o.route(6);
+  assert.equal(o.handed.length, 0);
+  assert.deepEqual(o.desk.held().map((h) => h.because), ['file']);
+});
+
+test('what an answer means may come first; a no anywhere counts', () => {
+  assert.deepEqual(A.parseAreaVerdict('MEANS: The newsletter is live.\nOK'), { ok: true });
+  assert.deepEqual(A.parseAreaVerdict('MEANS: Sam earns more.\n\nPRIVATE: HR | It hints at what someone is paid.'), { ok: false, area: 'HR', note: 'It hints at what someone is paid.' });
+  assert.equal(A.parseAreaVerdict('MEANS: OK\nThis is about pay'), null);
+  assert.equal(A.parseAreaVerdict('MEANS: OK'), null, 'cut off before the verdict');
+  assert.equal(A.parseAreaVerdict('OK\nPRIVATE: HR | It says what someone is paid.').ok, false);
+});
+
+// Value: an agent they can view but who works for the owner is no way round.
+test('an area they can only view can\'t pass on what a hidden one said', async (t) => {
+  const o = await office(t);
+  o.send('mia', { to: 'sol', act: 'query', subject: 'Pay', body: 'Ask Hal what Sam earns' });
+  await o.route();
+  const [asked] = o.from('sol', 'mia');
+  o.send('sol', { to: 'hal', act: 'query', subject: 'Pay', body: 'What does Sam earn?', in_reply_to: asked.id });
+  await o.route();
+  const [q] = o.from('hal', 'sol');
+  o.send('hal', { to: 'sol', act: 'inform', subject: 'Pay', body: '61,000', in_reply_to: q.id });
+  await o.route();
+  assert.equal(o.from('sol', 'hal').length, 1, 'the owner\'s agents still talk freely');
+  o.send('sol', { to: 'mia', act: 'inform', subject: 'Pay', body: '61,000', in_reply_to: asked.id });
+  await o.route();
+  assert.deepEqual([o.from('mia', 'sol').length, o.desk.held().map((h) => [h.because, h.hidden])], [0, [['thread', 'HR']]]);
+  // Told in another conversation: the check reads it, as Sol's words.
+  o.verdict = { ok: false, area: 'HR', note: 'pay' };
+  o.send('sol', { to: 'mia', act: 'inform', subject: 'By the way', body: 'Sam earns 61,000' });
+  await o.route();
+  assert.match(o.prompts.at(-1), /Sol, Sol work wrote the message/);
+  assert.equal(o.from('mia', 'sol').length, 0);
 });

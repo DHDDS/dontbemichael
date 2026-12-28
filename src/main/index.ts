@@ -1784,7 +1784,7 @@ const personDesk = new PersonDesk({
   boardOf: (id) => areaDesk.boardOf(id),
   addCard: (card) => hive.addTask(card),
   give: (personId, to, m) => areaDesk.giveJob(personId, hive.asMichael({ to, act: 'request', subject: m.subject, body: m.body, conversation: m.id }, m.askedFor)),
-  personAsked: (id, personId) => areaDesk.personAsked(id, personId),
+  personAsked: (id, personId, text) => areaDesk.personAsked(id, personId, text),
   isWork: (path) => {
     const cfg = readConfig();
     const home = cfg.harnessHome ? expandTilde(cfg.harnessHome) : null;
@@ -1801,7 +1801,7 @@ const personDesk = new PersonDesk({
   },
   knowledge: (id) => { const d = knowledge.get(id); return d ? { title: d.meta.title, text: d.text } : null; },
   write: (prompt) => personReply(prompt),
-  fits: (personId, text) => areaDesk.fits(personId, text),
+  fits: (personId, text, asked) => areaDesk.fits(personId, text, asked),
   log: (e) => { try { hive.appendLog(e); } catch { /* best-effort */ } },
   decision: michaelsDecision,
   changed: () => { try { liveWebContents()?.send('personAsks:updated'); } catch { /* window gone */ } }

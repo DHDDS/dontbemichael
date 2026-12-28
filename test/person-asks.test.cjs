@@ -52,11 +52,11 @@ async function office(t) {
     home: () => home, org: () => o.org, agents, godId: () => 'god', now: () => o.now,
     tasks: () => hive.boardCards(), boardOf: (id) => o.areas.boardOf(id), addCard: (c) => hive.addTask(c),
     give: (personId, to, m) => o.areas.giveJob(personId, hive.asMichael({ to, act: 'request', subject: m.subject, body: m.body, conversation: m.id }, m.askedFor)),
-    personAsked: (id, p) => o.areas.personAsked(id, p),
+    personAsked: (id, p, text) => o.areas.personAsked(id, p, text),
     isWork: (p) => p.startsWith(path.join(home, 'work')), readText: async (p) => fs.readFileSync(p, 'utf8'),
     knowledge: (id) => (id === 'k1' ? { title: 'Opening hours', text: 'Open 9 to 5' } : null),
     write: async (p) => { o.wrote.push(p); return typeof o.reply === 'function' ? o.reply(p) : o.reply; },
-    fits: (p, text) => o.areas.fits(p, text), log: (e) => hive.appendLog(e)
+    fits: (p, text, asked) => o.areas.fits(p, text, asked), log: (e) => hive.appendLog(e)
   });
   o.desk = o.make();
   hive.setAreaDesk(o.areas); hive.setPersonDesk(o.desk);
@@ -341,4 +341,44 @@ test('the message to Michael keeps their words between marks, and his choice is 
   assert.deepEqual(P.parseDecision({ id: 'pa-1', choice: 'Work', agent: 'ty', files: 'a.md' }), { id: 'pa-1', choice: 'work', agent: 'ty', files: ['a.md'], cards: [], docs: [], advice: '' });
   assert.equal(P.parseReply('NOT FOUND.'), null);
   assert.doesNotMatch(Object.values(P.personWords).map((v) => (typeof v === 'function' ? v('x') : v)).join(' '), /[—–]| - /);
+});
+
+// Value: the ways a curious employee got further than they should (step 6).
+test('a hidden folder inside a visible one, and a card\'s newest words, are not theirs yet', async (t) => {
+  const o = await office(t);
+  const inner = path.join(o.folder('mia'), 'HR');
+  fs.mkdirSync(inner);
+  await o.hive.ensureAgent({ id: 'hal', name: 'Hal', role: 'HR', provider: 'claude', cwd: inner });
+  fs.writeFileSync(path.join(inner, 'pay.csv'), 'x');
+  const id = o.ask('What is in the HR folder?');
+  await o.decide(id, { choice: 'answer', files: [path.join(inner, 'pay.csv')] });
+  assert.deepEqual(o.desk.held().map((h) => [h.id, h.because, h.from]), [[id, 'hidden', [{ name: 'pay.csv', area: 'HR' }]]]);
+
+  o.hive.addTask({ id: 'news', title: 'Newsletter', assignee: 'mia', status: 'todo', createdAt: '2026-12-01T00:00:00Z' });
+  await o.route();
+  o.verdict = { ok: false, area: 'HR', note: 'pay' };
+  o.hive.patchTask('news', { description: 'Sam earns 61,000' });
+  await o.route();
+  const two = o.ask('How is the newsletter going?');
+  await o.decide(two, { choice: 'answer', cards: ['news'] });
+  assert.equal(o.desk.held().find((h) => h.id === two)?.because, 'hidden', 'its new words failed the check, so the owner decides');
+});
+
+test('the result of their job is checked with what they asked', async (t) => {
+  const o = await office(t);
+  const id = o.ask('Is Sam paid more than 60k?');
+  await o.decide(id, { choice: 'work', agent: 'ty' });
+  o.hive.patchTask(id, { status: 'done', result: 'Yes.' });
+  await o.route();
+  assert.match(o.checks.at(-1), /--- ASKED \w+ ---\nIs Sam paid more than 60k\?[\s\S]*--- TEXT \w+ ---\nYes\./);
+});
+
+// Value: the owner may approve at a glance, so a draft never says more than was asked.
+test('a draft for the owner\'s card is told to give only what was asked', async (t) => {
+  const o = await office(t);
+  await o.decide(o.ask('Is Sam paid more than 60k?'), { choice: 'unsure', files: [o.file('hal', 'pay.csv', 'Sam,61000')] });
+  assert.match(o.wrote.at(-1), /never a figure, name, reason or other fact that was not asked for/);
+  await o.decide(o.ask('What did the ads cost?'), { choice: 'answer', files: [o.file('mia', 'ads.md', 'Ads: $240')] });
+  assert.match(o.wrote.at(-1), /or a figure that bears on it, give that/);
+  assert.equal(P.parseReply('The notes do not say. NOT FOUND.'), null);
 });

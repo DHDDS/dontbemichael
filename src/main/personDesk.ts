@@ -15,7 +15,7 @@ import { randomBytes } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { privateRoot } from '../shared/agentPrivatePaths';
-import { agentsSeenBy, type AreaVerdict } from '../shared/areaCheck';
+import { agentsSeenBy, closestFolders, type AreaVerdict } from '../shared/areaCheck';
 import { hiddenFailLog, hiddenFailReason } from '../shared/failureReport';
 import { officeTimeNote } from '../shared/officeTime';
 import { personMayMessageMichael, type OfficePeople, type OfficePerson } from '../shared/officePeople';
@@ -83,14 +83,14 @@ export interface PersonDeskDeps {
   addCard: (card: { id: string; title: string; description: string; assignee: string; status: 'todo'; dependsOn: string[]; priority: number; createdAt: string; askedBy: string }) => boolean;
   /** Hand the work over as Michael; the areas' desk checks it when it must. */
   give: (personId: string, to: string, msg: { id: string; subject: string; body: string; askedFor: string }) => void;
-  personAsked: (id: string, personId: string) => void;
+  personAsked: (id: string, personId: string, text: string) => void;
   /** Whether a file is one Michael may name: the office's work, never the app's own. */
   isWork: (path: string) => boolean;
   readText: (path: string) => Promise<string | null>;
   knowledge: (id: string) => { title: string; text: string } | null;
   write: (prompt: string) => Promise<string | null>;
   /** May this person read these words of Michael's. */
-  fits: (personId: string, text: string) => Promise<AreaVerdict | null>;
+  fits: (personId: string, text: string, asked: string) => Promise<AreaVerdict | null>;
   log: (e: Record<string, unknown>) => void;
   /** What Michael chose, for the office's record of decisions. */
   decision?: (d: NewDecision) => void;
@@ -170,7 +170,7 @@ export class PersonDesk {
     const now = this.now();
     const row: AskRow = { id, personId, at: now, text: words, state: 'queued', since: now, tries: 0, nextAt: 0, replies: [] };
     const last = theirs.filter((r) => r.ended && sameAsk(r.text, words)).pop();
-    this.deps.personAsked(id, personId);
+    this.deps.personAsked(id, personId, words);
     if (last?.ended === 'rejected' && now - last.since < REJECTED_FOR_MS) {
       this.add({ ...row, state: 'closed', ended: 'rejected', replies: [{ at: now, text: personWords.rejected }] });
       this.deps.changed?.();
@@ -328,17 +328,19 @@ export class PersonDesk {
     for (const ref of d.cards) {
       const card = ledger.find((c) => c?.id === ref);
       if (!card) continue;
-      const seen = board.some((c) => c?.id === ref) || always.some((a) => a.kind === 'card' && a.ref === ref);
-      out.push({ kind: 'card', ref, seen, area: areaOf(card.assignee), name: card.title || ref, text: JSON.stringify({ ...card, assignee: card.assignee && this.nameOf(card.assignee) }, null, 1) });
+      // Their own copy: a word added since its check is not in it yet.
+      const copy = board.find((c) => c?.id === ref);
+      const seen = !!copy || always.some((a) => a.kind === 'card' && a.ref === ref);
+      out.push({ kind: 'card', ref, seen, area: areaOf(card.assignee), name: card.title || ref, text: JSON.stringify({ ...(copy ?? card), assignee: card.assignee && this.nameOf(card.assignee) }, null, 1) });
     }
     const base = agents.find((a) => a.id === this.deps.godId())?.cwd ?? '/';
     const folders = agents.filter((a) => a.cwd && a.id !== this.deps.godId()).map((a) => ({ id: a.id, dir: real(a.cwd!) }));
     for (const f of d.files) {
       const path = real(resolve(base, f));
       try { if (!lstatSync(path).isFile() || !this.deps.isWork(path)) continue; } catch { continue; }
-      const inside = folders.filter((x) => within(x.dir, path));
+      const inside = closestFolders(folders, (dir) => within(dir, path));
       const seen = inside.some((x) => seenAgents.has(x.id)) || always.some((a) => a.kind === 'file' && a.ref === path);
-      out.push({ kind: 'file', ref: path, seen, area: areaOf(inside.sort((a, b) => b.dir.length - a.dir.length)[0]?.id), name: basename(path), text: '' });
+      out.push({ kind: 'file', ref: path, seen, area: areaOf(inside[0]?.id), name: basename(path), text: '' });
     }
     for (const ref of d.docs) {
       const doc = this.deps.knowledge(ref);
@@ -401,7 +403,7 @@ export class PersonDesk {
     const earlier = this.rows().filter((x) => x.personId === r.personId && x.id !== r.id && x.at < r.at && x.state === 'closed' && x.replies.length).slice(-3)
       .map((x) => ({ asked: x.text, replied: x.replies[x.replies.length - 1].text }));
     const said = sources.length ? await this.deps.write(writerPrompt({
-      org, person, agents: this.deps.agents(), question: r.text, earlier, sources, today: new Date(this.now()).toDateString(), nonce: nonce()
+      org, person, agents: this.deps.agents(), question: r.text, earlier, sources, today: new Date(this.now()).toDateString(), nonce: nonce(), hidden: refs.some((x) => !x.seen)
     })) : personNothing;
     // The office changed while it ran: this row waits there.
     if (this.deps.home() !== home || this.row(r.id)?.state !== 'writing') return;
@@ -450,7 +452,7 @@ export class PersonDesk {
     if (!result) { this.set(r.id, { state: 'closed' }, personWords.done); return; }
     this.run(r.id, async () => {
       const home = this.deps.home();
-      const v = await this.deps.fits(r.personId, result);
+      const v = await this.deps.fits(r.personId, result, r.text);
       if (this.deps.home() !== home || this.row(r.id)?.state !== 'working') return;
       if (!v && this.later(r.id)) return;
       if (v?.ok) this.set(r.id, { state: 'closed' }, personWords.doneWith(result));

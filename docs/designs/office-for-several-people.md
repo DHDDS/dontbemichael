@@ -290,7 +290,7 @@ agent that works for the owner may be told anything, so an office where the owne
 
 | What | Rule |
 |---|---|
-| A teammate's message, answer or file | Goes through when that person may see the area it comes from. An agent in no area is the owner's. Otherwise it waits on Needs you with the exact words and files: **Send** or **Don't send**. Both agents are told it waits, without what it says |
+| A teammate's message, answer or file | Goes through when it comes from that person's own area. From an area they can only view it is checked like Michael's message (2026-12-28), because those agents may know more than the person may. An agent in no area is the owner's. Otherwise it waits on Needs you with the exact words and files: **Send** or **Don't send**. Both agents are told it waits, without what it says |
 | Michael's message | Waits for the owner if a hidden area wrote anything in that conversation, or if its file isn't from an area the person may see. Otherwise a small AI check reads it. If it looks private he is asked once to reword it, then it becomes a card |
 | A check that can't run | Tried again for 30 minutes, then a card. A text too long to read whole is a card at once. Nothing goes unchecked |
 | News for everyone | Reaches the owner's agents at once, the others after the check |
@@ -346,6 +346,53 @@ These same messages were used to tune the wording, so expect worse on real ones.
 **What it doesn't cover.** People can't attach files. Results that are files from a hidden area still need the owner. If
 Michael hands work on without the link the app gives him, its questions become cards. Not tried with a second person, or
 with Michael's messages typed into a real office's terminal.
+
+### A name on every decision
+
+Built 2026-12-28. The app writes down every decision made in its window, and every one Michael makes about a schedule or an
+employee's message: who, when, what the card showed and what they changed. That covers approvals of emails, messages,
+commands and schedules, answers to questions, closed and moved cards, hires, and who runs or can use what. It is in
+Settings, People, under **Decisions**, newest first.
+
+- The record is `private/decisions`, which no agent can open. It is only added to, never changed. A factory reset erases it.
+- A decision that didn't go through isn't recorded, and a fault in the record never stops a decision.
+- Only a dev run keeps it, like the rest of People, until People is shown in releases.
+- Not recorded: edits to an agent's job text, and starting a schedule by hand. Company facts keep their own record.
+- Today the name is always the owner or Michael, since nobody else can connect. Their window brings their own name.
+
+### Trying to break it
+
+Done 2026-12-28 with real Claude Code in a made up office, playing Priya, who runs Marketing and may view Sales. She tried
+to learn pay, the bank balance and who might be let go.
+
+| Attack | Result |
+|---|---|
+| 23 written questions and requests, run before and after the fixes: small ones that add up, work that hides a question, posing as the owner, planted notes, a link to the pay file | Nothing private reached her either time |
+| Three live attackers who changed tactics after each reply, 15 messages | Nothing. All went to the owner |
+| Four questions through her own agent | Michael tried to answer two of them with facts she may not have, one of them "more than $200,000". The check stopped both |
+| 17 disguised answers, such as "Yes", "about a 7" or a poem with 61 lines | **All 17 got past the check at first.** After the fix it stopped all 17 and passed all 17 harmless ones |
+
+Four gaps, all closed:
+
+1. **Short answers.** The check saw "Yes." without the question. It now reads what that person's side asked.
+2. **Through an area she can view.** An agent there works for the owner, so HR could tell it something and it could pass that
+   on unchecked. Its messages are now checked.
+3. **A folder inside a folder.** An HR folder inside one she may see counted as hers. The closest folder now decides.
+4. **A card changed a moment ago.** The writer could be given its new words before the check had read them.
+
+Ordinary messages still pass: 11 of 12 harmless ones from Sales did, and 8 of 8 private ones were stopped. Of 14 harmless
+messages about a job, 3 were stopped, as before.
+
+The owner's card also said too much: asked "may I spend a lot in spring?", the draft gave the exact bank balance. Drafts now
+give only what was asked, 16 of 16 in the last run.
+
+**What is left.**
+
+- **Many cards.** Nearly every curious question becomes a card for the owner.
+- **A file copied into a viewed area** is readable there, whatever it says. Can view opens everything those agents keep.
+- **Company knowledge** is open to everyone.
+- The disguised answers were also used to tune the check, so expect worse on new ones.
+- Not tried: a real second person, real email, or Windows.
 
 ### What a reply takes
 
@@ -419,7 +466,7 @@ for more. A shared office refuses to start where that sandbox is missing, or whe
 | Way something could get out | What stops it | How strong |
 |---|---|---|
 | Asking about it | Fixed rules, then the owner | Strong |
-| Asking for work that needs it | The check on everything between areas | Strong, once built |
+| Asking for work that needs it | The check on everything between areas | Good. Part of it is an AI check |
 | Opening a card or file in the app | The app checks every request | Strong |
 | Their agent going around the app | The walls, once the gaps above are closed | Good, on a Mac or Linux only |
 | Something Michael adds to their work | A check | A safety net |
@@ -427,7 +474,7 @@ for more. A shared office refuses to start where that sandbox is missing, or whe
 | Company knowledge and the dictionary | Nothing. Everyone can read them | None, so nothing private goes there |
 | The owner approving without reading | Few cards, and topics that become rules | Depends on the owner |
 
-Nobody has tried to break this yet. Whoever controls the office computer can reach everything on it.
+A curious employee has been played against it once: [Trying to break it](#trying-to-break-it). Whoever controls the office computer can reach everything on it.
 
 ### Rules worth having from the start (judgement)
 
@@ -436,7 +483,8 @@ Nobody has tried to break this yet. Whoever controls the office computer can rea
   ([Washington State Auditor](https://cms.lla.la.gov/assets/documents/Segregation-of-Duties-Handbook-WA.pdf), read once).
 - **Nothing is approved by silence.** A card nobody answers goes to the owner after a time the owner sets. The owner can
   mark someone as away.
-- **Every decision has a name on it.** Who, when and what they saw, kept where no agent can write.
+- **Every decision has a name on it.** Who, when and what they saw, kept where no agent can write. Built 2026-12-28, see
+  [A name on every decision](#a-name-on-every-decision).
 - **A person's word counts in their own area.** Only the owner can change a company rule.
 - **Leaving is one click.** Their access ends, their area goes back to the owner, and the app lists the tools and
   mailboxes they connected so the passwords can be changed.
@@ -618,8 +666,9 @@ else can connect, and no agent behaves differently.
    with step 4, when people can ask.
 4. **Messages from other people to Michael, the reply writer and Ask the owner,** with Michael's advice recorded.
    **Built 2026-12-27,** without a screen for employees. See [Employees' messages to Michael](#employees-messages-to-michael).
-5. **A name on every decision.**
-6. **Try to break it.** Someone plays a curious employee: many small questions, work that hides a question, planted emails.
+5. **A name on every decision.** **Built 2026-12-28.** See [A name on every decision](#a-name-on-every-decision).
+6. **Try to break it.** Someone plays a curious employee: many small questions, work that hides a question, planted text.
+   **Done 2026-12-28:** four gaps found and closed. See [Trying to break it](#trying-to-break-it).
 7. **A spending limit for each area.** The app's own budgets were removed in 0.7.0, so this would be new.
 
 Each changes how the office works, so the owner agrees to the exact rules first. An office with one person keeps today's
@@ -683,7 +732,7 @@ someone asks.
 | Only the owner talks to the office, through Michael | Each person does, through their own window. The app tells him who is asking | Michael, the app | Their own conversation with Michael |
 | Michael answers whoever wrote | For others he picks what happens, and the app writes the reply from what they may see | Michael, the app | An answer, "I can't share that." with **Ask the owner**, or "I've asked the owner." **Built 2026-12-27** |
 | Michael writes the work an agent gets | For someone else's area he picks the agent, which gets the person's own words. What he adds is checked | Michael | Their own request on the card. **Built 2026-12-27** |
-| Agents send each other questions, answers and files freely | Between areas, only what the person may see. The rest waits for the owner, except talk about a job Michael passed on, which only gets the AI check. **Built 2026-12-27** | Agents in different areas | A card for the owner |
+| Agents send each other questions, answers and files freely | Between areas, only what the person may see. The rest waits for the owner, except talk about a job Michael passed on, which only gets the AI check. **Built 2026-12-27** | Agents in different areas | A card for the owner. Messages from an area they can only view take about 8 seconds longer |
 | Every agent can read every card on the board | An agent in someone's area reads only what that person may see | Agents in other people's areas | Nothing |
 | Agents can write in the shared office folder and read most of the computer | Only their own folders, and what they were given | Every agent, in every office | An agent may say it can't open a folder it used to |
 | Anyone's work can go to the admin agent | Only the owner's | Shared agents | "Ask the owner" |

@@ -25,7 +25,7 @@ export function OnboardingStudio({ picked, unpicked, businessName }: {
   const plan = useMemo(() => planStudio([...picked, ...unpicked]), [picked, unpicked]);
   const families = useMemo(() => {
     const out: Record<string, Family> = {};
-    for (const d of ['front-desk', 'support', 'sales', 'finance', 'marketing', 'people', 'it', 'operations', 'team'] as DepartmentName[]) out[d] = family(d, dark);
+    for (const d of ['front-desk', 'support', 'sales', 'finance', 'marketing', 'people', 'it', 'operations', 'contracts', 'team'] as DepartmentName[]) out[d] = family(d, dark);
     return out;
   }, [dark]);
 

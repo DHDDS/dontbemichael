@@ -175,11 +175,114 @@ function readWord(files: Record<string, Uint8Array>, escape = false): string {
         : /^word\/(header|footer)\d*\.xml$/.test(name) ? 2
           : -1;
   const shape: WordShape = { headings: wordHeadings(files['word/styles.xml']), ordered: wordListKinds(files['word/numbering.xml']) };
-  return Object.keys(files)
+  const edits: WordEdits = { changes: 0, shown: 0, comments: wordComments(files['word/comments.xml']) };
+  const parts = Object.keys(files)
     .filter((n) => order(n) >= 0)
     .sort((a, b) => order(a) - order(b) || a.localeCompare(b))
-    .map((n) => wordMarkdown(strFromU8(files[n]), shape, escape))
-    .join('\n\n');
+    .map((n) => wordMarkdown(markWordEdits(strFromU8(files[n]), edits), shape, escape));
+  // A comment nothing in the document points to still gets read.
+  for (const c of edits.comments.values()) parts.push(escape ? mdText(c) : c);
+  const count = (n: number, one: string) => (n ? [`${n} ${one}${n === 1 ? '' : 's'}`] : []);
+  const found = [...count(edits.changes, 'tracked change'), ...count(edits.shown + edits.comments.size, 'comment')].join(' and ');
+  return [...(found ? [`${EDIT_NOTE}${found}, marked in [brackets] where they were made. Tracked changes are proposals until someone accepts them.`] : []), ...parts].join('\n\n');
+}
+
+const EDIT_NOTE = 'This Word file has ';
+const OLD_FORMAT_NOTES = [
+  'This file has tracked changes that can\'t be marked here.',
+  'This is an old Word file (.doc). If it has tracked changes, they are not marked here.'
+];
+
+/** The document's own words, without the line this reader puts first when a
+ *  file was edited: the knowledge store takes a title from the first line. */
+export function withoutEditNote(text: string): string {
+  return (text.startsWith(EDIT_NOTE) && /^[^\n]*, marked in \[brackets\]/.test(text)) || OLD_FORMAT_NOTES.some((n) => text.startsWith(n))
+    ? text.slice(text.indexOf('\n') + 1).trimStart()
+    : text;
+}
+
+/** What a Word file's edits come to. `comments` holds the ones not shown yet. */
+type WordEdits = { changes: number; shown: number; comments: Map<string, string> };
+
+const byAuthor = (attrs: string): string => {
+  const who = oneLine(decodeXml(attr(attrs, 'w:author') ?? '')).slice(0, 80);
+  return who ? ` by ${who}` : '';
+};
+
+/** Comment id to its marked text. */
+function wordComments(part: Uint8Array | undefined): Map<string, string> {
+  const out = new Map<string, string>();
+  if (!part) return out;
+  for (const m of strFromU8(part).matchAll(/<w:comment\s([^>]*)>([\s\S]*?)<\/w:comment>/g)) {
+    const id = attr(m[1], 'w:id');
+    const text = m[2].split('</w:p>').map((p) => oneLine(wordRuns(p))).filter(Boolean).join(' ');
+    if (id !== null && text) out.set(id, `[comment${byAuthor(m[1])}: ${text}]`);
+  }
+  return out;
+}
+
+const CHANGE: Record<string, string> = { ins: 'added', del: 'deleted', moveFrom: 'moved away from here', moveTo: 'moved to here' };
+
+/** Tracked changes and comments written into the text where they were made.
+ *  Read plainly, a contract whose "capped at fees paid" was changed to
+ *  "unlimited" said "Liability is unlimited." with no sign of the edit (owner,
+ *  2026-12-27). Runs before paragraphs and tables are read, and adds only
+ *  `<w:t>` text, so marks land inside the right list item or cell. Changes to
+ *  formatting, and two paragraphs joined into one, are not marked. */
+function markWordEdits(source: string, edits: WordEdits): string {
+  // The old style of a paragraph whose style change is tracked is not its style.
+  const xml = source.replace(/<w:pPrChange\b[\s\S]*?<\/w:pPrChange>/g, '');
+  const say = (t: string) => `<w:t xml:space="preserve">${xmlText(t)}</w:t>`;
+  const changes: string[] = []; // the changes open here, outermost first
+  const rows: string[] = []; // per open table row, the change to the whole row
+  let mark = ''; // the mark open in the output
+  let out = '';
+  let at = 0;
+  const to = (next: string): void => {
+    if (next === mark) return;
+    if (mark) out += say(']');
+    if (next) { out += say(`[${next}: `); edits.changes += 1; }
+    mark = next;
+  };
+  const tags = /<w:(ins|del|moveFrom|moveTo)(?:\s([^>]*))?>|<\/w:(?:ins|del|moveFrom|moveTo)>|<w:trPr(?:\s[^>/]*)?>([\s\S]*?)<\/w:trPr>|<w:tr[\s>]|<\/w:tr>|<\/w:p>|<w:commentReference\s([^>]*)>|<w:(?:t|delText)(?:\s[^>]*)?>[^<]*<\/w:(?:t|delText)>|<w:tab\/>|<w:(?:br|cr)(?:\s[^>]*)?\/>/g;
+  for (const m of xml.matchAll(tags)) {
+    const tag = m[0];
+    out += xml.slice(at, m.index);
+    at = m.index + tag.length;
+    let kept = tag;
+    if (m[1]) {
+      // `<w:ins/>` alone marks a paragraph's end or a row, not text.
+      if (!tag.endsWith('/>')) changes.push(CHANGE[m[1]] + byAuthor(m[2] ?? ''));
+    } else if (/^<\/w:(?:ins|del|move)/.test(tag)) changes.pop();
+    else if (tag === '</w:p>') to('');
+    else if (tag === '</w:tr>') rows.pop();
+    else if (tag.startsWith('<w:trPr')) {
+      const row = m[3].match(/<w:(ins|del)(?:\s([^>]*))?\/?>/);
+      if (row && rows.length) rows[rows.length - 1] = CHANGE[row[1]] + byAuthor(row[2] ?? '');
+    } else if (tag.startsWith('<w:tr')) rows.push('');
+    else if (tag.startsWith('<w:commentReference')) {
+      const id = attr(m[4], 'w:id') ?? '';
+      const comment = edits.comments.get(id);
+      if (comment) {
+        to('');
+        kept = say(comment);
+        // Once each: a crafted file could point to one comment thousands of times.
+        edits.comments.delete(id);
+        edits.shown += 1;
+      }
+    } else {
+      const struck = tag.startsWith('<w:delText');
+      const row = rows[rows.length - 1];
+      // Word nests at most two: added by one person, then deleted by another.
+      const all = [...(row ? [row] : []), ...changes.slice(-2)];
+      if (struck && !all.some((c) => c.startsWith(CHANGE.del))) all.push(CHANGE.del);
+      to(all.filter((c, i) => c !== all[i - 1]).join(', then '));
+      if (struck) kept = tag.replace(/w:delText/g, 'w:t');
+    }
+    out += kept;
+  }
+  to('');
+  return out + xml.slice(at);
 }
 
 /** What turns Word paragraphs into markdown: a style's heading level, and
@@ -308,8 +411,8 @@ function wordTable(xml: string, escape = false): string {
 }
 
 /** A paragraph's text, keeping tabs and line breaks. `<w:t>` is a run of text;
- *  `<w:tab w:val=...>` (a tab STOP, not a tab character) and `<w:delText>`
- *  (tracked deletions) never match. */
+ *  `<w:tab w:val=...>` (a tab STOP, not a tab character) never matches.
+ *  Tracked deletions are marked before this reads them (markWordEdits). */
 function wordRuns(p: string, escape = false): string {
   let line = '';
   for (const m of p.matchAll(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>|<w:tab\/>|<w:(?:br|cr)(?:\s[^>]*)?\/>/g)) {
@@ -588,7 +691,24 @@ async function readWithTextutil(srcPath: string, ext: string): Promise<DocExtrac
   }
   const text = tidy(out);
   if (!text) return { kind: 'unreadable', reason: 'This file has no text in it to read.' };
-  return { kind: 'text', text, extractor: 'textutil@1', modality: 'doc', mime: ownValue(MIME, ext) ?? 'text/plain' };
+  return { kind: 'text', text: oldFormatNote(srcPath, ext) + text, extractor: 'textutil@1', modality: 'doc', mime: ownValue(MIME, ext) ?? 'text/plain' };
+}
+
+/** textutil prints deleted words as if they were still there, so an edited RTF
+ *  or OpenDocument file says so first. An old .doc keeps its edits in a binary
+ *  form this can't check, so it only says they would not show. */
+function oldFormatNote(srcPath: string, ext: string): string {
+  const advice = 'Deleted words may read as if they were still there. Save it as Word (.docx) and read that instead.\n\n';
+  if (ext === 'doc') return `${OLD_FORMAT_NOTES[1]} ${advice}`;
+  let edited = false;
+  try {
+    if (ext === 'rtf') edited = /\\(?:deleted|revised)(?![a-z0])/.test(readFileSync(srcPath, 'latin1'));
+    if (ext === 'odt') {
+      const content = unzipSync(new Uint8Array(readFileSync(srcPath)), { filter: (f) => f.name === 'content.xml' && f.originalSize <= MAX_ENTRY_BYTES })['content.xml'];
+      edited = !!content && strFromU8(content).includes('<text:changed-region');
+    }
+  } catch { /* textutil read it; only the check failed */ }
+  return edited ? `${OLD_FORMAT_NOTES[0]} ${advice}` : '';
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────

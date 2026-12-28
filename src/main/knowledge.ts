@@ -13,7 +13,7 @@ import { app } from 'electron';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { officeDataPath, readConfig } from './config';
-import { extractDocumentText, type DocExtraction } from './docText';
+import { extractDocumentText, withoutEditNote, type DocExtraction } from './docText';
 import { extractDocumentTextApart } from './docTextProcess';
 
 // Pure-JS core, copied to out/main at build and shipped
@@ -47,6 +47,7 @@ interface KgCore {
   reindex(root: string, docId: string, input: { text?: string; bytes?: number; extractor?: string }): KgMeta | null;
   docFile(root: string, docId: string): { path: string; kind: 'original' | 'text'; meta: KgMeta } | null;
   extractText(input: { srcPath?: string; modality?: string; title?: string; caption?: string | null; tags?: string[]; source?: string }): { text?: string; extractor?: string };
+  deriveTitle(text: string): string;
   stats(root: string): { docCount: number; chunkCount: number; byModality: Record<string, number> };
 }
 
@@ -172,7 +173,7 @@ export class KnowledgeManager {
     if (ex.kind === 'unreadable') throw new Error(ex.reason);
     if (ex.kind === 'text') {
       return core.ingest(this.root(), {
-        srcPath, ...opts, text: ex.text, modality: ex.modality, extractor: ex.extractor, mime: ex.mime
+        srcPath, ...opts, title: opts.title || core.deriveTitle(withoutEditNote(ex.text)), text: ex.text, modality: ex.modality, extractor: ex.extractor, mime: ex.mime
       });
     }
     return core.ingest(this.root(), { srcPath, ...opts });

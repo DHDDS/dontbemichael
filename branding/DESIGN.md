@@ -244,7 +244,7 @@ same in both themes: Michael's World's Best Boss mug (on ink in both themes), Pa
 palette, Erin's balloon, Dwight's beet, Jim's tuna can, Stanley's pretzel, Phyllis's
 knitting, Andy's banjo, Ryan's rocket, Oscar's calculator, Angela's cat, Kevin's chili
 pot, Toby's island palm, Kelly's phone, Nick's router, Sadiq's lock, Creed's sprout,
-Meredith's party hat, Darryl's music note (owner, 2026-10-03: the letter added nothing),
+Meredith's party hat, Darryl's music note, Gabe's sun (owner, 2026-10-03: the letter added nothing),
 and Pete's magnifier over a globe for the Research member, its own face that no hire takes
 (owner, third ship D4).
 Someone with no known character keeps their initial. One component draws them all
@@ -252,7 +252,7 @@ Someone with no known character keeps their initial. One component draws them al
 
 **Department icons.** One line icon per job function, stroked in `acc`: front desk tray,
 support headset, sales trend arrow, finance coins, marketing megaphone, people pair, IT
-monitor with code, operations box, team sparkle. They sit in the department tab (§7.14).
+monitor with code, operations box, contracts signed page, team sparkle. They sit in the department tab (§7.14).
 
 | Department | Roles today | `l` | `m` | `d` | `acc` |
 |---|---|---|---|---|---|
@@ -264,6 +264,7 @@ monitor with code, operations box, team sparkle. They sit in the department tab 
 | `people` | HR Manager | `#EFE6FC` | `#D6C5F4` | `#C1AAEA` | `#8A63E0` |
 | `it` | IT Engineer, IT Security | `#E0E6F7` | `#BAC5E8` | `#9DABDA` | `#5468C4` |
 | `operations` | Supply Chain, Inventory & Shipping, Quality Control | `#D5F3F4` | `#A9E3E5` | `#86D2D5` | `#169BA3` |
+| `contracts` | Contracts & Compliance | `#EAF3D3` | `#CFE3A0` | `#B5D07C` | `#7A9A1F` |
 | `team` | A new job written in the hire wizard | `#EDEBF6` | `#D8D5EA` | `#C4C0DE` | `#6C6884` |
 | `manager` | Michael | glass (§8.4) | | | `#6C5CE7` |
 
@@ -285,6 +286,7 @@ app and chose white cards with the department row instead (2026-11-05).
 | `people` | `#F7F3FE` | `#2F2743` |
 | `it` | `#F0F3FB` | `#282C43` |
 | `operations` | `#EAF9FA` | `#283943` |
+| `contracts` | `#F5F9E9` | `#353A30` |
 | `team` | `#F6F5FB` | `#2B2743` |
 
 Three washes sit close (it and team, support and it, people and team, ΔE 2 to 3); on the
@@ -2109,10 +2111,10 @@ someone still clocking in.
 - Departments, not seats. Each department has one pod holding up to 4 desks (1: single
   desk; 2: side by side; 3 and 4: a 2 × 2 cluster). A fifth person in a department opens a
   second pod for it.
-- Up to 9 department pods sit on a ring around Michael's pod, each department in the same
+- Up to 10 department pods sit on a ring around Michael's pod, each department in the same
   slot every day (front desk, marketing, support, sales, finance, IT, people, then
   operations front left and the team pod front, its card toward Michael; owner,
-  2026-10-03). A second pod for a busy department takes any free slot.
+  2026-10-03; contracts front left of Michael, 2026-12-28). A second pod for a busy department takes any free slot.
 - The mail corner (owner, 2026-12-16, `docs/designs/mailbox-corner-seat.md`): whoever holds
   the first spot in the channel row (§8.7) sits in the far left slot, where that row
   starts. Their pod swaps spots with the pod that sat there; nobody else moves. Worked out

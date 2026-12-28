@@ -552,7 +552,8 @@
       "sadiq": "IT Security",
       "creed": "Quality Control",
       "meredith": "Supply Chain",
-      "darryl": "Warehouse"
+      "darryl": "Warehouse",
+      "gabe": "Contracts"
     },
     "wizard": {
       "steps": "Hiring steps",
@@ -2051,6 +2052,7 @@
       "people": "HR",
       "it": "IT",
       "operations": "Operations",
+      "contracts": "Contracts",
       "team": "Team"
     },
     "welcome": "Welcome, {{name}}"
@@ -3101,7 +3103,11 @@
       "reference_customers": "Who are our referenceable customers for marketing content",
       "owed_where": "Where we keep who owes us and whom we owe",
       "client_work": "Where client work and projects are tracked",
-      "ordering": "How we order from suppliers, and where the supplier list is kept"
+      "ordering": "How we order from suppliers, and where the supplier list is kept",
+      "contract_terms": "The contract terms we accept, and the ones we refuse",
+      "agreements": "Where signed agreements are kept",
+      "selling_places": "The states and countries we sell in",
+      "lawyer": "Who our lawyer is, and what they have already checked"
     },
     "short": {
       "offer": "what we sell",
@@ -3129,7 +3135,11 @@
       "access": "how access is handled",
       "suppliers": "suppliers",
       "stock": "where stock is tracked",
-      "shipping": "how orders are delivered"
+      "shipping": "how orders are delivered",
+      "contract_terms": "contract terms",
+      "agreements": "where agreements are kept",
+      "selling_places": "where we sell",
+      "lawyer": "our lawyer"
     },
     "job": {
       "sales": "Sales",
@@ -3139,7 +3149,8 @@
       "front-desk": "Front desk and admin",
       "people": "People",
       "it": "IT",
-      "operations": "Operations"
+      "operations": "Operations",
+      "contracts": "Contracts and compliance"
     },
     "card": {
       "needs": "needs this",

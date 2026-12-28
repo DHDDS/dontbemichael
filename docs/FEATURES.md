@@ -50,7 +50,8 @@ moving, and brings you only the decisions that need you.
   member who asked, and your answer goes only to Michael.
 - A file Michael names in a reply, an Ask me card or a task shows as a chip. Markdown, text, JSON,
   CSV and pictures open in an office tab beside Pulse and refresh when the file
-  changes; Word files show in a tab with their headings, lists and tables, and Excel, PowerPoint
+  changes; Word files show in a tab with their headings, lists and tables, and with tracked
+  changes and comments marked where they were made, with who made them. Excel, PowerPoint
   and PDF files show their words, each with Open in app for the file itself. Only files in the
   office and team folders open. A team folder named on a card opens that folder. Any full path
   is a chip, whatever its ending; patches, logs and code files read as text in a tab.
@@ -148,6 +149,12 @@ moving, and brings you only the decisions that need you.
   preview says so and you can explain how they split it: the app writes the handoff Michael routes
   by ("technical questions go to Nick") and shows it on the teammate's side. A change that adds
   tracking asks where the numbers live when the job doesn't say.
+- Contracts & Compliance is a job every kind of business can hire. It explains an agreement before
+  you sign and shows what differs from your terms, keeps your terms of service, privacy, cookie and
+  refund policies true to what you really do, and warns before a license, permit or insurance runs
+  out. Each kind of business has its own version, from alcohol permits to who owns a contractor's
+  code. It is not a lawyer and says so on its work: it signs and publishes nothing, never says you
+  are compliant, and gets the papers ready when a matter needs a real lawyer.
 - A new hire's one time first job is a card Michael hands out, not a line in their work style.
 - Every hire gets its own private folder and starts working.
 - Delete a team member for good from the Danger zone in Edit agent: they stop, their schedules

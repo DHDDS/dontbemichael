@@ -36,6 +36,7 @@ test.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
 const { writeConfig } = loadTs('src/main/config.ts');
 const { KnowledgeManager } = loadTs('src/main/knowledge.ts');
+const { extractDocumentText } = loadTs('src/main/docText.ts');
 
 const kgRoot = path.join(tmp, 'kg');
 writeConfig({ knowledgeGraph: { enabled: true, rootPath: kgRoot } });
@@ -61,6 +62,19 @@ test('a Word file is stored as its words, with the converter recorded', async ()
   assert.deepEqual(r.meta.tags, ['menu']);
   const hits = km.search('satay peanut');
   assert.equal(hits[0]?.docId, r.docId, 'an agent\'s search finds the words inside the file');
+});
+
+test('an edited Word file keeps its own title, and a search shows the change marked', async () => {
+  // Value: protects=an edited contract is listed by its own first line and its deleted terms are never found as live ones; fails_when=the "has tracked changes" line becomes the title, or the mark is lost on the way into the store; why_new=that line comes first in the text (2026-12-28); seam=real docx through ingestRead
+  const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
+  const src = write('lease.docx', Buffer.from(zipSync({
+    'word/document.xml': strToU8(`<w:document ${W}><w:body><w:p><w:r><w:t>Shop lease</w:t></w:r></w:p><w:p><w:r><w:t xml:space="preserve">Deposit: </w:t></w:r><w:del w:id="1" w:author="Dana"><w:r><w:delText>refundable</w:delText></w:r></w:del></w:p></w:body></w:document>`)
+  })));
+  // Read by the source, not a build in out/ that may be older than it.
+  const r = km.ingestRead(src, await extractDocumentText(src));
+  assert.equal(r.meta.title, 'Shop lease');
+  const hit = km.search('refundable deposit').find((h) => h.docId === r.docId);
+  assert.match(JSON.stringify(hit), /\[deleted by Dana: refundable\]/);
 });
 
 test('a file that can\'t be read is refused with the plain reason, and nothing is stored', async () => {

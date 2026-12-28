@@ -112,7 +112,8 @@ export const CHARACTER_CARD: Readonly<Record<string, string>> = {
   sadiq: 'sadiq',
   creed: 'creed',
   meredith: 'meredith',
-  darryl: 'darryl'
+  darryl: 'darryl',
+  gabe: 'gabe'
 };
 
 export interface Business { name?: string; city?: string }

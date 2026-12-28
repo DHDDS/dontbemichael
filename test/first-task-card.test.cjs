@@ -26,12 +26,12 @@ const { parseStarterSchedule } = loadTs('src/shared/starterJobs.ts');
 test('one-time first tasks are cards; recurring ones are scheduled jobs; waiting ones are gone', () => {
   // Value: protects=each kind of first task lands where it works (D1 table); fails_when=a one-time task is lost, a recurring one has no schedule, or a Kelly still waits on a first question; why_new=new; seam=none
   const withCard = (n) => pack(n).agents.filter((a) => a.firstTask).map((a) => a.id).sort();
-  assert.deepEqual(withCard('saas-consulting'), ['creed', 'darryl', 'dwight', 'meredith', 'nick', 'pam', 'ryan', 'sadiq', 'toby']);
-  assert.deepEqual(withCard('home-services'), ['creed', 'darryl', 'dwight', 'meredith', 'nick', 'pam', 'ryan', 'sadiq', 'toby']);
-  assert.deepEqual(withCard('pro-services'), ['creed', 'darryl', 'dwight', 'meredith', 'nick', 'pam', 'sadiq', 'toby']);
-  assert.deepEqual(withCard('restaurant-food'), ['creed', 'darryl', 'dwight', 'meredith', 'nick', 'pam', 'sadiq', 'toby']);
-  assert.deepEqual(withCard('retail-shop'), ['creed', 'darryl', 'dwight', 'meredith', 'nick', 'pam', 'sadiq', 'toby']);
-  assert.deepEqual(withCard('core'), []);
+  assert.deepEqual(withCard('saas-consulting'), ['creed', 'darryl', 'dwight', 'gabe', 'meredith', 'nick', 'pam', 'ryan', 'sadiq', 'toby']);
+  assert.deepEqual(withCard('home-services'), ['creed', 'darryl', 'dwight', 'gabe', 'meredith', 'nick', 'pam', 'ryan', 'sadiq', 'toby']);
+  assert.deepEqual(withCard('pro-services'), ['creed', 'darryl', 'dwight', 'gabe', 'meredith', 'nick', 'pam', 'sadiq', 'toby']);
+  assert.deepEqual(withCard('restaurant-food'), ['creed', 'darryl', 'dwight', 'gabe', 'meredith', 'nick', 'pam', 'sadiq', 'toby']);
+  assert.deepEqual(withCard('retail-shop'), ['creed', 'darryl', 'dwight', 'gabe', 'meredith', 'nick', 'pam', 'sadiq', 'toby']);
+  assert.deepEqual(withCard('core'), ['gabe']);
   for (const n of PACKS) {
     const p = pack(n);
     for (const id of ['kelly', 'oscar']) assert.equal(p.agents.find((a) => a.id === id)?.firstTask, undefined, `${n}/${id}`);

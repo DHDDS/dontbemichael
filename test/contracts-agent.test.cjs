@@ -125,3 +125,10 @@ test('Settings, People knows every department, Contracts included', () => {
   assert.match(src, /const deptOf = \(dept\?: string\): OfficeDepartment => \(dept && dept in departments \?/);
   assert.doesNotMatch(src, /new Set<OfficeDepartment>\(\[/, 'no list of its own');
 });
+
+test('with nobody for legal paperwork, Michael recommends adding this member first', () => {
+  // Value: protects=the owner hears of the right hire when a contract, policy, permit or legal letter comes up (owner, 2026-12-28); fails_when=he sees only the title and hands it to the front desk; why_new=he did that in 2 of 5 tries; seam=none
+  const { NO_FIT_OPTIONS } = loadTs('src/main/hive.ts');
+  assert.match(NO_FIT_OPTIONS, /Contracts & Compliance \(dbm:hire\/gabe\)/);
+  assert.match(NO_FIT_OPTIONS, /agreement or lease to review, a website policy or terms, a business license, permit or insurance date, or a letter from a lawyer or the government, recommend adding Contracts & Compliance, even for one job/);
+});

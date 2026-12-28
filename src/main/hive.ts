@@ -7360,8 +7360,10 @@ const NO_FIT_CAST = Object.entries(OFFICE_ROLES)
 /** The choices Michael offers when no member's role covers a job, in both his
  *  prompts (owner, CEO review D5 and eng E3, 2026-11-07): he never offers to
  *  do the work himself while a worker member exists. Recurring work given to a
- *  member is a job change the owner makes in Edit agent. */
-export const NO_FIT_OPTIONS = `give it to an existing team member (name them; for work that recurs, such as keeping a record or a standing job, that also changes their job, which the owner approves on the job change ask you raise once they answer); add a team member for it (name the role and link it as [Add <role>](dbm:hire/<card>), the card from these: ${NO_FIT_CAST}; for a role not listed, dbm:hire alone); or drop it`;
+ *  member is a job change the owner makes in Edit agent. Legal paperwork names
+ *  its role (owner, 2026-12-28): from the title alone he gave a privacy policy
+ *  and a law firm's letter to the front desk. */
+export const NO_FIT_OPTIONS = `give it to an existing team member (name them; for work that recurs, such as keeping a record or a standing job, that also changes their job, which the owner approves on the job change ask you raise once they answer); add a team member for it (name the role and link it as [Add <role>](dbm:hire/<card>), the card from these: ${NO_FIT_CAST}; for a role not listed, dbm:hire alone); or drop it. When the job is an agreement or lease to review, a website policy or terms, a business license, permit or insurance date, or a letter from a lawyer or the government, recommend adding ${OFFICE_ROLES.gabe.role}, even for one job, because that is what the role is for`;
 
 /** After the owner gives standing work to a member, the member's job has to
  *  say so, or a restarted Michael routes by the old job (owner, 2026-12-10,

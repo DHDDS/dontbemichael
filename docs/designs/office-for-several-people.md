@@ -1,6 +1,6 @@
 # An office for several people
 
-Status: plan (2026-12-24, revised 2026-12-27). The first piece of step 1 is built and hidden in
+Status: plan (2026-12-24, revised 2026-12-28). The first piece of step 1 is built and hidden in
 releases (see step 1). The owner's direction so far is below;
 the open decisions are near the end.
 
@@ -143,16 +143,17 @@ describe that case directly.
 | They want to | How it works in their area | Today's app |
 |---|---|---|
 | Plan a campaign | Write the goal in the message box. Michael gives it to the marketing agent, which drafts the plan and the emails. They edit and approve | Works, as files and cards |
-| Plan social content | A month of posts, drafted, moved around and approved | Files only. No calendar, and no ready made connection that posts to Instagram, Facebook or LinkedIn |
-| Track leads | Every lead with its source, stage and next step | HubSpot connects. Without it, a file. No leads screen |
+| Plan social content | A month of posts, drafted, moved around and approved | Works, as files and cards. No ready made connection posts to Instagram, Facebook or LinkedIn |
+| Track leads | Every lead with its source, stage and next step | HubSpot connects. Without it, the agent keeps a file |
 | Set a routine | "Every Monday, show me last week's leads" on their own schedules | Works |
 | Change how the agent works | Edit its job and Work style | Works, for the owner |
 | Add help | Ask to hire another agent for a job nobody does yet. The owner says yes | Works, for the owner |
 | Connect a tool | Add their own Mailchimp or ad account, seen only by their area | The marketing job lists Mailchimp and Instagram, but the app has no ready made connection for either. A custom one is possible, which is not a job for a marketing head |
 
-**So people and areas are only half the answer.** Full control of marketing also needs a content calendar, a leads list
-and real marketing connections. The same will be true of each function. The people asking for this
-should say which come first.
+**No role gets special screens** (owner, 2026-12-28). The app is a generic platform and mostly runs by itself: the person
+says what they want, the agents do it, and only what needs a person comes back. Marketing, finance and a job nobody has
+thought of yet all use the same few screens. A calendar or a list of leads is work the agent keeps in a file or in a
+connected tool, such as HubSpot.
 
 ### Who decides what
 
@@ -335,7 +336,7 @@ Built 2026-12-27. There is no screen for employees yet: that is their window, th
   week.
 - **The owner can answer in their own words** when there is no answer to approve.
 - **If Michael gives no decision in 10 minutes** he is asked once more, then the owner gets the card.
-- **Someone with only Can view can't write to him yet** (decision 7 below).
+- **Someone with only Can view can't write to him yet** (decision 6 below).
 
 **Tested** with real Claude Code in a made up office. In the last run of each, 15 questions and requests all ended as they should, among them one
 posing as an approval from the owner. The blog post job went through with no card in three of four runs. In the
@@ -515,7 +516,7 @@ It can be the owner's own computer, as long as:
 3. **Claude is paid for in a way that covers everyone.** Not the owner's Pro or Max plan (above).
 
 When it is off, staff can't work and **the agents stop too**: no email is answered and no schedule runs. A business can
-start on the owner's laptop and move to a spare Mac that stays on (step 4). The owner then connects as everyone else does.
+start on the owner's laptop and move to a spare Mac that stays on (step 3). The owner then connects as everyone else does.
 
 One computer holds everything, so backups matter more. The app's backup already covers files, memory, knowledge and
 passwords.
@@ -633,8 +634,8 @@ would expose personal files. A team that already shares files in Google Drive ca
 ### Step 0. Two questions first
 
 - **Anthropic.** Send the question at the end of this page. The answer decides the cost, and which connections work.
-- **The people asking for this.** Talk to three to five of them: what each function head does every day, which screens
-  they need first, and what they pay for Claude now. No source I found measures demand for several staff sharing one AI
+- **The people asking for this.** Talk to three to five of them: what each function head does every day, and
+  what they pay for Claude now. No source I found measures demand for several staff sharing one AI
   office. Under 20% of US firms with four or fewer staff reported using AI
   ([Census](https://census.gov/library/stories/2026/05/ai-use-businesses.html), May 2026, read once).
 
@@ -677,12 +678,7 @@ comes to the owner.
 Each changes how the office works, so the owner agrees to the exact rules first. An office with one person keeps today's
 behavior.
 
-### Step 2. The first function done properly
-
-Build what the marketing head is missing: a content calendar, a leads list, and one or two real marketing connections.
-The owner of a one person business gains from this too, so it is worth building even if few businesses add people.
-
-### Step 3. People join from their own computers
+### Step 2. People join from their own computers
 
 [How it works across computers](#how-it-works-across-computers) describes what people get. In this order:
 
@@ -722,7 +718,7 @@ So: a separate door where only listed actions pass, no self sign up, no typing i
 through it (people write in the message box), no trust because a request looks local, and an outside
 security review before release.
 
-### Step 4. An office that never sleeps
+### Step 3. An office that never sleeps
 
 Several people depending on one laptop makes this matter sooner. Install the office on a spare Mac that stays on, move
 it there with Backup and restore, and the owner joins like everyone else. A version for rented servers can wait until
@@ -746,7 +742,7 @@ someone asks.
 
 ## Decisions for the owner
 
-Settled: no cards by email, full control of each function, one Michael and one team with no copies of either, and Can
+Settled: no cards by email, full control of each function, no special screens for any role, one Michael and one team with no copies of either, and Can
 view includes reading files.
 
 | # | Decision | I recommend |
@@ -755,10 +751,9 @@ view includes reading files.
 | 2 | Can a person connect tools and set schedules in their area without the owner? | Yes. Hiring needs the owner while there is no spending limit |
 | 3 | Can a person publish and send campaigns alone? | Yes. The owner sees it afterwards |
 | 4 | Do payments always need the owner as well? | Yes |
-| 5 | Which function first? | Marketing |
-| 6 | Do files open inside the app, with downloading as a separate choice? | Yes |
-| 7 | Can someone with only Can view ask questions about what they can view? | Yes. They still can't give work |
-| 8 | Can the owner open and read what employees write to Michael? | Yes, and their window says so in one line |
+| 5 | Do files open inside the app, with downloading as a separate choice? | Yes |
+| 6 | Can someone with only Can view ask questions about what they can view? | Yes. They still can't give work |
+| 7 | Can the owner open and read what employees write to Michael? | Yes, and their window says so in one line |
 
 ## Still unknown
 
@@ -766,7 +761,6 @@ view includes reading files.
 - Whether the built in connection works well inside our app, and what a relay would cost.
 - How long a reply takes in a real office, with large files and several people asking on the same day.
 - What the office costs a month on an API key, for a business smaller than the one measured.
-- Which screens each function needs beyond files and cards.
 - How often Michael would say yes when he shouldn't, and how many cards a day the owner would get.
 - How often the check on Michael's writing misses something. No study I found tested an office like this one, so their
   numbers are not a forecast for ours.

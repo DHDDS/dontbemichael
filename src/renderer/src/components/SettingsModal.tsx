@@ -12,7 +12,8 @@ import { agentModels, type HarnessConfig } from '@/store/config';
 import { useStore } from '@/store/store';
 import { clearLocalState, restoreLocalState, snapshotLocalState } from '@/store/localState';
 import { plainReasonKey } from '@/store/plainReason';
-import { SHOW_GOOGLE, SHOW_MAILBOXES, SHOW_SIMPLE_MODE_SWITCH, SHOW_WHATSAPP } from '@shared/buildFeatures';
+import { SHOW_GOOGLE, SHOW_MAILBOXES, SHOW_PEOPLE, SHOW_SIMPLE_MODE_SWITCH, SHOW_WHATSAPP } from '@shared/buildFeatures';
+import { PeopleSettings } from './PeopleSettings';
 import { InfoTip } from './InfoTip';
 import { OfficeGuardNotice, type OfficeGuard } from './OfficeGuardNotice';
 import { YourBusinesses } from './YourBusinesses';
@@ -70,13 +71,16 @@ const group: CSSProperties = { ...panelStyle, gap: 10 };
 
 // Agents & Models and Autonomy & Budgets are one Agents tab (owner, 2026-10-01):
 // the model agents run on, how much they do alone and the limits that stop them.
-export type Section = 'General' | 'Company profile' | 'Prerequisites' | 'Agents' | 'Connections' | 'Research & privacy' | 'Memory & Knowledge';
+export type Section = 'General' | 'Company profile' | 'People' | 'Prerequisites' | 'Agents' | 'Connections' | 'Research & privacy' | 'Memory & Knowledge';
 const VISIBLE_SECTIONS: Section[] = ['General', 'Company profile', 'Prerequisites', 'Agents', 'Connections', 'Research & privacy', 'Memory & Knowledge'];
+// People and areas: in a dev run only until people can join (buildFeatures.ts).
+if (SHOW_PEOPLE || import.meta.hot) VISIBLE_SECTIONS.splice(2, 0, 'People');
 /** i18n key for each nav section's label — the Section values themselves stay
  *  as stable identifiers (tab state, deep links). */
 const NAV_SECTION_KEYS: Record<Section, string> = {
   'General': 'settings.nav.general',
   'Company profile': 'settings.nav.companyProfile',
+  'People': 'settings.nav.people',
   'Prerequisites': 'settings.nav.prerequisites',
   'Agents': 'settings.nav.agents',
   'Connections': 'settings.nav.connections',
@@ -206,8 +210,11 @@ export function SettingsModal({ config, onClose, initialSection, place }: Settin
     setCompanyDraft(next);
     setSaveNote('');
   };
-  /** Staged controls and the company profile share the close guard. */
-  const dirty = Object.keys(pending).length > 0 || companyProfileDirty;
+  // The form open in People, if it was changed: saved by its own Save or the footer's.
+  const [peopleChanged, setPeopleChanged] = useState(false);
+  const savePeople = useRef<(() => Promise<boolean>) | null>(null);
+  /** Staged controls, the company profile and an open People form share the close guard. */
+  const dirty = Object.keys(pending).length > 0 || companyProfileDirty || peopleChanged;
   const stage = (patch: Partial<HarnessConfig>): void =>
     setPending((prev) => ({ ...prev, ...patch }));
 
@@ -267,6 +274,8 @@ export function SettingsModal({ config, onClose, initialSection, place }: Settin
   const saveAll = async (): Promise<void> => {
     setSaveBusy(true); setSaveNote('');
     try {
+      // Refused, the form says why; nothing else is called saved over it.
+      if (savePeople.current && !(await savePeople.current())) return;
       const patch: Partial<HarnessConfig> = {
         ...planPricePatch(),
         ...pending
@@ -654,7 +663,11 @@ export function SettingsModal({ config, onClose, initialSection, place }: Settin
                       <button
                         key={section}
                         type="button"
-                        onClick={() => { setActiveSection(section); setGroupFocus(null); }}
+                        onClick={() => {
+                          // A People form goes with its section; the rest is kept.
+                          if (peopleChanged && section !== activeSection && !window.confirm(t('people.leave'))) return;
+                          setActiveSection(section); setGroupFocus(null);
+                        }}
                         aria-current={active ? 'page' : undefined}
                         style={{
                           display: 'block', width: '100%', textAlign: 'start',
@@ -1051,6 +1064,8 @@ export function SettingsModal({ config, onClose, initialSection, place }: Settin
                       onPublicTermsChange={(next) => stage({ researchPublic: next } as Partial<HarnessConfig>)}
                     />
                   )}
+
+                  {activeSection === 'People' && <PeopleSettings draft={{ save: savePeople, setChanged: setPeopleChanged }} />}
 
                   {activeSection === 'Connections' && (
                     <>

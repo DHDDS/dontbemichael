@@ -89,13 +89,14 @@ const handlerCode = ts.transpileModule(
   { compilerOptions: { target: ts.ScriptTarget.ES2022 } }
 ).outputText;
 
-function profileSettings(write = async () => {}, readConfig) {
+function profileSettings(write = async () => {}, readConfig, people) {
   const config = { businessName: 'Original Bakery', businessCity: 'Old City', companyProfile: { ceo: 'Ana' } };
   const initial = { name: config.businessName, profile: cleanCompanyProfile(config.companyProfile) };
   const state = { draft: initial, saved: initial, pending: {}, note: '', busy: false, closed: 0, confirms: 0 };
   const writes = [];
   const render = () => {
     const deps = {
+      peopleChanged: !!people, savePeople: { current: people ?? null },
       companyDraft: state.draft, savedCompanyDraft: state.saved, pending: state.pending,
       config, cleanCompanyProfile, cityLine, mergeEditedProfile,
       setCompanyDraft: (next) => { state.draft = next; },
@@ -198,6 +199,21 @@ test('finishing a save keeps a newer profile edit dirty and ready to save', asyn
   app.render().requestClose();
   assert.equal(app.state.confirms, 1);
   assert.equal(app.state.closed, 0);
+});
+
+test('an open People form asks before Close, and the footer Save saves it or stays unsaved', async () => {
+  let ok = false;
+  const app = profileSettings(undefined, undefined, async () => ok);
+  assert.equal(app.render().dirty, true);
+  app.render().requestClose();
+  assert.deepEqual([app.state.confirms, app.state.closed], [1, 0]);
+  await app.render().saveAll();
+  assert.deepEqual(app.writes, [], 'a refused form is not called saved');
+  assert.deepEqual([app.state.note, app.state.busy], ['', false]);
+  ok = true;
+  await app.render().saveAll();
+  assert.equal(app.state.note, 'settings.saved');
+  assert.match(MODAL, /if \(peopleChanged && section !== activeSection && !window\.confirm\(/, 'another section asks too');
 });
 
 // --- the deliberate exception -----------------------------------------------

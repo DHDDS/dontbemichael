@@ -36,11 +36,14 @@ test('a member\'s shell reads its own hive folder and no one else\'s, nor the hi
   // Value: protects=a teammate's notes can't be read by cat or grep in a shell; fails_when=the sandbox leaves agents/ or .git open, or closes the member's own folder; why_new=memory privacy; seam=none
   const base = { sandbox: { denyWrite: [], denyRead: ['/a'], allowRead: [] }, deny: ['Read(/b)'], sandboxOnly: true };
   const w = F.withMemberWall(base, '/h/hive', 'pam', ['god', 'pam', 'jim']);
-  assert.deepEqual(w.sandbox.denyRead, ['/a', '/h/hive/agents', '/h/hive/.git']);
+  assert.deepEqual(w.sandbox.denyRead, ['/a', '/h/hive/agents', '/h/hive/.git', '/h/hive/backups']);
   assert.deepEqual(w.sandbox.allowRead, ['/h/hive/agents/pam']);
-  for (const d of ['/h/hive/.git', '/h/hive/agents/god', '/h/hive/agents/jim']) assert.ok(w.deny.some((r) => r.includes(d)), d);
+  for (const d of ['/h/hive/.git', '/h/hive/backups', '/h/hive/agents/god', '/h/hive/agents/jim']) assert.ok(w.deny.some((r) => r.includes(d)), d);
   assert.ok(!w.deny.some((r) => r.includes('/h/hive/agents/pam')), 'its own folder stays open to its file tools');
-  const god = F.withMemberWall(base, '/h/hive', 'god', ['god', 'pam']);
+  const closed = ['/h/hive/agents/god', '/h/hive/agents/jim', '/h/hive/.git', '/h/hive/backups', '/h/hive/board.md', '/h/hive/tasks.json', '/h/hive/registry.json'];
+  assert.deepEqual(w.sandbox.denyWrite, closed, 'nor writes them, even from a work folder that holds the hive');
+  const god = F.withMemberWall(base, '/h/hive', 'god', ['god', 'pam'], true);
+  assert.deepEqual(god.sandbox.denyWrite, [], 'Michael still writes the board and the task list');
   assert.deepEqual(god.sandbox.allowRead, ['/h/hive/agents/god'], 'Michael too: only his own');
   assert.ok(god.deny.some((r) => r.includes('/h/hive/agents/pam')));
   assert.equal(F.withMemberWall(base, '', 'pam', ['god']), base, 'no hive, nothing to wall');

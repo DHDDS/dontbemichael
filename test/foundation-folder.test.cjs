@@ -146,8 +146,11 @@ test('a granted member reads the named folder in the business folder but never w
   }
   // The hook judges a link's real file too: the grant is the real folder.
   const hooks = read('src/main/hooks.ts');
-  assert.match(hooks, /readFolders: me\.isGod \? \[\] : \(this\.readFoldersOf\?\.\(agentId\) \?\? \[\]\)/);
-  assert.match(read('src/main/index.ts'), /readFolders: opts\.hive!\.isGod \? \[\] : foundationReadFolders\(opts\.hive!\.id\)/);
+  assert.match(hooks, /readFolders: this\.readFoldersOf\?\.\(agentId\) \?\? \[\]/);
+  assert.match(read('src/main/index.ts'), /readFolders: foundationReadFolders\(opts\.hive!\.id\)/);
+  // Michael reads every named folder, now that the home folder is closed to him
+  // too (owner, 2026-12-27).
+  assert.match(read('src/main/index.ts'), /\.isGod\) return Array\.from\(new Set\(named\.map\(\(f\) => f\.path\)\)\);/);
 });
 
 /** A window.cth with each call logged and its answer chosen per test. */

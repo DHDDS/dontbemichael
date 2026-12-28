@@ -184,6 +184,11 @@ test('a claude an agent starts from its shell loads no connector, even when the 
   assert.equal(path.dirname(file), path.dirname(settings));
   const out = spawnSync('bash', ['-c', `source "$1"; printf %s "$ENABLE_CLAUDEAI_MCP_SERVERS"`, 'x', file], { encoding: 'utf8' });
   assert.equal(out.stdout, 'false');
+  // Value: protects=the key the office pays with never reaches a command a member runs, while its other keys do; fails_when=the shell env file stops clearing it; why_new=a member could print and pass on the billing key; no_claim=PowerShell, or a program started outside the shell
+  const keys = spawnSync('bash', ['-c', `source "$1"; printf %s "[$ANTHROPIC_API_KEY][$ANTHROPIC_AUTH_TOKEN][$SHOP_API_KEY]"`, 'x', file], {
+    encoding: 'utf8', env: { PATH: process.env.PATH, ANTHROPIC_API_KEY: 'billing', ANTHROPIC_AUTH_TOKEN: 'billing', SHOP_API_KEY: 'shop' }
+  });
+  assert.equal(keys.stdout, '[][][shop]');
 });
 
 test('the hook shim refuses MCP calls when it cannot reach the app, and leaves other tools alone (D8)', { skip: process.platform === 'win32' ? 'unix socket paths' : false }, async (t) => {

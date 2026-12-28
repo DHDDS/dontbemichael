@@ -73,6 +73,17 @@ export const PRIVATE_ENTRIES = [
   'foundations.json',
   'ontology.json',
   'owner-said.jsonl',
+  // People and areas, what waits between them, employees' messages, and who
+  // decided what (office-for-several-people.md).
+  'people.json',
+  'area-held.json',
+  'area-waiting.json',
+  'area-cards.json',
+  'area-fresh.json',
+  'area-threads.jsonl',
+  'person-asks.json',
+  'person-allowed.json',
+  'decisions',
   // Each member's session ids, for Reset memory (reset-agent-memory.md R5).
   'member-sessions.jsonl'
 ] as const;

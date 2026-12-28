@@ -953,6 +953,23 @@ export function useHive(config: HarnessConfig | null): void {
     });
   }, [config?.onboardingComplete]);
 
+  // What people other than the owner ask Michael is typed to him like the
+  // owner's questions. The app keeps each one until it is claimed, so one that
+  // came while no window was open is typed when there is one.
+  useEffect(() => {
+    if (!config?.onboardingComplete) return;
+    const pull = async (): Promise<void> => {
+      const waiting = await window.cth.personAsksPending().catch(() => []);
+      for (const m of waiting) {
+        const { messageQueues, enqueueMessage } = useStore.getState();
+        if ((messageQueues[GOD_ID] ?? []).some((q) => q.personAskId === m.id)) continue;
+        enqueueMessage(GOD_ID, m.text, { instruction: m.workOrder, personAskId: m.id });
+      }
+    };
+    void pull();
+    return window.cth.onPersonAsksUpdated(() => { void pull(); });
+  }, [config?.onboardingComplete]);
+
   // 2e) PROVIDER-AGNOSTIC PTY-QUIESCENCE IDLE FALLBACK (the linchpin that makes
   //     canReceiveInbox:true safe for every bridged engine).
   //     Hook events are the authoritative status source, but a bridge whose turn-end
@@ -1120,6 +1137,10 @@ export function useHive(config: HarnessConfig | null): void {
       // window stops mid-typing, and a withdraw can no longer race it.
       if (next.ownerRequestId) {
         const claim = await window.cth.ownerDelivered(next.ownerRequestId).catch(() => ({ ok: false }));
+        if (!claim.ok) { inFlight.delete(flightKey); removeQueuedMessage(srcId, next.id); return { sent: false }; }
+      }
+      if (next.personAskId) {
+        const claim = await window.cth.personAskClaim(next.personAskId).catch(() => ({ ok: false }));
         if (!claim.ok) { inFlight.delete(flightKey); removeQueuedMessage(srcId, next.id); return { sent: false }; }
       }
       try {
@@ -1322,6 +1343,18 @@ export function useHive(config: HarnessConfig | null): void {
     void window.cth.connectorsPendingRestarts?.().then((ids) => ids.forEach(queue)).catch(() => {});
     return window.cth.onConnectorsRestartNeeded?.(({ agentId }) => queue(agentId));
   }, [config?.onboardingComplete]);
+  // The owner gave an area to someone, or took it back: its agents restart
+  // under their new limits, and main decides whether that is a fresh start.
+  useEffect(() => {
+    if (!config?.onboardingComplete) return;
+    const set = (agentId: string, on: boolean): void => {
+      const { agents, pendingRestart, setPendingRestart } = useStore.getState();
+      if (on && agents.find((x) => x.id === agentId)?.ptyId) setPendingRestart(agentId, { at: Date.now(), reason: 'area' });
+      if (!on && pendingRestart[agentId]?.reason === 'area') setPendingRestart(agentId, undefined);
+    };
+    void window.cth.areasFreshDue?.().then((ids) => ids.forEach((id) => set(id, true))).catch(() => {});
+    return window.cth.onAgentRestartForArea?.(({ agentId, on }) => set(agentId, on));
+  }, [config?.onboardingComplete]);
   // A member stopped on a prompt the owner can't answer: restart now, which
   // clears it; they resume where they left off (owner, 2026-10-15).
   useEffect(() => {
@@ -1346,7 +1379,11 @@ export function useHive(config: HarnessConfig | null): void {
     const CEILING_MS = 10 * 60_000;
     const POLL_MS = 5_000;
     const BUSY = new Set(['thinking', 'working', 'compacting', 'looping']);
-    const WHY = { email: 'turn on email', whatsapp: 'turn on WhatsApp', google: 'turn on Google', connectors: 'apply its connectors', integrations: 'apply its integrations', engine: 'start on Claude Code', stuck: 'clear a stuck prompt', silent: 'report to the app again' } as const;
+    const WHY = { email: 'turn on email', whatsapp: 'turn on WhatsApp', google: 'turn on Google', connectors: 'apply its connectors', integrations: 'apply its integrations', engine: 'start on Claude Code', stuck: 'clear a stuck prompt', silent: 'report to the app again', area: 'start under its new limits' } as const;
+    // An area that changed hands: a minute for the owner to undo a slip, then
+    // it finishes what it is doing, for up to an hour.
+    const AREA_UNDO_MS = 60_000;
+    const AREA_CEILING_MS = 60 * 60_000;
     const inFlight = new Set<string>();
     let freeBefore: ReadonlySet<string> = new Set();
     let nextMoveAt = 0;
@@ -1397,13 +1434,16 @@ export function useHive(config: HarnessConfig | null): void {
         if (inFlight.has(agentId)) continue;
         const a = agents.find((x) => x.id === agentId);
         if (!a || !a.ptyId) { setPendingRestart(agentId, undefined); continue; } // not running: its next start applies it
-        const overdue = Date.now() - entry.at >= CEILING_MS;
+        const waited = Date.now() - entry.at;
+        if (entry.reason === 'area' && waited < AREA_UNDO_MS && !entry.now) continue;
+        const ceiling = entry.reason === 'area' ? AREA_CEILING_MS : CEILING_MS;
+        const overdue = waited >= ceiling;
         if (BUSY.has(a.status) && !overdue && !entry.now) continue;
         inFlight.add(agentId);
         void respawnResumed(a, a.ptyId).then((res) => {
           if (res.ok) {
             setPendingRestart(agentId, undefined);
-            updateAgent(agentId, { status: 'idle', action: overdue ? `restarted after ${Math.round(CEILING_MS / 60_000)} minutes to ${WHY[entry.reason]}` : `restarted to ${WHY[entry.reason]}` });
+            updateAgent(agentId, { status: 'idle', action: overdue ? `restarted after ${Math.round(ceiling / 60_000)} minutes to ${WHY[entry.reason]}` : `restarted to ${WHY[entry.reason]}` });
           } else {
             console.error('[restart] restart failed for', agentId, entry.reason, res.error);
             // Say so on the Access tab and give Restart now back.

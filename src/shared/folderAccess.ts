@@ -11,6 +11,8 @@
  *    into it, the boss asks the team member.
  *  - Company wide information, policies and rules are shared through the
  *    knowledge feature, which every agent searches; no folder is shared.
+ *  - The rest of the owner's home folder is closed to everyone, Michael
+ *    included (owner, 2026-12-27): homeWall.
  *
  * One pure module feeds both layers that enforce this:
  *  - `folderPolicy` becomes the Claude Code settings for a spawn: the OS
@@ -54,6 +56,22 @@ export interface FolderLayout {
    *  D3). No agent, Michael included, opens them with its shell or file tools,
    *  so none can copy one into a GitHub write. */
   credentialFiles?: string[];
+  /** The owner's home folder, closed for reading but for what an agent needs
+   *  (owner, 2026-12-27). Unset on an office without a business folder. */
+  homeWall?: HomeWall;
+}
+
+/** The rest of the owner's computer: Downloads, Desktop, photos, other
+ *  businesses, keys. All of the home folder is closed and a short list opened,
+ *  since nobody could name everything private in one. */
+export interface HomeWall {
+  home: string;
+  /** Open to every agent: the programs its commands run, company knowledge and
+   *  the app's shared files. */
+  open: string[];
+  /** The app's own folder. The file tool rules above judge what is inside it,
+   *  so the hook leaves it to them; the shell gets its parts in `open`. */
+  app?: string;
 }
 
 export interface AgentFolderPolicy {
@@ -115,6 +133,39 @@ function grantedReads(agent: FolderAgent, layout: FolderLayout, caseInsensitive:
     && !closed.some((c) => inside(c, f)));
 }
 
+/** What an agent opens inside a closed home folder: its own folder, the
+ *  folders the owner named for it, and for Michael the business folder and
+ *  every team folder. Null when its own folder holds the home folder, where
+ *  there is nothing left to close. */
+function openAtHome(agent: FolderAgent, layout: FolderLayout, caseInsensitive: boolean): string[] | null {
+  const wall = layout.homeWall;
+  const inside = insideFn(caseInsensitive);
+  if (!wall || inside(agent.cwd, wall.home)) return null;
+  const boss = agent.isGod ? [layout.business, ...layout.teamFolders] : [];
+  return [agent.cwd, ...boss, ...grantedReads(agent, layout, caseInsensitive), ...wall.open]
+    .filter((f): f is string => !!f && isAbsolute(f) && !inside(f, wall.home));
+}
+
+/** A file tool reading the owner's home folder outside what the agent may
+ *  open. `target` is the file it really is, links followed: a business folder
+ *  is often reached through one (~/Dropbox). A search from a folder above the
+ *  home folder reads what is in it, so that is refused too. */
+export function homeWallDecision(agent: FolderAgent, layout: FolderLayout, tool: string, target: string, caseInsensitive: boolean, godName = 'Michael'): { deny: boolean; reason?: string } {
+  if (!FOLDER_READ_TOOLS.has(tool)) return { deny: false };
+  const wall = layout.homeWall;
+  const open = openAtHome(agent, layout, caseInsensitive);
+  if (!wall || !open) return { deny: false };
+  const inside = insideFn(caseInsensitive);
+  if (!inside(wall.home, target) && !inside(target, wall.home)) return { deny: false };
+  if ([...open, ...(wall.app ? [wall.app] : [])].some((f) => inside(f, target))) return { deny: false };
+  return {
+    deny: true,
+    reason: agent.isGod
+      ? 'That is elsewhere on the owner\'s computer, which is closed to the team. If you need a file from there, ask the owner to attach it to a message or put it in the business folder.'
+      : `That is elsewhere on the owner's computer, which is closed to the team. If you need a file from there, ask ${godName}.`
+  };
+}
+
 /** Claude's file tools that only read. */
 export const FOLDER_READ_TOOLS: ReadonlySet<string> = new Set(['Read', 'Glob', 'Grep', 'LS', 'NotebookRead']);
 /** Claude's file tools that write. */
@@ -148,8 +199,14 @@ export function folderPolicy(agent: FolderAgent, layout: FolderLayout, caseInsen
     policy.deny.push(fileRule('Read', f), fileRule('Edit', f));
   }
 
+  const open = openAtHome(agent, layout, caseInsensitive);
+  if (layout.homeWall && open) {
+    policy.sandbox.denyRead.push(layout.homeWall.home);
+    policy.sandbox.allowRead.push(...open);
+  }
+
   if (agent.isGod) {
-    // Read everything; change nothing that belongs to a team member.
+    // Read everything of the office; change nothing that belongs to a team member.
     for (const f of teamFoldersOf(layout, same)) {
       if (inside(f, agent.cwd)) continue; // never lock Michael out of his own folder
       policy.sandbox.denyWrite.push(f);
@@ -174,6 +231,7 @@ export function folderPolicy(agent: FolderAgent, layout: FolderLayout, caseInsen
   // A folder the owner named for this member's job: its shell reads it from
   // this start (allowRead wins over the business folder's denyRead).
   for (const f of grantedReads(agent, layout, caseInsensitive)) policy.sandbox.allowRead.push(f);
+  policy.sandbox.allowRead = Array.from(new Set(policy.sandbox.allowRead));
   return policy;
 }
 
@@ -324,7 +382,7 @@ export const RESEARCH_TMP_DIR = '.tmp';
  * app's home with the hive, the business folder, team folders, the shared
  * memory and company knowledge); `own` its own folders inside them (its agent
  * folder and its desk), which the sandbox opens again. Its shell writes only
- * its own folders (hive.sandboxWritableDirs), and the hook judges its file
+ * its own folders (hive.agentWritableDirs), and the hook judges its file
  * tools (researchFolderDecision), since a deny rule can't be opened again.
  */
 export function researchFolderPolicy(walled: string[], own: string[], home?: string): AgentFolderPolicy {
@@ -381,16 +439,23 @@ export function withResearchWall(policy: AgentFolderPolicy, researchFolders: str
 
 /** Each team member's hive folder is its own (owner, 2026-10-16: a member's
  *  memory is private, Michael's included in the rule): its shell reads no other
- *  member's folder and not the hive's git history, which keeps every member's
- *  notes over time; its own folder stays open, since allowRead wins over
+ *  member's folder, and not the hive's git history or its backups folder, which
+ *  both keep every member's notes over time; its own folder stays open, since allowRead wins over
  *  denyRead in Claude's sandbox. Its file tools get a Read rule on every other
  *  member's folder and the history, so a search over the hive leaves them out;
  *  the hook (memberWallDecision) also judges each call, members hired later
- *  included. */
-export function withMemberWall(policy: AgentFolderPolicy, hiveRoot: string, ownId: string, memberIds: string[]): AgentFolderPolicy {
+ *  included.
+ *
+ *  A member's shell writes none of it either, nor the board, the task list or
+ *  the roster. It is given only its own folder and triage (hive.agentWritableDirs),
+ *  but its work folder is always open, and an owner may pick one that holds the
+ *  hive: there these rules are what keeps it from writing as Michael. */
+export function withMemberWall(policy: AgentFolderPolicy, hiveRoot: string, ownId: string, memberIds: string[], isGod = false): AgentFolderPolicy {
   if (!hiveRoot || !isAbsolute(hiveRoot)) return policy;
   const agents = resolve(hiveRoot, 'agents');
   const git = resolve(hiveRoot, '.git');
+  // The memory tidy up's copies of every member's notes (memoryTidy.ts).
+  const backups = resolve(hiveRoot, 'backups');
   const members = Array.from(new Set(memberIds.filter(Boolean)));
   const others = members.filter((id) => id !== ownId).map((id) => resolve(agents, id));
   return {
@@ -398,10 +463,13 @@ export function withMemberWall(policy: AgentFolderPolicy, hiveRoot: string, ownI
     walledMembers: members,
     sandbox: {
       ...policy.sandbox,
-      denyRead: Array.from(new Set([...policy.sandbox.denyRead, agents, git])),
+      ...(isGod ? {} : {
+        denyWrite: Array.from(new Set([...policy.sandbox.denyWrite, ...others, git, backups, ...['board.md', 'tasks.json', 'registry.json'].map((f) => resolve(hiveRoot, f))]))
+      }),
+      denyRead: Array.from(new Set([...policy.sandbox.denyRead, agents, git, backups])),
       allowRead: Array.from(new Set([...policy.sandbox.allowRead, resolve(agents, ownId)]))
     },
-    deny: Array.from(new Set([...policy.deny, rule('Read', git), ...others.map((d) => rule('Read', d))]))
+    deny: Array.from(new Set([...policy.deny, rule('Read', git), rule('Read', backups), ...others.map((d) => rule('Read', d))]))
   };
 }
 
@@ -426,6 +494,9 @@ export function memberWallDecision(hiveRoot: string, agentId: string, tool: stri
   if (inside(git, target)) {
     return { deny: true, reason: 'The hive\'s git history keeps every team member\'s notes, so it is closed to everyone. To learn what a teammate knows, send them a "query" message.' };
   }
+  if (inside(resolve(hiveRoot, 'backups'), target)) {
+    return { deny: true, reason: 'The backups folder keeps copies of every team member\'s notes, so it is closed to everyone. To learn what a teammate knows, send them a "query" message.' };
+  }
   const agents = resolve(hiveRoot, 'agents');
   const same = (a: string, b: string): boolean => (caseInsensitive ? a.toLowerCase() === b.toLowerCase() : a === b);
   if (roster && SEARCH_TOOLS.has(tool) && inside(target, agents)) {
@@ -441,6 +512,49 @@ export function memberWallDecision(hiveRoot: string, agentId: string, tool: stri
   if (!owner || same(owner, agentId)) return { deny: false };
   const name = nameOf(owner);
   return { deny: true, reason: `That is ${name}'s own folder: their notes, memory and inbox are theirs alone. To learn what ${name} knows, send them a "query" message.` };
+}
+
+/** The office's shared files that say what everyone is doing. An agent that
+ *  works for someone other than the owner reads its person's copy instead
+ *  (main/areaDesk.ts, owner 2026-12-27). */
+const AREA_CLOSED_HIVE = ['tasks.json', 'board.md', 'log.jsonl', 'fleet.json', 'registry.json', 'triage', 'areas'];
+const AREA_CLOSED_APP = ['roster.json', 'hallways.json', 'office.json', 'agent-settings'];
+const areaClosed = (appHome: string, hiveRoot: string): string[] =>
+  [...AREA_CLOSED_HIVE.map((n) => resolve(hiveRoot, n)), ...AREA_CLOSED_APP.map((n) => resolve(appHome, n))];
+
+/** Its commands: those files are closed and only `copyDir` opens. They also
+ *  leave the open list, where the home folder's wall names them one by one.
+ *  No Read rule for triage: Claude Code refuses to write where it may not read,
+ *  and members file there. The hook (areaWallDecision) judges file tools. */
+export function withAreaWall(policy: AgentFolderPolicy, appHome: string, hiveRoot: string, copyDir: string | null): AgentFolderPolicy {
+  if (!copyDir || !appHome || !hiveRoot) return policy;
+  const closed = areaClosed(appHome, hiveRoot);
+  const inside = insideFn(process.platform !== 'linux');
+  return {
+    ...policy,
+    sandbox: {
+      ...policy.sandbox,
+      denyWrite: Array.from(new Set([...policy.sandbox.denyWrite, resolve(hiveRoot, 'areas')])),
+      denyRead: Array.from(new Set([...policy.sandbox.denyRead, ...closed])),
+      allowRead: Array.from(new Set([...policy.sandbox.allowRead.filter((p) => !closed.some((c) => inside(c, p))), copyDir]))
+    },
+    deny: Array.from(new Set([...policy.deny, ...closed.filter((c) => !/[\\/](triage|areas)$/.test(c)).map((c) => rule('Read', c))]))
+  };
+}
+
+/** A file tool of an agent that works for someone other than the owner,
+ *  reaching for those files. It may still file into triage, and read back what
+ *  it filed itself. */
+export function areaWallDecision(appHome: string, hiveRoot: string, copyDir: string | null, agentId: string, tool: string, target: string, caseInsensitive: boolean): { deny: boolean; reason?: string } {
+  if (!copyDir || !FOLDER_READ_TOOLS.has(tool)) return { deny: false };
+  const inside = insideFn(caseInsensitive);
+  if (inside(copyDir, target)) return { deny: false };
+  const triage = resolve(hiveRoot, 'triage');
+  if (inside(triage, target) && target.endsWith(`-${agentId}.json`) && !SEARCH_TOOLS.has(tool)) return { deny: false };
+  const hit = areaClosed(appHome, hiveRoot).some((c) => inside(c, target)) || (SEARCH_TOOLS.has(tool) && inside(target, hiveRoot));
+  return hit
+    ? { deny: true, reason: `The office's shared files show every area's work, so they are closed to you. Your cards are in ${join(copyDir, 'tasks.json')} and your teammates in ${join(copyDir, 'registry.json')}; the app keeps both up to date.` }
+    : { deny: false };
 }
 
 /** A team member's shell reads no other agent's session scratch folder

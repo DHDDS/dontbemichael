@@ -439,8 +439,8 @@ export function withResearchWall(policy: AgentFolderPolicy, researchFolders: str
 
 /** Each team member's hive folder is its own (owner, 2026-10-16: a member's
  *  memory is private, Michael's included in the rule): its shell reads no other
- *  member's folder and not the hive's git history, which keeps every member's
- *  notes over time; its own folder stays open, since allowRead wins over
+ *  member's folder, and not the hive's git history or its backups folder, which
+ *  both keep every member's notes over time; its own folder stays open, since allowRead wins over
  *  denyRead in Claude's sandbox. Its file tools get a Read rule on every other
  *  member's folder and the history, so a search over the hive leaves them out;
  *  the hook (memberWallDecision) also judges each call, members hired later
@@ -454,6 +454,8 @@ export function withMemberWall(policy: AgentFolderPolicy, hiveRoot: string, ownI
   if (!hiveRoot || !isAbsolute(hiveRoot)) return policy;
   const agents = resolve(hiveRoot, 'agents');
   const git = resolve(hiveRoot, '.git');
+  // The memory tidy up's copies of every member's notes (memoryTidy.ts).
+  const backups = resolve(hiveRoot, 'backups');
   const members = Array.from(new Set(memberIds.filter(Boolean)));
   const others = members.filter((id) => id !== ownId).map((id) => resolve(agents, id));
   return {
@@ -462,12 +464,12 @@ export function withMemberWall(policy: AgentFolderPolicy, hiveRoot: string, ownI
     sandbox: {
       ...policy.sandbox,
       ...(isGod ? {} : {
-        denyWrite: Array.from(new Set([...policy.sandbox.denyWrite, ...others, git, ...['board.md', 'tasks.json', 'registry.json'].map((f) => resolve(hiveRoot, f))]))
+        denyWrite: Array.from(new Set([...policy.sandbox.denyWrite, ...others, git, backups, ...['board.md', 'tasks.json', 'registry.json'].map((f) => resolve(hiveRoot, f))]))
       }),
-      denyRead: Array.from(new Set([...policy.sandbox.denyRead, agents, git])),
+      denyRead: Array.from(new Set([...policy.sandbox.denyRead, agents, git, backups])),
       allowRead: Array.from(new Set([...policy.sandbox.allowRead, resolve(agents, ownId)]))
     },
-    deny: Array.from(new Set([...policy.deny, rule('Read', git), ...others.map((d) => rule('Read', d))]))
+    deny: Array.from(new Set([...policy.deny, rule('Read', git), rule('Read', backups), ...others.map((d) => rule('Read', d))]))
   };
 }
 
@@ -491,6 +493,9 @@ export function memberWallDecision(hiveRoot: string, agentId: string, tool: stri
   const git = resolve(hiveRoot, '.git');
   if (inside(git, target)) {
     return { deny: true, reason: 'The hive\'s git history keeps every team member\'s notes, so it is closed to everyone. To learn what a teammate knows, send them a "query" message.' };
+  }
+  if (inside(resolve(hiveRoot, 'backups'), target)) {
+    return { deny: true, reason: 'The backups folder keeps copies of every team member\'s notes, so it is closed to everyone. To learn what a teammate knows, send them a "query" message.' };
   }
   const agents = resolve(hiveRoot, 'agents');
   const same = (a: string, b: string): boolean => (caseInsensitive ? a.toLowerCase() === b.toLowerCase() : a === b);

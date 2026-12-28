@@ -54,12 +54,23 @@ test('their commands get the same wall, and Michael keeps the business folder', 
   assert.ok(!home.denyRead.includes('/Users/o'), 'an agent that works in the home folder itself is not locked out of it');
 });
 
+test('the tidy up\'s copies of members\' notes are closed to everyone, Michael included', posix, () => {
+  // Value: protects=a member's private notes can't be read from their backup; fails_when=hive/backups is readable by a command or a file tool; why_new=found on the live office 2026-12-27; seam=withMemberWall and memberWallDecision
+  const base = { deny: [], sandbox: { denyRead: [], allowRead: [], denyWrite: [] } };
+  for (const isGod of [true, false]) {
+    const p = F.withMemberWall(base, '/o/hive', 'oscar', ['oscar', 'kelly'], isGod);
+    assert.ok(p.sandbox.denyRead.includes('/o/hive/backups'));
+    assert.ok(p.deny.some((r) => r.startsWith('Read(') && r.includes('/o/hive/backups')));
+  }
+  for (const tool of ['Read', 'Grep']) assert.equal(F.memberWallDecision('/o/hive', 'oscar', tool, '/o/hive/backups/20260101/oscar/memory.md', true, (id) => id).deny, true, tool);
+});
+
 test('what stays open never holds something closed: keys, startup files or anyone\'s hive folder', posix, (t) => {
   // Value: protects=opening a program folder can't open a key beside it; fails_when=a listed folder holds ~/.config, a login file, private/ or agents/; why_new=owner 2026-12-27; seam=homeWallFor on a real folder tree
   const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'md-home-')));
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
   const mk = (p) => { fs.mkdirSync(path.dirname(path.join(home, p)), { recursive: true }); fs.writeFileSync(path.join(home, p), 'x'); };
-  const closed = ['.config/gh/hosts.yml', '.config/git/credentials', '.ssh/id', '.zshrc', '.npmrc', '.claude/projects/a.jsonl', '.claude.json', '.mempalace/palace/a', 'Downloads/a', 'Office/private/token', 'Office/hive/agents/kelly/memory.md', 'Office/hive/.git/HEAD', 'Office/agent-tmp/kelly/a', 'Office/roster-backups/a', 'Office/git/a'];
+  const closed = ['.config/gh/hosts.yml', '.config/git/credentials', '.ssh/id', '.zshrc', '.npmrc', '.claude/projects/a.jsonl', '.claude.json', '.mempalace/palace/a', 'Downloads/a', 'Office/private/token', 'Office/hive/agents/kelly/memory.md', 'Office/hive/.git/HEAD', 'Office/hive/backups/20260101/kelly/memory.md', 'Office/agent-tmp/kelly/a', 'Office/roster-backups/a', 'Office/git/a'];
   const opened = ['.config/git/config', '.gitconfig', '.local/bin/mempalace', 'bin/tool', '.claude/skills/pdf/SKILL.md', 'Office/hive/fleet.json', 'Office/hive/bin/hive-node', 'Office/palace/a', 'App/kg.cjs'];
   [...closed, ...opened].forEach(mk);
   const wall = W.homeWallFor(path.join(home, 'Office'), [path.join(home, 'App'), undefined], home, [home, path.join(home, 'bin'), '/usr/bin'].join(path.delimiter));

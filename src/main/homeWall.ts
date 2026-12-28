@@ -39,7 +39,7 @@ export function programsAtHome(home = homedir(), path = process.env.PATH ?? ''):
  *  private folder, code mirrors, Research's desk, scratch folders, settings
  *  copies and everyone's hive folder. */
 const APP_CLOSED = new Set(['private', 'git', 'research-desk', 'agent-tmp', 'hive', 'roster-backups']);
-const HIVE_CLOSED = new Set(['agents', '.git', 'crashes']);
+const HIVE_CLOSED = new Set(['agents', '.git', 'backups', 'crashes']);
 /** Shared files the app may write after an agent has started. */
 const HIVE_SHARED = ['PROTOCOL.md', 'COMMANDS.md', 'registry.json', 'board.md', 'tasks.json', 'fleet.json', 'log.jsonl', 'bin', 'triage'];
 

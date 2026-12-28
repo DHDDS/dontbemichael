@@ -118,3 +118,10 @@ test('renaming the member leaves dates in its job alone', () => {
   const goal = 'W-2 forms are due Jan 31. The lease ends Mon, Mar 5, and the permit in May.';
   assert.deepEqual(H.renamePatches([{ id: 'gabe', goal }], OFFICE_CAST.find((c) => c.name === 'gabe').displayName, 'Rosa'), []);
 });
+
+test('Settings, People knows every department, Contracts included', () => {
+  // Value: protects=an area keeps its own department's color; fails_when=the screen keeps its own list and a new department is left off it; why_new=Contracts and the People screen were built on two branches (2026-12-28); seam=none
+  const src = read('src/renderer/src/components/PeopleSettings.tsx');
+  assert.match(src, /const deptOf = \(dept\?: string\): OfficeDepartment => \(dept && dept in departments \?/);
+  assert.doesNotMatch(src, /new Set<OfficeDepartment>\(\[/, 'no list of its own');
+});

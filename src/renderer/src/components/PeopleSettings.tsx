@@ -6,6 +6,7 @@ import { RESEARCH_ID } from '@shared/research';
 import { useStore } from '@/store/store';
 import { useResolvedGodName } from '@/hooks/useResolvedGodName';
 import { useAppTheme } from '@/design/theme';
+import { departments } from '@/design/tokens';
 import { family } from '@/scene/studio/theme';
 import { AgentAvatar } from './AgentAvatar';
 import { DecisionList } from './DecisionList';
@@ -249,8 +250,7 @@ function AreaTile({ area, nameOf, dept, on, opens, drag }: {
 
 /** Faces on a tile; the names under it are always complete. */
 const FACES = 3;
-const DEPTS: ReadonlySet<string> = new Set<OfficeDepartment>(['front-desk', 'support', 'sales', 'finance', 'marketing', 'people', 'it', 'operations', 'team']);
-const deptOf = (dept?: string): OfficeDepartment => (dept && DEPTS.has(dept) ? (dept as OfficeDepartment) : 'team');
+const deptOf = (dept?: string): OfficeDepartment => (dept && dept in departments ? (dept as OfficeDepartment) : 'team');
 
 /** A person's initial: ink for the owner, indigo for others, so people never
  *  look like agents, who wear their props. */

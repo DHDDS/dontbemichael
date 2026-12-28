@@ -12,7 +12,7 @@ const team = { agents: [{ id: 'god', name: 'Michael', isGod: true }, { id: 'rese
 const Module = require('node:module');
 const resolve = Module._resolveFilename;
 Module._resolveFilename = function (req, ...rest) { return req === '@/store/store' ? 'stub:store' : req.startsWith('@/') ? 'stub:other' : resolve.call(this, req, ...rest); };
-require.cache['stub:other'] = { id: 'stub:other', filename: 'stub:other', loaded: true, exports: { useResolvedGodName: () => 'Michael', useAppTheme: () => 'light', family: (dept) => ({ wash: `wash-${dept}` }), PersonAvatar: () => null } };
+require.cache['stub:other'] = { id: 'stub:other', filename: 'stub:other', loaded: true, exports: { departments: loadTs('src/renderer/src/design/tokens.ts').departments, useResolvedGodName: () => 'Michael', useAppTheme: () => 'light', family: (dept) => ({ wash: `wash-${dept}` }), PersonAvatar: () => null } };
 require.cache['stub:store'] = { id: 'stub:store', filename: 'stub:store', loaded: true, exports: { useStore: (f) => f(team) } };
 loadTs('src/renderer/src/i18n/index.ts');
 const { PeopleView, PersonForm } = loadTs('src/renderer/src/components/PeopleSettings.tsx');

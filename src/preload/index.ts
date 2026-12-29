@@ -31,7 +31,8 @@ import type { TodayGetArgs, TodayView } from '../shared/todayEvents';
 import type { GitHubCapability, HeldWrite } from '../shared/github';
 import type { MemberAsk } from '../shared/memberAsks';
 import type { AreaHeld, AreaHeldResult } from '../shared/areaCheck';
-import type { PersonAskAnswer, PersonAskHeld, PersonAskResult } from '../shared/personAsk';
+import type { PersonAskAnswer, PersonAskHeld, PersonAskResult, PersonTurn } from '../shared/personAsk';
+import type { DoorState } from '../shared/officeDoor';
 import type { Decision } from '../shared/decisions';
 import type { AreaInput, AreaMove, DepartmentAgent, PeopleResult, PersonInput } from '../shared/officePeople';
 import type { OwnerDock } from '../shared/ownerRequests';
@@ -984,6 +985,19 @@ const api = {
     const listener = (): void => cb();
     ipcRenderer.on('personAsks:updated', listener);
     return () => ipcRenderer.removeListener('personAsks:updated', listener);
+  },
+  doorState: (): Promise<DoorState> => ipcRenderer.invoke('door:state'),
+  doorInvite: (personId: string): Promise<{ ok: true; code: string } | { ok: false; why: 'network' | 'failed' }> => ipcRenderer.invoke('door:invite', personId),
+  doorLetIn: (id: string, ok: boolean): Promise<{ ok: boolean }> => ipcRenderer.invoke('door:letIn', id, ok),
+  doorSignOut: (personId: string): Promise<{ ok: boolean }> => ipcRenderer.invoke('door:signOut', personId),
+  doorShow: (personId: string, on: boolean): Promise<void> => ipcRenderer.invoke('door:show', personId, on),
+  doorConversation: (personId: string): Promise<PersonTurn[]> => ipcRenderer.invoke('door:conversation', personId),
+  doorLooks: (looks: Array<{ id: string; character?: string; dept?: string }>): Promise<void> => ipcRenderer.invoke('door:looks', looks),
+  joinAnOffice: (): Promise<{ ok: boolean }> => ipcRenderer.invoke('door:joinAnOffice'),
+  onDoorUpdated: (cb: () => void): (() => void) => {
+    const listener = (): void => cb();
+    ipcRenderer.on('door:updated', listener);
+    return () => ipcRenderer.removeListener('door:updated', listener);
   },
   areaHeld: (): Promise<AreaHeld[]> => ipcRenderer.invoke('areas:held'),
   areaHeldDecide: (id: string, send: boolean): Promise<AreaHeldResult> => ipcRenderer.invoke('areas:decide', id, send),

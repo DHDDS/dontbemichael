@@ -448,3 +448,9 @@ export function jobChangeAskNotes(
       };
     });
 }
+
+/** An ask without any pick or part answers already on it. */
+export function withoutDetail<T extends object>(e: T): T {
+  const { picked: _p, partAnswers: _pa, ...rest } = e as T & { picked?: unknown; partAnswers?: unknown };
+  return rest as T;
+}

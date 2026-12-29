@@ -40,9 +40,11 @@ test('anything not given is a no', () => {
   assert.equal(P.personMay(org(), 'priya', 'constructor', 'ryan'), false);
 });
 
-test('only someone who runs an area can message Michael', () => {
+// Owner, 2026-12-28: someone who can only view may ask, and gives no work.
+test('anyone with an area to run or view can message Michael; only someone who runs one gives work', () => {
   assert.equal(P.personMayMessageMichael(org(), 'priya'), true);
-  assert.equal(P.personMayMessageMichael(org(), 'alex'), false);
+  assert.equal(P.personMayMessageMichael(org(), 'alex'), true);
+  assert.deepEqual([P.personMayGiveWork(org(), 'priya'), P.personMayGiveWork(org(), 'alex')], [true, false]);
   assert.equal(P.personMayMessageMichael(org(), 'stranger'), false);
 });
 

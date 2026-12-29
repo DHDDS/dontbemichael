@@ -33,7 +33,6 @@ test('a row for each person, the owner first, with the areas they run and nothin
   assert.match(html, /<button [^>]*aria-label="Edit Finance, Oscar"/, 'a tile opens its area');
   assert.match(html, /aria-label="Add an area"/);
   assert.match(t, /\|Kim isn't in an area yet\. Add to Finance, where others can see its work\?\|Keep as mine\|Add\|Y\|You\|/);
-  assert.match(t, /can't join from their own computers yet/);
   assert.doesNotMatch(t, /people\.|\{\{/);
 });
 
@@ -77,9 +76,9 @@ test('an area offers every agent once, never Michael or Research, and says which
 test('the form says in plain words what the person gets before it is saved', () => {
   const priya = words(createElement(PersonForm, { org, person: org.people[0], done: none, cancel: none }));
   assert.match(priya, /What Priya will be able to do\|.*Marketing: give work, approve.*Finance: read every task card and every file/);
-  assert.doesNotMatch(priya, /Can't message/);
+  assert.doesNotMatch(priya, /give no work/);
   const alex = words(createElement(PersonForm, { org, person: org.people[1], done: none, cancel: none }));
-  assert.match(alex, /Can't message Michael, since they run no area\./);
+  assert.match(alex, /Ask Michael questions about what they can view, but give no work\./);
   assert.doesNotMatch(alex.split('Can view')[0], /\|Marketing\|/, 'an area someone else runs is not offered');
 });
 

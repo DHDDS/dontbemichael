@@ -71,9 +71,13 @@ export function personMay(org: OfficePeople, personId: string, action: AreaActio
   return isView(action) && person.canView.includes(area.id);
 }
 
-/** Only someone who runs an area writes to Michael: asking him is giving work,
- *  and he could tell a viewer about areas they were not given. */
+/** Someone who runs or can view an area asks Michael (owner, 2026-12-28). The
+ *  answer is written only from what they may see. */
 export function personMayMessageMichael(org: OfficePeople, personId: string): boolean {
+  return areasRunBy(org, personId).length > 0 && org.people.some((p) => p.id === personId) || areasViewedBy(org, personId).length > 0;
+}
+/** Only someone who runs an area gives work; a viewer asks questions. */
+export function personMayGiveWork(org: OfficePeople, personId: string): boolean {
   return org.people.some((p) => p.id === personId) && org.areas.some((a) => a.personId === personId);
 }
 

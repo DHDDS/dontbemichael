@@ -3,9 +3,9 @@
  * app's private folder, only ever added to.
  *
  * `watch` sits where the window's requests come in, so a decision is written
- * down whichever screen it is made on. Every request is the owner's today. The
- * window other people get (step 9 of the plan) passes its own `who`, and must
- * ask `personMay` before it gets this far.
+ * down whichever screen it is made on. Those are the owner's. What someone
+ * decides from their own computer comes through `by`, after main/doorDesk.ts
+ * has checked that they may.
  */
 import { randomBytes } from 'node:crypto';
 import { appendFileSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync } from 'node:fs';
@@ -68,6 +68,17 @@ export class DecisionBook {
     return out;
   }
 
+  /** Runs a decision and writes it down once it held. */
+  async by<T>(who: () => { by: string; name: string }, say: Describe, args: unknown[], run: () => T | Promise<T>): Promise<T> {
+    let d: ReturnType<Describe> = null;
+    try { d = say(args); } catch (e) { console.error('[decisions] describe', e); }
+    const result = await run();
+    const r = result as unknown;
+    if (!d || r === false || (r && typeof r === 'object' && ((r as { ok?: unknown }).ok === false || (r as { landed?: unknown }).landed === false))) return result;
+    try { const row = typeof d === 'function' ? d() : d; if (row) this.record(who(), row); } catch (e) { console.error('[decisions] describe', e); }
+    return result;
+  }
+
   /** Writes down each decision `ipc` is asked for from now on. A describer that
    *  fails never stops the decision itself. */
   watch(ipc: { handle: Electron.IpcMain['handle'] }, describe: Record<DecisionChannel, Describe>, who: (evt: Electron.IpcMainInvokeEvent) => { by: string; name: string }): void {
@@ -76,12 +87,7 @@ export class DecisionBook {
       const say = (describe as Record<string, Describe | undefined>)[channel];
       if (!say) return handle(channel, run);
       return handle(channel, async (evt, ...args) => {
-        let d: ReturnType<Describe> = null;
-        try { d = say(args); } catch (e) { console.error(`[decisions] ${channel}`, e); }
-        const result: unknown = await run(evt, ...args);
-        if (!d || result === false || (result && typeof result === 'object' && ((result as { ok?: unknown }).ok === false || (result as { landed?: unknown }).landed === false))) return result;
-        try { const row = typeof d === 'function' ? d() : d; if (row) this.record(who(evt), row); } catch (e) { console.error(`[decisions] ${channel}`, e); }
-        return result;
+        return this.by(() => who(evt), say, args, () => run(evt, ...args));
       });
     };
   }

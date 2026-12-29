@@ -11,6 +11,7 @@ import { family } from '@/scene/studio/theme';
 import { AgentAvatar } from './AgentAvatar';
 import { DecisionList } from './DecisionList';
 import { InfoTip } from './InfoTip';
+import { PersonDoorLine, useDoors } from './PersonDoorLine';
 import { Field, groupName, hint } from './fieldText';
 import { PixelButton } from './PixelButton';
 
@@ -96,6 +97,7 @@ export function PeopleView({ org, open, setOpen, done, draft }: {
     addPerson.current?.focus();
   }, [open]);
 
+  const doors = useDoors();
   const mine = org.areas.filter((a) => !a.personId);
   const tiles = (areas: OfficeArea[], more?: ReactNode): ReactNode => {
     const editing = open?.kind === 'area' && open.area && areas.find((a) => a.id === open.area?.id);
@@ -149,6 +151,7 @@ export function PeopleView({ org, open, setOpen, done, draft }: {
           {tiles(runs)}
           {views.length > 0 && <div style={{ ...hint, display: 'flex', alignItems: 'flex-start', gap: 6 }}><Eye /><span dir="auto" style={{ overflowWrap: 'anywhere' }}>{t('people.views', { areas: views.map((a) => a.name).join(', ') })}</span></div>}
           {!runs.length && !views.length && <div style={hint}>{t('people.hasNothing')}</div>}
+          {!open && <PersonDoorLine person={p} door={doors.find((d) => d.personId === p.id)} />}
         </>
       )
     });
@@ -162,7 +165,6 @@ export function PeopleView({ org, open, setOpen, done, draft }: {
             <h3 style={groupName}>{t('people.title')}</h3>
             <InfoTip text={t('people.tip')} label={t('people.title')} />
           </span>
-          <div style={{ ...hint, marginTop: 2 }}>{t('people.notYet')}</div>
         </div>
         {!open && org.areas.length > 0 && <PixelButton variant="secondary" size="sm" {...opens('person', { kind: 'person' })}>{t('people.addPerson')}</PixelButton>}
       </div>

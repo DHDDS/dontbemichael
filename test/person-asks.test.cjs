@@ -313,9 +313,13 @@ test('what Michael gets wrong goes back once, and silence ends with the owner', 
 });
 
 // Value: only Michael decides, and only people who run an area ask.
-test('nobody else can decide, someone who only views can\'t ask, and someone who left is not answered', async (t) => {
+test('nobody else can decide, someone who only views gives no work, and someone who left is not answered', async (t) => {
   const o = await office(t);
-  assert.deepEqual(o.desk.ask('p-al', 'Hi'), { ok: false, why: 'notAllowed' });
+  // Whatever Michael chose, no agent starts and the owner gets no card.
+  const work = o.ask('Write a post', 'p-al');
+  await o.decide(work, { choice: 'work', agent: 'mia' });
+  assert.match(o.last(work, 'p-al'), /can't give work/);
+  assert.deepEqual([o.desk.held(), o.hive.boardCards().length], [[], 0]);
   assert.deepEqual(o.desk.ask('p-dana', '  '), { ok: false, why: 'empty' });
   const id = o.ask('What is late?');
   o.desk.claim(id);

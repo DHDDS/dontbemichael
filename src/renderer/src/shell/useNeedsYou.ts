@@ -1,6 +1,7 @@
 import type { ResearchKept } from '@shared/researchKept';
 import type { AreaHeld } from '@shared/areaCheck';
 import type { PersonAskHeld } from '@shared/personAsk';
+import type { DoorState } from '@shared/officeDoor';
 import { useSyncExternalStore } from 'react';
 import type { ScheduleRequest } from '@shared/missions';
 import type { MailProposal } from '@shared/mailProposals';
@@ -44,6 +45,8 @@ export interface NeedsYouFeed {
   areaHeld: AreaHeld[];
   /** What people who work here asked that needs the owner. */
   personAsks: PersonAskHeld[];
+  /** Computers that ask to join, and what waits for others instead of the owner. */
+  door: DoorState;
   /** Owner answers Michael has not closed yet (card-lifecycle.md): the Tasks
    *  view shows those cards as with Michael. They wait on him, not the owner,
    *  so they are not in `count`. */
@@ -128,7 +131,8 @@ const CLI_LATER_KEY = 'cth.cliUpdateLaterFor';
 function readCliLater(): string | null {
   try { return window.localStorage.getItem(CLI_LATER_KEY); } catch { return null; }
 }
-let feed: NeedsYouFeed = { status: 'unknown', tasks: [], requests: [], researchKept: [], areaHeld: [], personAsks: [], ownerRequests: [], offers: [], proposals: [], githubHeld: [], memberAsks: [], calendarHeld: [], engineSetup: null, stop: null, silent: [], update: null, updateLater: null, cliUpdate: null, cliUpdateLater: readCliLater(), newModels: null, industryAsk: null, contactAsk: null, caseStudyWaiting: false, caseStudyOpen: false, updateRestarting: false, count: 0, reports: 0, researchNotice: false, knowledgeNotice: false, setupNotice: false, degraded: [], foundations: null, ontology: null };
+const NO_DOOR: DoorState = { doors: [], joining: [], others: [], elsewhere: [] };
+let feed: NeedsYouFeed = { status: 'unknown', tasks: [], requests: [], researchKept: [], areaHeld: [], personAsks: [], door: NO_DOOR, ownerRequests: [], offers: [], proposals: [], githubHeld: [], memberAsks: [], calendarHeld: [], engineSetup: null, stop: null, silent: [], update: null, updateLater: null, cliUpdate: null, cliUpdateLater: readCliLater(), newModels: null, industryAsk: null, contactAsk: null, caseStudyWaiting: false, caseStudyOpen: false, updateRestarting: false, count: 0, reports: 0, researchNotice: false, knowledgeNotice: false, setupNotice: false, degraded: [], foundations: null, ontology: null };
 // The offers need the team and the packs, which this module does not import;
 // the app hands it the reader at start (App.tsx).
 let offersSource: (() => Promise<WorkStyleOffer[]>) | null = null;
@@ -179,6 +183,7 @@ let offProposals: (() => void) | null = null;
 let offGitHub: (() => void) | null = null;
 let offAreaHeld: (() => void) | null = null;
 let offPersonAsks: (() => void) | null = null;
+let offDoor: (() => void) | null = null;
 let offAsks: (() => void) | null = null;
 let offCalendar: (() => void) | null = null;
 let offEngine: (() => void) | null = null;
@@ -200,7 +205,7 @@ let taskReads = 0;
 let requestReads = 0;
 let ownerReads = 0;
 
-function publish(next: Partial<Pick<NeedsYouFeed, 'status' | 'tasks' | 'requests' | 'researchKept' | 'areaHeld' | 'personAsks' | 'ownerRequests' | 'offers' | 'proposals' | 'githubHeld' | 'memberAsks' | 'calendarHeld' | 'engineSetup' | 'stop' | 'silent' | 'researchNotice' | 'knowledgeNotice' | 'setupNotice' | 'degraded' | 'foundations' | 'ontology' | 'update' | 'updateLater' | 'cliUpdate' | 'cliUpdateLater' | 'newModels' | 'industryAsk' | 'contactAsk' | 'caseStudyWaiting' | 'caseStudyOpen' | 'updateRestarting'>>): void {
+function publish(next: Partial<Pick<NeedsYouFeed, 'status' | 'tasks' | 'requests' | 'researchKept' | 'areaHeld' | 'personAsks' | 'door' | 'ownerRequests' | 'offers' | 'proposals' | 'githubHeld' | 'memberAsks' | 'calendarHeld' | 'engineSetup' | 'stop' | 'silent' | 'researchNotice' | 'knowledgeNotice' | 'setupNotice' | 'degraded' | 'foundations' | 'ontology' | 'update' | 'updateLater' | 'cliUpdate' | 'cliUpdateLater' | 'newModels' | 'industryAsk' | 'contactAsk' | 'caseStudyWaiting' | 'caseStudyOpen' | 'updateRestarting'>>): void {
   // A poll that brings nothing new changes nothing, so nobody re-renders.
   const changed = (Object.keys(next) as Array<keyof typeof next>).some((k) => JSON.stringify(next[k]) !== JSON.stringify(feed[k]));
   if (!changed) return;
@@ -243,8 +248,8 @@ function publish(next: Partial<Pick<NeedsYouFeed, 'status' | 'tasks' | 'requests
  *  (engine setup, a stop, silent members, app and team updates, a case study),
  *  which `count` adds on top. The closed business reminder saves this number
  *  (docs/designs/idle-business-reminder.md, D9 and D10). */
-export function ownerItems(f: Pick<NeedsYouFeed, 'tasks' | 'foundations' | 'requests' | 'researchKept' | 'offers' | 'proposals' | 'githubHeld' | 'calendarHeld'> & Partial<Pick<NeedsYouFeed, 'memberAsks' | 'areaHeld' | 'personAsks'>>, now = Date.now()): number {
-  return f.tasks.reduce((n, t) => n + shownQuestions(t, f.foundations, now).length, 0) + f.requests.length + f.researchKept.length + (f.areaHeld?.length ?? 0) + (f.personAsks?.length ?? 0) + f.offers.length + f.proposals.length + f.githubHeld.length + (f.memberAsks?.length ?? 0) + f.calendarHeld.length;
+export function ownerItems(f: Pick<NeedsYouFeed, 'tasks' | 'foundations' | 'requests' | 'researchKept' | 'offers' | 'proposals' | 'githubHeld' | 'calendarHeld'> & Partial<Pick<NeedsYouFeed, 'memberAsks' | 'areaHeld' | 'personAsks' | 'door'>>, now = Date.now()): number {
+  return f.tasks.reduce((n, t) => n + shownQuestions(t, f.foundations, now, f.door?.elsewhere).length, 0) + (f.door?.joining.length ?? 0) + f.requests.length + f.researchKept.length + (f.areaHeld?.length ?? 0) + (f.personAsks?.length ?? 0) + f.offers.length + f.proposals.length + f.githubHeld.length + (f.memberAsks?.length ?? 0) + f.calendarHeld.length;
 }
 
 /** When each owner item hidden now comes back on its own (a foundation card's
@@ -280,8 +285,8 @@ function reportToMain(): void {
 
 /** A card's open questions the board shows: a foundation card the owner put
  *  off with Not now stays out for its week (office-foundations.md, D2). */
-export function shownQuestions(t: HiveTask, f: FoundationsView | null, now = Date.now()): ReturnType<typeof openQuestions> {
-  return openQuestions(t).filter((e) => { const id = foundationAsk(e); return !id || (!isSnoozed(f?.snoozed, id, now) && !(f && isSettled(f, id, now))); });
+export function shownQuestions(t: HiveTask, f: FoundationsView | null, now = Date.now(), elsewhere: readonly string[] = []): ReturnType<typeof openQuestions> {
+  return openQuestions(t).filter((e) => { if (elsewhere.includes(`${t.id}#${t.humanQA?.indexOf(e)}`)) return false; const id = foundationAsk(e); return !id || (!isSnoozed(f?.snoozed, id, now) && !(f && isSettled(f, id, now))); });
 }
 
 let foundationReads = 0;
@@ -318,8 +323,9 @@ export function refreshOntology(): void {
 function readTasks(): void {
   if (typeof document !== 'undefined' && document.hidden) return;
   const mine = ++taskReads;
-  void window.cth.hiveTasks()
-    .then((raw) => { if (mine === taskReads) publish({ status: 'ready', tasks: parseTasks(raw) }); })
+  // With what waits for others, so none of theirs shows here for a moment.
+  void Promise.all([window.cth.hiveTasks(), window.cth.doorState?.().catch(() => null)])
+    .then(([raw, door]) => { if (mine === taskReads) publish({ status: 'ready', tasks: parseTasks(raw), ...(door ? { door } : {}) }); })
     .catch(() => { /* keep the last value */ });
   // Main keeps these cached on its fleet tick, so this read touches no folders.
   const ownerMine = ++ownerReads;
@@ -337,6 +343,8 @@ function readTasks(): void {
 
 // A small file in the app's private folder, read with every poll.
 let keptReads = 0;
+/** Who joined, waits or answered: their cards move between the lists. */
+function readDoor(): void { readTasks(); readProposals(); readGitHubHeld(); readMemberAsks(); readCalendarHeld(); }
 function readKept(): void {
   const mine = ++keptReads;
   void window.cth.researchKept?.()
@@ -523,6 +531,7 @@ export function subscribeNeedsYou(listener: () => void): () => void {
     offGitHub = window.cth.onGitHubHeldUpdated?.(readGitHubHeld) ?? null;
     offAreaHeld = window.cth.onAreaHeldUpdated?.(readKept) ?? null;
     offPersonAsks = window.cth.onPersonAsksUpdated?.(readKept) ?? null;
+    offDoor = window.cth.onDoorUpdated?.(readDoor) ?? null;
     offAsks = window.cth.onMemberAsksUpdated?.(readMemberAsks) ?? null;
     offCalendar = window.cth.onCalendarHeldUpdated?.(readCalendarHeld) ?? null;
     offEngine = window.cth.onEngineSetupChanged?.(() => readEngine()) ?? null;
@@ -559,6 +568,8 @@ export function subscribeNeedsYou(listener: () => void): () => void {
       offGitHub?.();
       offAreaHeld?.();
       offPersonAsks?.();
+      offDoor?.();
+      offDoor = null;
       offGitHub = null;
       offAreaHeld = null;
       offPersonAsks = null;
@@ -652,7 +663,7 @@ export function newestAskFor(memberIds: string[], tasks: HiveTask[], foundations
   let best: { id: string; at: string } | undefined;
   for (const t of tasks) {
     if (!t.assignee || !ids.has(t.assignee)) continue;
-    const shown = shownQuestions(t, foundations);
+    const shown = shownQuestions(t, foundations, Date.now(), feed.door.elsewhere);
     if (!shown.length) continue;
     const at = shown[0].askedAt ?? t.createdAt;
     if (!best || at > best.at) best = { id: t.id, at };

@@ -8,8 +8,8 @@
  * to be done, or puts it on Needs you. Everything is kept in the app's private
  * folder, one row a message, so a stop at any point is picked up again.
  *
- * The window people get in a later step calls `ask`, `askOwner` and
- * `conversation`; nothing else reaches those yet.
+ * The employee's app calls `ask`, `askOwner` and `conversation` through
+ * main/doorDesk.ts.
  */
 import { randomBytes } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
@@ -18,7 +18,7 @@ import { privateRoot } from '../shared/agentPrivatePaths';
 import { agentsSeenBy, closestFolders, type AreaVerdict } from '../shared/areaCheck';
 import { hiddenFailLog, hiddenFailReason } from '../shared/failureReport';
 import { officeTimeNote } from '../shared/officeTime';
-import { personMayMessageMichael, type OfficePeople, type OfficePerson } from '../shared/officePeople';
+import { personMayGiveWork, personMayMessageMichael, type OfficePeople, type OfficePerson } from '../shared/officePeople';
 import {
   WRITER_TEXT_MAX, askWorkOrder, parseDecision, parseReply, personWords, sameAsk, writerPrompt,
   type AlwaysAllowed, type AskBecause, type PersonAskAnswer, type PersonAskHeld, type PersonAskResult, type PersonDecision, type PersonTurn, type Source
@@ -159,7 +159,7 @@ export class PersonDesk {
 
   // — what a person does —
 
-  /** Someone who runs an area writes to Michael. */
+  /** Someone who runs or can view an area writes to Michael. */
   ask(personId: string, text: string): { ok: true; id: string } | { ok: false; why: 'notAllowed' | 'empty' | 'tooMany' } {
     if (!personMayMessageMichael(this.deps.org(), personId)) return { ok: false, why: 'notAllowed' };
     const words = text.trim().slice(0, TEXT_MAX);
@@ -240,6 +240,12 @@ export class PersonDesk {
       kind: 'ask', did: ({ work: 'passedOn', answer: 'answered', no: 'declined', unsure: 'toOwner' } as const)[d.choice], asked: person.name, about: r.text, saw: r.text,
       wrote: [d.agent && `For ${this.nameOf(d.agent)}`, ...[...d.files, ...d.cards, ...d.docs].map((x) => `Uses ${x}`), d.advice].filter(Boolean).join('\n')
     });
+    // Someone who can only view gives no work, whoever would have done it, and
+    // the owner is never asked to hand it over for them (owner, 2026-12-28).
+    if (!personMayGiveWork(org, person.id)) {
+      if (d.choice === 'work') { this.set(r.id, { state: 'closed', decision: { ...d, agent: '' } }, personWords.viewOnly); return null; }
+      d.agent = '';
+    }
     const row = { ...r, decision: d };
     if (d.choice === 'no') { this.set(r.id, { state: 'closed', decision: d, ended: 'no', canAskOwner: true }, personWords.no); return null; }
     if (d.choice === 'unsure') { this.toOwner(row, 'unsure'); return null; }
@@ -275,7 +281,7 @@ export class PersonDesk {
     const org = this.deps.org();
     return this.rows().filter((r) => r.state === 'owner').flatMap((r): PersonAskHeld[] => {
       const person = this.person(org, r.personId);
-      const agent = r.decision?.agent && this.canWork(r.decision.agent) ? { id: r.decision.agent, name: this.nameOf(r.decision.agent) } : null;
+      const agent = r.decision?.agent && this.canWork(r.decision.agent) && personMayGiveWork(org, r.personId) ? { id: r.decision.agent, name: this.nameOf(r.decision.agent) } : null;
       return person ? [{
         id: r.id, at: r.since, person: person.name, question: r.text, because: r.because ?? 'unsure', advice: r.decision?.advice || null,
         answer: r.draft ?? null, agent, from: (r.hidden ?? []).map(({ name, area }) => ({ name, area }))
@@ -288,7 +294,7 @@ export class PersonDesk {
   answer(id: string, what: PersonAskAnswer, own?: string): PersonAskResult {
     const r = this.row(id);
     if (!r || r.state !== 'owner') return { ok: false, why: 'missing' };
-    const agent = r.decision?.agent;
+    const agent = personMayGiveWork(this.deps.org(), r.personId) ? r.decision?.agent : undefined;
     if (what === 'reject') this.set(id, { state: 'closed', ended: 'rejected' }, personWords.rejected);
     else if (what === 'approve' && agent && !own?.trim()) {
       if (!this.canWork(agent)) return { ok: false, why: 'gone' };

@@ -117,6 +117,7 @@ mac:
     NSDesktopFolderUsageDescription: "Your team in Don't Be Michael may work with files on your Desktop."
     NSDownloadsFolderUsageDescription: "Your team in Don't Be Michael may work with files in your Downloads."
     NSRemovableVolumesUsageDescription: "Your team in Don't Be Michael may work with files on external drives."
+    NSLocalNetworkUsageDescription: "Don't Be Michael connects the computers of people who work in the same office."
     NSNetworkVolumesUsageDescription: "Your team in Don't Be Michael may work with files on network drives."
   # Hardened runtime + entitlements so the spawned `claude` agents inherit this
   # app's TCC responsibility (one grant covers them all) and node-pty can load.

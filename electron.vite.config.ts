@@ -91,7 +91,7 @@ export default defineConfig({
     define,
     build: {
       rollupOptions: {
-        input: { index: resolve(__dirname, 'src/preload/index.ts') }
+        input: { index: resolve(__dirname, 'src/preload/index.ts'), staff: resolve(__dirname, 'src/preload/staff.ts') }
       }
     }
   },
@@ -100,7 +100,7 @@ export default defineConfig({
     root: resolve(__dirname, 'src/renderer'),
     build: {
       rollupOptions: {
-        input: { index: resolve(__dirname, 'src/renderer/index.html') }
+        input: { index: resolve(__dirname, 'src/renderer/index.html'), staff: resolve(__dirname, 'src/renderer/staff.html') }
       }
     },
     plugins: [react()],

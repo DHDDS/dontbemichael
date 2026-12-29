@@ -15,7 +15,7 @@ import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdir
 import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { privateRoot } from '../shared/agentPrivatePaths';
 import { RESEARCH_ID } from '../shared/research';
-import { areasRunBy, emptyPeople, type OfficePeople, type OfficePerson } from '../shared/officePeople';
+import { areasRunBy, areasViewedBy, emptyPeople, type OfficePeople, type OfficePerson } from '../shared/officePeople';
 import {
   agentsSeenBy, areaCheckPrompt, areaWords, cardWords, cardsFor, closestFolders, handOn, mayTell, parseAreaVerdict, personBehind, rosterFor, tooLongToCheck,
   type AreaHeld, type AreaHeldResult, type AreaVerdict, type HeldBecause
@@ -66,6 +66,8 @@ export interface AreaDeskDeps {
   /** The office's people; throws when the file can't be read just now. */
   org: () => OfficePeople;
   agents: () => DeskAgent[];
+  /** Whether this person has the office on their own computer. */
+  joined?: (personId: string) => boolean;
   godId: () => string;
   /** Deliver a message that has passed, with the file its sender named. */
   deliver: (msg: HiveMessage, file: unknown) => void;
@@ -453,7 +455,8 @@ export class AreaDesk {
     const root = this.deps.hiveRoot();
     if (!root || !tasks) return;
     const base = join(root, AREAS_DIR);
-    const people = this.people.people.filter((p) => areasRunBy(this.people, p.id).length > 0);
+    // Someone who only views reads theirs in the app, so there is none until they joined.
+    const people = this.people.people.filter((p) => areasRunBy(this.people, p.id).length > 0 || (areasViewedBy(this.people, p.id).length > 0 && !!this.deps.joined?.(p.id)));
     if (existsSync(base)) for (const d of readdirSync(base)) {
       // Someone who runs nothing any more keeps no copy.
       if (!people.some((p) => p.id === d) && /^[\w-]{1,80}$/.test(d)) { rmSync(join(base, d), { recursive: true, force: true }); this.boardSig.delete(d); }

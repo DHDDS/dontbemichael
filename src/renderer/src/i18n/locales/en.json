@@ -298,7 +298,19 @@
     "questionsShown": "Questions {{from}} to {{to}} of {{total}}",
     "questionsBack": "Previous",
     "questionsNext_one": "Next question",
-    "questionsNext_other": "Next {{count}}"
+    "questionsNext_other": "Next {{count}}",
+    "joinTitle": "{{person}} wants to join from their computer",
+    "joinCheck": "Ask {{person}} for the number on their screen. Let {{computer}} in only if it's this one.",
+    "joinReplaces": "This signs out {{computer}}, which they use now.",
+    "joinYes": "Let in",
+    "joinNo": "Don't let in",
+    "joinFailed": "That didn't work. Try again.",
+    "others_one": "{{count}} waiting for {{person}}, {{areas}}",
+    "others_other": "{{count}} waiting for {{person}}, {{areas}}",
+    "othersOpen": "Open",
+    "othersHide": "Hide",
+    "othersOpenFor": "Open what waits for {{person}}",
+    "othersHideFor": "Hide what waits for {{person}}"
   },
   "sidebar": {
     "terminal": "Work",
@@ -851,6 +863,11 @@
       "yourBusiness": "Your business",
       "yourOffice": "Your office",
       "notPicked": "{{names}}, not picked"
+    },
+    "join": {
+      "line": "Does your office already run on another computer?",
+      "button": "Join an office",
+      "tip": "Someone who runs an office gave you a code. This computer then opens that office and has none of its own."
     }
   },
   "office": {
@@ -3978,7 +3995,6 @@
     "failed": "Couldn't save. Try again."
   },
   "people": {
-    "notYet": "People can't join from their own computers yet. This sets what they will see.",
     "noAreas": "No agents yet. Areas fill in as you add them.",
     "addArea": "Add an area",
     "addPerson": "Add a person",
@@ -4006,7 +4022,7 @@
     "allowedLabel": "Always allowed",
     "allowedTip": "You let this person have answers from these files and cards.",
     "disallow": "Stop allowing {{name}}",
-    "sumNoMichael": "Can't message {{god}}, since they run no area.",
+    "sumNoMichael": "Ask {{god}} questions about what they can view, but give no work.",
     "remove": "Remove",
     "removeArea": "Remove {{name}}? Its agents stay and are yours again.",
     "removePerson": "Remove {{name}}? Areas they run are yours again.",
@@ -4076,6 +4092,144 @@
         "team": "a team member",
         "standing": "a standing yes"
       }
+    },
+    "door": {
+      "invite": "Invite",
+      "inviteOf": "Invite {{name}}",
+      "tip": "They join from their own computer, on the same network as this one. This computer has to be on and the app open while they work.",
+      "codeHow": "Send this code to {{name}}. In the app on their computer, they choose Join an office and paste it.",
+      "codeOnce": "Works once, until {{until}}.",
+      "copy": "Copy code",
+      "copied": "Copied",
+      "cancel": "Cancel invite",
+      "newCode": "New code",
+      "invited": "Invited until {{until}}",
+      "here": "Here now, on {{computer}}",
+      "away": "Joined on {{computer}}",
+      "messages": "Messages",
+      "messagesOf": "What {{name}} asked",
+      "noMessages": "Nothing asked yet.",
+      "signOut": "Sign out",
+      "signOutOf": "Sign {{name}} out",
+      "signOutAsk": "Sign {{name}} out? They lose access at once and need a new invite to come back.",
+      "problem": {
+        "network": "This computer isn't on a network, so nobody could reach it. Connect it and try again.",
+        "failed": "That didn't work. Try again."
+      },
+      "codeDay": "Works once, for a day."
+    }
+  },
+  "staff": {
+    "theOffice": "the office",
+    "joinTitle": "Join an office",
+    "code": "Invite code",
+    "codeTip": "The owner of the office makes it in Settings, People. It works once, for one day, on the same network as the office computer.",
+    "join": "Join",
+    "own": "Set up my own office instead",
+    "problem": {
+      "code": "That isn't a whole invite code. Copy it again, from DBM to the end.",
+      "used": "This code was already used or has run out. Ask for a new one.",
+      "notFound": "Couldn't find the office. Check that its computer is on, with the app open, and on the same network as this one.",
+      "notSaved": "This computer couldn't store its key safely, so nothing was saved. Restart the computer, then try again.",
+      "version": "This app and the office have different versions. Update both, then try again.",
+      "refused": "The office didn't let this computer in. Ask the owner for a new code."
+    },
+    "lookingTitle": "Looking for {{office}}",
+    "waitTitle": "Waiting to be let in",
+    "waitBody": "Tell the owner of {{office}} this number. They see the same one on their screen.",
+    "awayTitle": "Can't reach {{office}}",
+    "awayBody": "The office computer is off, asleep or on another network. This keeps trying, and you can't send or approve anything until it's back.",
+    "tryNow": "Try now",
+    "versionTitle": "Update needed",
+    "versionBody": "This app and the office have different versions. Update both to go on.",
+    "endedTitle": "You no longer have access to {{office}}",
+    "endedBody": "The owner signed this computer out. To come back, ask for a new invite.",
+    "keyTitle": "Can't open {{office}}",
+    "keyBody": "This computer couldn't read its key. Ask the owner for a new invite.",
+    "again": "Join again",
+    "leave": "Leave this office",
+    "leaveAsk": "Leave {{office}}? You need a new invite to come back.",
+    "leaveYes": "Leave",
+    "connected": "Connected",
+    "notConnected": "Not connected",
+    "needs": "Needs you",
+    "work": "Work",
+    "files": "Files",
+    "agents": "Agents",
+    "askEmpty": "Ask a question or give your agents work.",
+    "askEmptyView": "Ask a question about what you can view.",
+    "write": "Write to {{name}}",
+    "send": "Send",
+    "ownerReads": "The owner can read this conversation.",
+    "askOwner": "Ask the owner",
+    "turn": {
+      "waiting": "{{godName}} is reading this.",
+      "busy": "{{godName}} is on a longer job and reads this next.",
+      "withOwner": "Waiting for the owner.",
+      "working": "Being worked on."
+    },
+    "failed": "That didn't work. Try again.",
+    "failedAway": "The office can't be reached, so nothing was sent.",
+    "failedMany": "Several of your questions still wait for an answer. Try again when one is done.",
+    "needsEmpty": "Nothing waits for you.",
+    "need": {
+      "email": "{{agent}} wants to send an email",
+      "whatsapp": "{{agent}} wants to send a WhatsApp message",
+      "github": "{{agent}} wants to change something on GitHub",
+      "calendar": "{{agent}} wants to change the calendar",
+      "command": "{{agent}} wants to run a command",
+      "question": "{{agent}} has a question"
+    },
+    "to": "To",
+    "cc": "Copy to",
+    "from": "From",
+    "subject": "Subject",
+    "card": "Card",
+    "about": "About",
+    "message": "Message",
+    "download": "Download",
+    "exact": "See the exact change",
+    "answer": "Your answer",
+    "addWords": "Add something, if you like",
+    "sendAnswer": "Send answer",
+    "whatChange": "What should change?",
+    "sendBack": "Send back",
+    "decline": "Decline",
+    "changes": "Ask for changes",
+    "approve": "Approve",
+    "approveSend": "Approve and send",
+    "needFailed": {
+      "away": "The office can't be reached, so nothing was decided.",
+      "gone": "This was already decided, or now waits for the owner.",
+      "money": "Your words mention money or something the owner has to check. Take that out, or ask the owner.",
+      "failed": "That didn't work."
+    },
+    "workEmpty": "No work yet.",
+    "status": {
+      "doing": "In progress",
+      "waiting": "Waiting",
+      "todo": "Next",
+      "done": "Done"
+    },
+    "waitingOn": "waiting on {{what}}",
+    "noDetail": "Nothing more on this card.",
+    "showAll": "Show all {{count}}",
+    "viewOnly": "{{area}}, view only",
+    "now": {
+      "working": "Working",
+      "free": "Free",
+      "away": "Not at work"
+    },
+    "noAgents": "No agents yet.",
+    "noFiles": "{{name}} has no files yet.",
+    "opening": "Opening…",
+    "fileCut": "Only the first part is shown.",
+    "fileDownloadIt": "This kind of file can't be shown here. Download it to open it.",
+    "fileFailed": "That didn't work. Try again.",
+    "file": {
+      "gone": "This file is no longer there.",
+      "tooBig": "This picture is too large to show here.",
+      "cantShow": "This kind of file can't be shown here."
     }
   }
 }

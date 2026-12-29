@@ -1,7 +1,7 @@
 # An office for several people
 
-Status: built, and hidden in releases (2026-12-28). People join on the office's own network. Joining from outside is
-built too, but switched off until its relay is online (see [From outside the office](#from-outside-the-office)). The owner's direction so far is below;
+Status: built, and hidden in releases (2026-12-29). People join on the office's own network, or from outside through our
+relay, which is online (see [From outside the office](#from-outside-the-office)). The owner's direction so far is below;
 the open decisions are near the end.
 
 The ask (owner, 2026-12-24): the app is made for one person who installs, runs and manages it. Explore how it could
@@ -498,7 +498,7 @@ A curious employee has been played against it once: [Trying to break it](#trying
 
 ## How it works across computers
 
-Built 2026-12-28. Connecting from home needs the relay, which is not online yet. The examples use Priya, who runs
+Built 2026-12-28, and the relay for connecting from home is online since 2026-12-29. The examples use Priya, who runs
 marketing, and Sam, who runs finance.
 
 ```
@@ -688,7 +688,7 @@ behavior.
    [The connection test](#the-connection-test).
 2. **The same office network:** pairing, the window, and a check on every request. **Built 2026-12-28,** see
    [The window and joining](#the-window-and-joining).
-3. **From outside the office. Built 2026-12-28** after a security review, and off until the relay is online. See
+3. **From outside the office. Built 2026-12-28** after a security review, and online since 2026-12-29. See
    [From outside the office](#from-outside-the-office).
 
 This is the largest piece of the work. About 280 calls link the app's screens to its engine, and part of the engine is in
@@ -781,12 +781,12 @@ nothing, another area's files, links and paths out of a folder, someone removed,
 
 ### From outside the office
 
-Built 2026-12-28. **Nobody can use it yet:** the relay is not online, and while the app has no address for one, the choice
-doesn't show.
+Built 2026-12-28, and the relay is online since 2026-12-29 at `relay.dontbemichael.com`. Releases still hide it, together with
+the rest of People.
 
 **Our own relay** (the owner's choice). A very small program on the internet, one for every office, that joins two calls and
-passes sealed bytes between them (`relay/`). Employees need nothing but the invite code. It would run in the app maker's
-Cloudflare account for $5 a month, estimated to be enough for about 100 employees.
+passes sealed bytes between them (`relay/`). Employees need nothing but the invite code. It runs in the app maker's
+Cloudflare account, under a name we own, so it can move without breaking copies of the app that know the address.
 
 | Considered | Why not |
 |---|---|
@@ -844,16 +844,40 @@ where one could be written:
 invite, number, files, a question, switched off, on again, and signed out. A 6 MB file came whole, and nothing readable
 passed the relay.
 
-**Not tried:** Cloudflare itself (the tests run our program on a stand in), two real computers, a hotel or phone network, a
-sleeping laptop, Windows, an Intel Mac, or the packaged and signed app.
+**The test online (2026-12-29).** A made up office on a Mac, with two employees at the same time on GitHub's computers, one Linux
+and one Windows, all through the online relay. Two rounds:
+
+| What | Result |
+|---|---|
+| Asking to join, with the same number on both sides | About 2 seconds |
+| A click | About 55 to 75 ms, 158 ms at worst |
+| A 10 MB file | Whole, in 3 to 5 seconds |
+| Another area's file, posing as the office, a guessed meeting place, a web page calling, a stranger at someone's place | All refused, and the person stayed in |
+| The network cut | Noticed after 3 seconds on Windows and 19 on Linux. Back 1 second after it returned, with no code |
+| The relay updated while people were connected | Nobody was interrupted in the 45 to 60 seconds after |
+| Signed out by the owner | At once |
+
+The real app also joined, asked, was switched off and on, and was signed out through it, as office and employee on one Mac.
+
+**What the test turned up.** The relay's limit of 120 calls a minute from one address holds on one line. Calls that each open
+a new line get past it: 560 in 22 seconds were not refused, because Cloudflare counts loosely. That lets nobody in, but it could
+use up requests. A rule on the address itself and a spending limit stop that (`relay/README.md`).
+
+**What it costs.** A connected person makes about 22 small messages a minute, which Cloudflare counts as about one request. On the
+free plan, 100,000 requests a day are plenty for testing, and past that people outside can't connect until the next day. On the
+paid plan ($5 a month), 100 people for 8 hours a workday come to about 1.1 million requests a month, just over the 1 million
+included ([prices](https://developers.cloudflare.com/durable-objects/platform/pricing/)). This is worked out, not yet billed.
+
+**Not tried:** two real computers with the app, a hotel or phone network, a sleeping laptop, the app itself on Windows, an Intel
+Mac, or the packaged and signed app.
 
 **Limits.** A download may take five minutes, so a 50 MB file needs about 170 KB a second. A person who joined in the office and
 is then allowed from outside has to connect there once more first.
 
 **Before anyone uses it:**
 
-1. The owner creates a Cloudflare account, and the relay goes online (`relay/README.md`). Then the test from GitHub's
-   computers runs again.
+1. Done 2026-12-29: the relay is online and was tested from GitHub's computers. Still to do in Cloudflare: the rule against
+   floods, the paid plan and a spending limit (`relay/README.md`).
 2. Cloudflare's agreement bans using it for a VPN "or other similar proxy services". This looks different, but ask them.
 3. Done 2026-12-29: the app moved from Electron 32 to 45, which gets security fixes until about April 27, 2027. Joining
    and working through the relay were tried again on it.
@@ -920,8 +944,8 @@ view includes reading files.
 ## Still unknown
 
 - Whether people's own Team seats could run the office, with one Michael working for all of them.
-- How the relay does from a hotel, a cafe or a phone hotspot. The first test used GitHub's computers and another relay.
-- What the relay costs with real use. $5 a month for about 100 employees is an estimate.
+- How the relay does from a hotel, a cafe or a phone hotspot. Both tests used GitHub's computers.
+- What the relay costs with real use. $5 a month for about 100 employees is worked out from a short test.
 - How long a reply takes in a real office, with large files and several people asking on the same day.
 - What the office costs a month on an API key, for a business smaller than the one measured.
 - How often Michael would say yes when he shouldn't, and how many cards a day the owner would get.

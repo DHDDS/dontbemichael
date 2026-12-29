@@ -87,10 +87,11 @@ export const SHOW_LOCAL_GIT = true;
  *  nothing; Settings shows it in a dev run. */
 export const SHOW_PEOPLE = false;
 
-/** Where the relay runs, for people who work from outside the office
- *  (relay/README.md; step 9 of the same design). Empty until it is online: the
- *  app then never contacts one and doesn't show the choice. */
-export const RELAY_URL = '';
+/** The relay, for people who work from outside the office (relay/README.md;
+ *  step 9 of the same design). Online since 2026-12-29. An office contacts it
+ *  only while someone may come from outside. Copies of the app keep this
+ *  address for good, so it must go on answering. Empty turns it off. */
+export const RELAY_URL = 'https://relay.dontbemichael.com';
 
 /** Google Workspace through the app's own Google sign-in
  *  (docs/designs/google-workspace.md): the Google block in Settings, Google on

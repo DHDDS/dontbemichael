@@ -307,8 +307,8 @@ test('a paper plane turns with its path instead of flying as a fixed picture (ow
 test('Michael\'s numbers live on his walls; a chip replaces the always-on card (owner, 2026-09-30)', () => {
   const art = read('src/renderer/src/scene/studio/StudioArt.tsx');
   assert.match(art, /function StatsSign\(/);
-  assert.match(art, /\{stats && <StatsSign at=\{P\(-0\.6, -a \+ 0\.01, z1 - 3\)\}/);
-  assert.match(art, /<text key=\{n\} className="cth-st-tick"/, 'numbers tick when they change');
+  assert.match(art, /\{stats && <StatsSign at=\{P\(SIGN_X, -a \+ 0\.01, z1 - 3\)\}/);
+  assert.match(art, /<text key=\{text\} className="cth-st-tick"/, 'numbers tick when they change');
   // Board columns read left to right on the wall, as the Tasks view does:
   // To do, Doing, Waiting, Blocked, Done (owner, 2026-10-18).
   assert.match(art, /\['#9C97CC', board\.todo\], \[T\.blue, board\.doing\], \[T\.amber, board\.waiting\], \[T\.coral, board\.blocked\], \[T\.green, board\.done\]/);
@@ -393,10 +393,8 @@ test('Michael\'s wall and hub card count Waiting: five columns in the Tasks orde
   // Value: protects=design review D2 A, 1A and 3A, the wall adds up to the Tasks view; fails_when=Waiting drops off either surface, the order differs from Tasks, the five columns overrun the board, or the card shrinks so English labels touch; why_new=owner report (wall missing the waiting count); seam=pure geometry from the tuple, source pins; no_claim=the drawn pixels (lab screenshot)
   const art = read('src/renderer/src/scene/studio/StudioArt.tsx');
   assert.match(art, /board: \{ todo: number; doing: number; waiting: number; blocked: number; done: number \};/);
-  assert.match(art, /\.map\(\(\[c, n\], i\) => \[0\.47 - 0\.32 \* cw - i \* 0\.36 \* cw, c, n\]\);/);
-  const cw = Number(/const cw = ([\d.]+);/.exec(art)[1]);
-  const last = 0.47 - 0.32 * cw - 4 * 0.36 * cw;
-  assert.ok(Math.abs(last - 0.04 * cw - -0.97) < 0.08, `the fifth column ends at the board's edge (${last.toFixed(3)})`);
+  // Where the five columns land is test/wall-counts.test.cjs.
+  assert.match(art, /boardColumns\(cols\.map\(\(\[, n\]\) => n\), \(BOARD_FRONT - BOARD_BACK\) \* S\)/);
   const stage = read('src/renderer/src/scene/studio/StudioStage.tsx');
   assert.match(stage, /gridTemplateColumns: 'repeat\(5, 1fr\)'/);
   assert.match(stage, /\{col\(board\.doing, t\('studio\.doingCol'\), 'var\(--cth-blue\)'\)\}\n\s+\{col\(board\.waiting, t\('kanban\.colWaiting'\), 'var\(--cth-amber\)'\)\}\n\s+\{col\(board\.blocked/);

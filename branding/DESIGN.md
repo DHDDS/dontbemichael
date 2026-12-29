@@ -2006,15 +2006,20 @@ that glows green while he works; it always ends before the glass's corner (owner
 than a desk (72) so his walls carry his numbers:
 
 - Left wall: the task board. To do, Doing, Waiting (`amber`), Blocked, Done read left to
-  right, as the Tasks view does, so the wall adds up to it (owner, 2026-10-18); five columns
-  fill the board the way four did. Each column's count in mono inside the board's top (never
-  on its edge) in the column color, up to four stickies under it. Stickies pop
-  on; Doing breathes; his marker writes under the columns while he works.
+  right, as the Tasks view does, so the wall adds up to it (owner, 2026-10-18). Each column's
+  count in mono inside the board's top (never on its edge) in the column color, up to four
+  stickies under it. Stickies pop on; Doing breathes; his marker writes under the columns
+  while he works. The board stops short of the glass's front edge, so that edge never
+  crosses a count.
 - Right wall, above the monitors: a lit sign (ink, indigo rim) with three mono numbers and
   glyphs: handed out today, waiting on you (coral when above zero), kept; no context gauge
   (owner, 2026-12-08). Numbers tick when they change.
-- The clock (real time, rings for scheduled jobs) at the front end of the left wall, with
-  clear space between it and the board.
+- Counts never touch, however long (owner, 2026-12-28): each column of the board and each
+  number on the sign is as wide as its count, and the text shrinks (from 11 px on the board,
+  10 px on the sign) only when the wall is full. From 1,000 a count is shortened, rounded
+  down: 1.2k, 12k, 2M. The hub card (§7.17) has the exact board counts.
+- The clock (real time, rings for scheduled jobs) on the right wall, under the sign's far
+  end (owner, 2026-12-28: on the left wall it kept the board too narrow for its counts).
 
 ### 8.5 States on the stage
 
@@ -2162,7 +2167,7 @@ Every effect starts from a real event or state; nothing is decorative noise.
 | Trigger (real) | What moves |
 |---|---|
 | Hive message between people | The token travels its wire with a bright trail, a puff where it leaves and a ping where it lands (2.2 s, eased) |
-| Message from the scheduler (a scheduled run) | The clock on Michael's left wall (real time) rings, then an amber clock token travels to the pod; the job's name shows in front of the pod for 4.5 s |
+| Message from the scheduler (a scheduled run) | The clock on Michael's right wall (real time) rings, then an amber clock token travels to the pod; the job's name shows in front of the pod for 4.5 s |
 | Mail tool call (`md-mail` search or read, draft or send) | The watcher's mailbox hops and raises its flag, its wire flows, and an envelope travels in (read) or out (draft, send) |
 | WhatsApp tool call (`md-whatsapp` read, suggest a reply, mark handled) | The holder's phone stand hops and a screen bubble lights in `acc`, its wire flows, and a speech bubble token travels in (read) or out (suggest, mark handled) |
 | Any other tool call | A 26 px glyph rises off the desk: web, terminal, file, search, books, or a spark (one per person per 1.4 s) |
@@ -3420,6 +3425,7 @@ Needs you rework on `design/studio-v2`, through 2026-10-01). Each row is **Fix**
 | 2026-12-23 | Web: app 0.6.2 to 0.7.2 on the site, for owners: the four privacy choices (§9.15, §9.16), the whole weekly record with the owner's name and public email (§9.16, §9.19, §9.20), scam and change of bank checks, Watch anyone work in place of Talk 1:1 (§9.22), Antigravity in What goes to Claude, `/email`'s third column (§9.24), fallback v0.7.2. The studio and the office demo are rebuilt from 0.7.2, and the demo picks an industry and types the public email setup now requires. |
 | 2026-12-25 | App 0.7.4: the dictionary's four ways to read it, To approve, Seen once so far and the one check of short lines (§7.27c); calendar cards say when the event is and take Ask for changes, skipped questions are asked again at once, and names carry their department (§7.8). |
 | 2026-12-27 | App 0.7.5: the find box on open files and emails, and the share box in setup and Settings for the EU, the UK, Norway, Iceland and Liechtenstein. |
+| 2026-12-28 | Michael's walls: counts take the room they need and never touch, the clock moves to the right wall and the board is wider (§8.4). |
 
 ---
 

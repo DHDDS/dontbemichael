@@ -10,6 +10,7 @@ import { Box, EllipseAt, Poly } from './shapes';
 import type { Family, SceneTokens } from './theme';
 import { PROP_ART, hasProp } from '@/scene/office/props';
 import { cutText } from '@shared/cutText';
+import { BOARD_BACK, BOARD_FRONT, COUNT_Y, SIGN_W, SIGN_X, boardColumns, signNumbers } from './wallCounts';
 
 /** What a desk's screen and floor show (DESIGN.md 3.5, 8.5). */
 export type DeskState = 'working' | 'thinking' | 'waiting' | 'needs' | 'compacting' | 'looping' | 'success' | 'idle';
@@ -422,12 +423,12 @@ export function Hub({ T, dark, board, busy = false, ringing = false, lightsOut =
   const bz0 = z0 + 18;
   const bz1 = z0 + 62;
   // Left to right as you read the wall, in the Tasks view's order: To do,
-  // Doing, Waiting, Blocked, Done. Five columns fill the board the way four
-  // did, each at 80% of the old width (design review 2026-10-18, D2 A).
-  const cw = 0.8;
-  const cols: [number, string, number][] = ([
+  // Doing, Waiting, Blocked, Done. Each column is as wide as its count.
+  const cols: [string, number][] = [
     ['#9C97CC', board.todo], [T.blue, board.doing], [T.amber, board.waiting], [T.coral, board.blocked], [T.green, board.done]
-  ] as [string, number][]).map(([c, n], i) => [0.47 - 0.32 * cw - i * 0.36 * cw, c, n]);
+  ];
+  const fitted = boardColumns(cols.map(([, n]) => n), (BOARD_FRONT - BOARD_BACK) * S);
+  const [boardX, boardY] = P(-a + 0.02, BOARD_FRONT, bz1);
   const hubFlicker = useLightsOn(lightsOut);
   return (
     <g className={lightsOut ? 'cth-st-lightsout' : hubFlicker}>
@@ -439,31 +440,32 @@ export function Hub({ T, dark, board, busy = false, ringing = false, lightsOut =
       <polygon points={pts([P(-a, -a, z0), P(-a, a, z0), P(-a, a, z1), P(-a, -a, z1)])} fill="url(#st-glassB)" />
       <polygon points={pts([P(-a, -a, z0), P(a, -a, z0), P(a, -a, z1), P(-a, -a, z1)])} fill="url(#st-glassB)" />
       {/* the task board on the back glass: one sticky per task, up to 4 per column */}
-      <polygon points={pts([P(-a + 0.01, -0.97, bz0), P(-a + 0.01, 0.47, bz0), P(-a + 0.01, 0.47, bz1), P(-a + 0.01, -0.97, bz1)])} fill={T.board} stroke={T.boardBd} strokeWidth={1} />
-      {/* Each column's count at its head, written on the board's plane. */}
-      {cols.map(([g0, col, n]) => {
-        const [tx, ty] = P(-a + 0.02, g0 + 0.155 * cw, bz1 - 13);
-        return (
-          <g key={`n-${g0}`} transform={`matrix(1,-0.5,0,1,${tx.toFixed(1)},${ty.toFixed(1)})`}>
-            <text key={n} className="cth-st-tick" y={0} textAnchor="middle" fontFamily="IBM Plex Mono, monospace" fontWeight={600} fontSize={11} fill={col}>{n}</text>
-          </g>
-        );
-      })}
-      {/* A sticky pops onto its column when it arrives; the Doing column's
+      <polygon points={pts([P(-a + 0.01, BOARD_BACK, bz0), P(-a + 0.01, BOARD_FRONT, bz0), P(-a + 0.01, BOARD_FRONT, bz1), P(-a + 0.01, BOARD_BACK, bz1)])} fill={T.board} stroke={T.boardBd} strokeWidth={1} />
+      {/* Drawn in the board's plane: each column's count at its head, stickies
+          under it. A sticky pops on when it arrives; the Doing column's
           stickies breathe, since that work is in progress right now. */}
-      {cols.map(([g0, col, n], ci) => Array.from({ length: Math.min(n, 4) }, (_, j) => {
-        const zz = bz1 - 19 - j * 6;
-        return <polygon key={`${g0}-${j}`} className={ci === 1 ? 'cth-st-pop cth-st-doing' : 'cth-st-pop'}
-          style={ci === 1 ? { animationDelay: `0s, ${j * 0.3}s` } : undefined}
-          points={pts([P(-a + 0.02, g0 + 0.03 * cw, zz - 4.2), P(-a + 0.02, g0 + 0.28 * cw, zz - 4.2), P(-a + 0.02, g0 + 0.28 * cw, zz), P(-a + 0.02, g0 + 0.03 * cw, zz)])} fill={col} opacity={0.9} />;
-      }))}
+      <g transform={`matrix(1,-0.5,0,1,${boardX.toFixed(1)},${boardY.toFixed(1)})`}>
+        {cols.map(([col, n], ci) => {
+          const { x, w, text } = fitted.items[ci]!;
+          return (
+            <g key={ci}>
+              <text key={text} className="cth-st-tick" x={x + w / 2} y={COUNT_Y} textAnchor="middle" fontFamily="IBM Plex Mono, monospace" fontWeight={600} fontSize={fitted.fontSize} fill={col}>{text}</text>
+              {Array.from({ length: Math.min(n, 4) }, (_, j) => (
+                <rect key={j} className={ci === 1 ? 'cth-st-pop cth-st-doing' : 'cth-st-pop'}
+                  style={ci === 1 ? { animationDelay: `0s, ${j * 0.3}s` } : undefined}
+                  x={x} y={COUNT_Y + 6 + j * 6} width={w} height={4.2} fill={col} opacity={0.9} />
+              ))}
+            </g>
+          );
+        })}
+      </g>
       {/* Michael's marker writing a line under the columns while he works. */}
       {busy && (() => {
-        const [p0, p1] = [P(-a + 0.02, 0.4, bz0 + 3), P(-a + 0.02, -0.88, bz0 + 3)];
+        const [p0, p1] = [P(-a + 0.02, BOARD_FRONT - 0.07, bz0 + 3), P(-a + 0.02, BOARD_BACK + 0.09, bz0 + 3)];
         return <line x1={p0[0]} y1={p0[1]} x2={p1[0]} y2={p1[1]} pathLength={1} className="cth-st-write" stroke={T.req} strokeWidth={1.4} strokeLinecap="round" strokeDasharray="1 1" />;
       })()}
-      <WallClock at={P(-a + 0.01, 0.8, z1 - 30)} plane="left" ringing={ringing} T={T} />
-      {stats && <StatsSign at={P(-0.6, -a + 0.01, z1 - 3)} stats={stats} T={T} dark={dark} />}
+      <WallClock at={P(0.72, -a + 0.01, z1 - 40)} ringing={ringing} T={T} />
+      {stats && <StatsSign at={P(SIGN_X, -a + 0.01, z1 - 3)} stats={stats} T={T} dark={dark} />}
       {[[P(-a, a, z0), P(-a, a, z1)], [P(-a, -a, z0), P(-a, -a, z1)], [P(a, -a, z0), P(a, -a, z1)]].map(([p0, p1], i) => (
         <line key={i} x1={p0[0]} y1={p0[1]} x2={p1[0]} y2={p1[1]} stroke={T.wall} strokeWidth={1.4} />
       ))}
@@ -511,9 +513,9 @@ export function Hub({ T, dark, board, busy = false, ringing = false, lightsOut =
   );
 }
 
-/** The office clock on Michael's back wall, showing the real time. It rings
- *  when a scheduled job starts. Drawn in the wall's plane (a 0.5 shear). */
-function WallClock({ at: [x, y], ringing, T, plane = 'right' }: { at: Pt; ringing: boolean; T: SceneTokens; plane?: 'left' | 'right' }) {
+/** The office clock on Michael's right wall, under his sign, showing the real
+ *  time. It rings when a scheduled job starts. Drawn in the wall's plane (a 0.5 shear). */
+function WallClock({ at: [x, y], ringing, T }: { at: Pt; ringing: boolean; T: SceneTokens }) {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const id = window.setInterval(() => setNow(new Date()), 30_000);
@@ -523,7 +525,7 @@ function WallClock({ at: [x, y], ringing, T, plane = 'right' }: { at: Pt; ringin
   const h = (now.getHours() % 12) + m / 60;
   const hand = (deg: number, len: number) => `M0,0 L${(Math.sin((deg * Math.PI) / 180) * len).toFixed(2)},${(-Math.cos((deg * Math.PI) / 180) * len).toFixed(2)}`;
   return (
-    <g transform={`matrix(1,${plane === 'left' ? -0.5 : 0.5},0,1,${x},${y})`}>
+    <g transform={`matrix(1,0.5,0,1,${x},${y})`}>
       <g className={ringing ? 'cth-st-shake' : undefined}>
         {ringing && [0, 1].map((i) => (
           <circle key={i} r={13} fill="none" stroke={T.amber} strokeWidth={1.6} className="cth-st-ringout" style={{ animationDelay: `${i * 0.35}s` }} />
@@ -540,10 +542,10 @@ function WallClock({ at: [x, y], ringing, T, plane = 'right' }: { at: Pt; ringin
 
 /** Michael's numbers as a lit sign on his right glass wall, above his
  *  monitors: jobs he handed out today, things waiting on the owner (coral), and
- *  jobs he kept, with his context gauge along the bottom. Numbers tick when
- *  they change. Drawn in the wall's plane (a 0.5 shear). */
+ *  jobs he kept. Each number takes the room it needs (wallCounts.ts) and ticks when
+ *  it changes. Drawn in the wall's plane (a 0.5 shear). */
 function StatsSign({ at: [x, y], stats, T, dark }: { at: Pt; stats: { delegated: number; toYou: number; kept: number }; T: SceneTokens; dark: boolean }) {
-  const W = 80; const H = 17;
+  const W = SIGN_W; const H = 17;
   const bg = dark ? '#0F0E17' : '#1E1B2E';
   const items: [string, number, string][] = [
     // arrow out of a box: handed out
@@ -553,14 +555,15 @@ function StatsSign({ at: [x, y], stats, T, dark }: { at: Pt; stats: { delegated:
     // a pin: kept for himself
     ['M4.5,1 L7,3.5 L5.5,4 L4,6.5 L2.5,5 L5,3.5 Z M3,6 L1,8', stats.kept, '#C9C3FF']
   ];
+  const fitted = signNumbers(items.map(([, n]) => n));
   return (
     <g transform={`matrix(1,0.5,0,1,${x.toFixed(1)},${y.toFixed(1)})`}>
       <rect x={0} y={0} width={W} height={H} rx={3} fill={bg} />
       <rect x={0} y={0} width={W} height={H} rx={3} fill="none" stroke={T.req} strokeOpacity={0.6} strokeWidth={0.8} />
-      {items.map(([d, n, col], i) => (
-        <g key={i} transform={`translate(${4 + i * 25.5},3)`}>
+      {items.map(([d, , col], i) => (
+        <g key={i} transform={`translate(${fitted.items[i]!.x},3)`}>
           <path d={d} fill="none" stroke={col} strokeWidth={1.1} strokeLinecap="round" strokeLinejoin="round" />
-          <text key={n} className="cth-st-tick" x={11} y={8.5} fontFamily="IBM Plex Mono, monospace" fontWeight={600} fontSize={10} fill={col}>{n}</text>
+          <text key={fitted.items[i]!.text} className="cth-st-tick" x={11} y={8.5} fontFamily="IBM Plex Mono, monospace" fontWeight={600} fontSize={fitted.fontSize} fill={col}>{fitted.items[i]!.text}</text>
         </g>
       ))}
     </g>

@@ -20,6 +20,7 @@ mark it done with the date once it is live. Line numbers are from website commit
 | 10 | Same | `test/site.test.js:1948`, `:1953`, `:1982` | These tests check the exact words | With 7 |
 | 18 | New team member, Contracts & Compliance ([plan](designs/contracts-compliance-agent.md)) | Any page that lists the team or the jobs, `public/llms.txt` | Add the job. Never call it a lawyer, legal counsel or legal advice, and never promise a business is compliant: say it reads, tracks and drafts, and a lawyer decides | With or after the app release |
 | 19 | Same | `public/assets/office-demo.html`, `public/assets/studio-lab.html` | Copies of the app's screens; the setup step now offers this job. Make them again if they show that step | After the app release |
+| 20 | People working from outside the office ([plan](designs/office-for-several-people.md#from-outside-the-office)) | `public/privacy.html`, `public/security.html`, `public/llms.txt` | Say that this uses a relay we run at Cloudflare, only for people the owner allows; that it sees the internet addresses of both computers, when they connect and how much passes, and never what is sent; and how long Cloudflare keeps that. Any line that says nothing passes through our servers has to change | Live before the app release that has it, and before the relay is offered to anyone |
 
 ## Done
 

@@ -42,15 +42,18 @@ function Folder({ agent, name, here }: { agent: string; name: string; here: bool
   const when = useWhen();
   const [files, setFiles] = useState<OfficeFile[] | null>(null);
   const [open, setOpen] = useState<{ file: OfficeFile; view: OfficeFileView | null } | null>(null);
-  const [failed, setFailed] = useState(false);
-  const read = (): void => { void window.staff.ask('files', { agent }).then((r) => { if (r.ok && r.files) { setFiles(r.files); setFailed(false); } else setFailed(true); }); };
+  const [failed, setFailed] = useState<false | string>(false);
+  const read = (): void => { void window.staff.ask('files', { agent }).then((r) => { if (r.ok && r.files) { setFiles(r.files); setFailed(false); } else setFailed('staff.fileFailed'); }); };
   useEffect(() => { if (here) read(); }, [here, agent]);
   const show = async (file: OfficeFile): Promise<void> => {
     setOpen({ file, view: null });
+    setFailed(false);
     const r = await window.staff.ask('file', { agent, path: file.path });
+    // The office can't be reached, or is still busy with their last one.
+    if (!r.ok) { setOpen((o) => (o?.file === file ? null : o)); setFailed('staff.fileFailed'); return; }
     setOpen((o) => (o?.file === file ? { file, view: r.file ?? { ok: false, why: 'gone' } } : o));
   };
-  const save = async (file: OfficeFile): Promise<void> => { setFailed(false); const r = await window.staff.get('download', { agent, path: file.path }); if (!r.ok && r.why !== 'cancelled') setFailed(true); };
+  const save = async (file: OfficeFile): Promise<void> => { setFailed(false); const r = await window.staff.get('download', { agent, path: file.path }); if (!r.ok && r.why !== 'cancelled') setFailed(r.why === 'runs' || r.why === 'busy' ? `staff.needFailed.${r.why}` : 'staff.fileFailed'); };
   if (open) {
     const v = open.view;
     return (
@@ -60,7 +63,7 @@ function Folder({ agent, name, here }: { agent: string; name: string; here: bool
           <span dir="auto" style={{ flex: 1, minWidth: 0, fontSize: 13.5, fontWeight: 600, overflowWrap: 'anywhere' }}>{open.file.name}</span>
           {open.file.canDownload && <PixelButton size="sm" disabled={!here} onClick={() => void save(open.file)}>{t('staff.download')}</PixelButton>}
         </div>
-        {failed && <div role="alert" style={{ ...problem, paddingBottom: 8 }}>{t('staff.fileFailed')}</div>}
+        {failed && <div role="alert" style={{ ...problem, paddingBottom: 8 }}>{t(failed)}</div>}
         <div style={{ ...card, flex: 1, minHeight: 0, marginBottom: 24, overflow: 'auto', padding: 22, boxSizing: 'border-box' }}>
           {!v ? <span role="status" style={hint}>{t('staff.opening')}</span>
             : !v.ok ? <Empty>{t(v.why === 'cantShow' && open.file.canDownload ? 'staff.fileDownloadIt' : `staff.file.${v.why}`)}</Empty>
@@ -74,7 +77,7 @@ function Folder({ agent, name, here }: { agent: string; name: string; here: bool
   }
   return (
     <div style={{ flex: 1, minWidth: 0, overflowY: 'auto', padding: '0 32px 32px 22px' }}>
-      {failed && here && <div role="alert" style={{ ...problem, paddingBottom: 8 }}>{t('staff.fileFailed')}</div>}
+      {failed && here && <div role="alert" style={{ ...problem, paddingBottom: 8 }}>{t(failed)}</div>}
       {files && !files.length && <Empty>{t('staff.noFiles', { name })}</Empty>}
       {!!files?.length && (
         <div style={{ ...card, overflow: 'clip' }}>

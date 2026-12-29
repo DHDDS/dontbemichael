@@ -7,11 +7,12 @@
  */
 import { BrowserWindow, app, dialog, ipcMain, powerMonitor, safeStorage, shell } from 'electron';
 import { randomBytes } from 'node:crypto';
-import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { readFileSync, rmSync } from 'node:fs';
 import { hostname } from 'node:os';
 import { extname, join } from 'node:path';
 import type { StaffAnswer } from '../shared/officeDoor';
 import { writeFileAtomic } from './atomicFile';
+import { saveFromElsewhere, wouldRun } from './fromElsewhere';
 import { StaffLink, type StaffOffice } from './staffLink';
 
 interface Saved extends StaffOffice { key?: string }
@@ -33,7 +34,7 @@ const GETS: readonly string[] = ['download', 'attachment'];
 let win: BrowserWindow | null = null;
 let wired = false;
 
-export function openStaffApp(o: { title: string; preload: string; page: { url?: string; file: string } }): void {
+export function openStaffApp(o: { title: string; preload: string; page: { url?: string; file: string }; relay: string | null }): void {
   if (win && !win.isDestroyed()) { win.show(); win.focus(); return; }
   const send = (channel: string, v: unknown): void => { if (win && !win.isDestroyed()) win.webContents.send(channel, v); };
   const w = new BrowserWindow({
@@ -68,6 +69,7 @@ export function openStaffApp(o: { title: string; preload: string; page: { url?: 
           return kept ? Buffer.from(safeStorage.decryptString(Buffer.from(kept, 'base64')), 'hex') : null;
         } catch (e) { console.error('[staff] key', e); return null; }
       },
+      relay: o.relay,
       computer: hostname().replace(/\.local$/, ''),
       state: (s) => send('staff:state', s),
       parts: (p) => send('staff:parts', p)
@@ -89,10 +91,12 @@ export function openStaffApp(o: { title: string; preload: string; page: { url?: 
         const r = await link.ask(act, args && typeof args === 'object' ? args as Record<string, unknown> : {});
         if (r.head.ok !== true || !r.bytes) return { ok: false, why: String(r.head.why ?? 'no') };
         const name = String(r.head.name ?? 'file').replace(/[\\/:*?"<>|\p{C}]/gu, ' ').trim().slice(0, 180) || 'file';
+        if (wouldRun(name)) return { ok: false, why: 'runs' };
         const ext = extname(name).slice(1);
         const to = await dialog.showSaveDialog(win, { defaultPath: join(app.getPath('downloads'), name), ...(ext ? { filters: [{ name: ext.toUpperCase(), extensions: [ext] }] } : {}) });
         if (to.canceled || !to.filePath) return { ok: false, why: 'cancelled' };
-        writeFileSync(to.filePath, r.bytes);
+        if (wouldRun(to.filePath)) return { ok: false, why: 'runs' };
+        await saveFromElsewhere(to.filePath, r.bytes, app.getName());
         shell.showItemInFolder(to.filePath);
         return { ok: true };
       } catch { return { ok: false, why: 'away' }; }

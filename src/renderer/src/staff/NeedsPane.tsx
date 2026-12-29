@@ -74,7 +74,7 @@ function Need({ need: n, view, here }: { need: OfficeNeed; view: OfficeView; her
         </details>
       )}
       {n.question ? (
-        <form style={{ display: 'flex', flexDirection: 'column', gap: 10 }} onSubmit={(e) => { e.preventDefault(); void run('answer', { id: n.id, text: words, ...(picked !== null ? { picked } : {}) }); }}>
+        <form style={{ display: 'flex', flexDirection: 'column', gap: 10 }} onSubmit={(e) => { e.preventDefault(); void run('answer', { id: n.id, mark: n.question?.mark, text: words, ...(picked !== null ? { picked } : {}) }); }}>
           <Words text={n.question.q} />
           {n.question.options.length > 0 && (
             <div role="radiogroup" aria-label={title} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
@@ -119,6 +119,6 @@ function Row({ name, children }: { name: string; children: React.ReactNode }) {
 }
 function Failed({ failed }: { failed: { why: string; words?: string } }) {
   const { t } = useTranslation();
-  const known = ['away', 'gone', 'money'].includes(failed.why) ? failed.why : 'failed';
+  const known = ['away', 'gone', 'money', 'unread', 'runs', 'busy', 'long'].includes(failed.why) ? failed.why : 'failed';
   return <div role="alert" style={problem}>{t(`staff.needFailed.${known}`)}{failed.words ? ` ${failed.words}` : ''}</div>;
 }

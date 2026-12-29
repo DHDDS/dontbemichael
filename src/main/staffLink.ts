@@ -6,11 +6,16 @@
  */
 import { randomBytes } from 'node:crypto';
 import { createSocket } from 'node:dgram';
-import { DOOR_VERSION, type JoinProblem, type OfficePart, type OfficeView, type StaffState } from '../shared/officeDoor';
+import { DOOR_VERSION, type JoinProblem, type OfficePart, type OfficeView, type StaffState, readParts } from '../shared/officeDoor';
 import { FIND_PORT, findHash } from './doorServer';
-import { TELL_MAX, checkNumber, identity, isLocal, localNets, openStream, reachOffice, readBytes, readHead, readInvite, sleep, within, writeHead, type Conn, type Identity } from './doorWire';
+import { TELL_MAX, checkNumber, identity, isLocal, isSalt, localNets, newSalt, openStream, promiseOf, reachOffice, readBytes, readHead, readInvite, sleep, within, writeHead, type Conn, type Identity } from './doorWire';
+import { callOffice } from './relayWire';
 
-export interface StaffOffice { office: string; addrs: string[]; joined: boolean; code?: string; business?: string; person?: string }
+export interface StaffOffice { office: string; addrs: string[]; joined: boolean; code?: string; business?: string; person?: string;
+  /** Where the relay brings this computer and the office together, when they may come from outside. */
+  room?: string;
+  /** While it waits to be let in: the number picked here, whether it was shown, and the office's. */
+  salt?: string; ours?: string }
 export interface StaffLinkDeps {
   load: () => StaffOffice | null;
   /** False when it could not be kept. */
@@ -18,6 +23,8 @@ export interface StaffLinkDeps {
   /** This computer's key for the office; made once for each office. */
   key: (fresh: boolean) => Buffer | null;
   computer: string;
+  /** The relay's address, in the app itself; null while there is none. */
+  relay?: string | null;
   state: (s: StaffState) => void;
   parts: (p: Partial<OfficeView>) => void;
   /** Milliseconds to wait before trying again; the tests make it short. */
@@ -25,6 +32,9 @@ export interface StaffLinkDeps {
 }
 const WAITS = [500, 1000, 2000, 4000];
 const CONNECT_MS = 3000;
+/** The office's own network first: it is faster and needs nobody else. */
+const RELAY_AFTER_MS = 1200;
+const RELAY_MS = 9000;
 const ASK_MS = 45_000;
 /** Longer than the office's own beat. */
 const QUIET_MS = 25_000;
@@ -55,7 +65,7 @@ export class StaffLink {
     const i = readInvite(text);
     if (!i) return 'code';
     if (!this.deps.key(true)) return 'notSaved';
-    const o: StaffOffice = { office: i.office, addrs: i.addrs, joined: false, code: i.code };
+    const o: StaffOffice = { office: i.office, addrs: i.addrs, joined: false, code: i.code, salt: newSalt(), ...(i.room ? { room: i.room } : {}) };
     if (!this.deps.save(o)) return 'notSaved';
     this.view = {};
     this.stop();
@@ -86,36 +96,47 @@ export class StaffLink {
     const secret = this.deps.key(false);
     if (!secret) { this.say({ status: 'ended', problem: 'notSaved', ...this.named(o) }); return; }
     const me = identity(secret);
-    const check = checkNumber(o.office, me.id);
     const waits = this.deps.waits ?? WAITS;
     let tries = 0;
+    const number = (): StaffState => ({ status: 'waiting', check: checkNumber(o.office, me.id, o.salt ?? '', o.ours ?? ''), ...this.named(o) });
+    // Started again while the owner had yet to confirm: the same number.
+    if (!o.joined && o.ours) this.state = number();
     while (live()) {
       this.say(o.joined ? { status: this.view.me ? 'away' : 'connecting', ...this.named(o) } : this.state.status === 'waiting' ? this.state : { status: 'joining', ...this.named(o) });
       const conn = await this.reach(me, o);
       if (!live()) { conn?.conn.destroy(); return; }
       if (!conn) {
         tries++;
-        if (!o.joined && this.state.status !== 'waiting' && tries >= 3) { this.say({ status: 'none', problem: 'notFound' }); this.deps.save(null); return; }
+        if (!o.joined && !o.ours && tries >= 3) { this.say({ status: 'none', problem: 'notFound' }); this.deps.save(null); return; }
         if (o.joined) this.say({ status: 'away', ...this.named(o) });
         await this.pause(waits[Math.min(tries, waits.length) - 1]);
         continue;
       }
       tries = 0;
-      if (conn.at !== o.addrs[0]) keep({ addrs: [conn.at, ...o.addrs.filter((a) => a !== conn.at)].slice(0, 8) });
+      if (conn.at && conn.at !== o.addrs[0]) keep({ addrs: [conn.at!, ...o.addrs.filter((a) => a !== conn.at)].slice(0, 8) });
       this.conn = conn.conn;
       try {
         if (!o.joined) {
-          const r = await this.ask('join', { code: o.code ?? '', computer: this.deps.computer, again: this.state.status === 'waiting' });
+          const salt = o.salt ?? '';
+          let r = await this.ask('join', { code: o.code ?? '', computer: this.deps.computer, promise: promiseOf(salt), again: !!o.ours });
+          // The office's number is taken once and kept before ours is shown:
+          // whoever is in between can't change theirs after they saw it.
+          // Nor is anyone let in without one: the owner compares it first.
+          if (r.head.ok === true && r.head.state === 'in' ? !o.ours : r.head.ok === true && r.head.ours !== o.ours) {
+            if (o.ours || !isSalt(r.head.ours)) { this.say({ status: 'none', problem: 'refused' }); this.deps.save(null); return; }
+            keep({ ours: r.head.ours });
+          }
+          if (r.head.ok === true && r.head.state === 'number') r = await this.ask('join', { shown: salt });
           if (r.head.why === 'version') { this.say({ status: 'none', problem: 'version' }); this.deps.save(null); return; }
           if (r.head.ok !== true) { this.say({ status: 'none', problem: r.head.why === 'refused' ? 'refused' : 'used' }); this.deps.save(null); return; }
           keep({ business: typeof r.head.business === 'string' ? r.head.business : undefined });
           if (r.head.state !== 'in') {
-            this.say({ status: 'waiting', check, ...this.named(o) });
+            this.say(number());
             this.hangUp();
             await this.pause(this.deps.waits ? 60 : 2500);
             continue;
           }
-          keep({ joined: true, code: undefined });
+          keep({ joined: true, code: undefined, salt: undefined, ours: undefined });
           this.hangUp();
           continue;
         }
@@ -132,14 +153,20 @@ export class StaffLink {
 
   /** The office where it last was, or wherever on this network it answers. All
    *  at once, since an address it left answers nothing; the first wins. */
-  private reach(me: Identity, o: StaffOffice): Promise<{ conn: Conn; at: string } | null> {
+  private reach(me: Identity, o: StaffOffice): Promise<{ conn: Conn; at: string | null } | null> {
     return new Promise((done) => {
       let got = false;
-      const go = async (at: string): Promise<void> => {
-        const conn = await reachOffice(me, o.office, at, CONNECT_MS);
-        if (conn && got) conn.destroy(); else if (conn) { got = true; done({ conn, at }); }
+      const took = (conn: Conn | null, at: string | null): void => { if (conn && got) conn.destroy(); else if (conn) { got = true; done({ conn, at }); } };
+      const go = async (at: string): Promise<void> => took(await reachOffice(me, o.office, at, CONNECT_MS), at);
+      const far = async (): Promise<void> => {
+        const relay = this.deps.relay;
+        if (!relay || !o.room) return;
+        await sleep(this.deps.waits ? 50 : RELAY_AFTER_MS);
+        if (got) return;
+        const line = await callOffice(relay, o.room, RELAY_MS);
+        if (line && got) line.destroy(); else if (line) took(await reachOffice(me, o.office, line, RELAY_MS), null);
       };
-      void Promise.all([...o.addrs.map(go), findOffice(o.office).then((found) => Promise.all(got ? [] : found.filter((a) => !o.addrs.includes(a)).map(go)))]).then(() => done(null));
+      void Promise.all([...o.addrs.map(go), far(), findOffice(o.office).then((found) => Promise.all(got ? [] : found.filter((a) => !o.addrs.includes(a)).map(go)))]).then(() => done(null));
     });
   }
 
@@ -149,8 +176,9 @@ export class StaffLink {
     st.end();
     while (live()) {
       const m = await within(readHead(st, TELL_MAX), QUIET_MS);
+      if (typeof m.room === 'string' && /^[0-9a-f]{32}$/.test(m.room) && m.room !== o.room) { o = { ...o, room: m.room }; keep({ room: m.room }); }
       if (m.ok !== true) return m.why === 'version' ? 'version' : m.why === 'unknown' ? 'ended' : null;
-      const parts = (m.parts ?? {}) as Partial<OfficeView>;
+      const parts = readParts(m.parts);
       for (const k of Object.keys(parts) as OfficePart[]) (this.view as Record<string, unknown>)[k] = parts[k];
       if (parts.me && (parts.me.name !== o.person || parts.me.business !== o.business)) keep({ person: parts.me.name, business: parts.me.business });
       if (Object.keys(parts).length) this.deps.parts(parts);

@@ -6,6 +6,7 @@ import type { OfficePerson } from '@shared/officePeople';
 import { PixelButton } from './PixelButton';
 import { InfoTip } from './InfoTip';
 import { hint } from './fieldText';
+import { Toggle } from './triggers/ui';
 
 /** Where each person stands with their own computer; read again on a change. */
 export function useDoors(): PersonDoor[] {
@@ -29,6 +30,7 @@ export function PersonDoorLine({ person, door }: { person: OfficePerson; door?: 
   const [copied, setCopied] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
+  const [remake, setRemake] = useState(false);
   const [turns, setTurns] = useState<PersonTurn[] | null>(null);
   const joined = door?.joined;
   // The code is no use once they joined.
@@ -38,9 +40,12 @@ export function PersonDoorLine({ person, door }: { person: OfficePerson; door?: 
     setProblem(null);
     setCopied(false);
     const r = await window.cth.doorInvite(person.id).catch(() => ({ ok: false as const, why: 'failed' as const }));
+    setRemake(false);
     if (r.ok) setCode(r.code); else setProblem(r.why);
   };
   const end = async (): Promise<void> => { setAsking(false); setCode(null); const r = await window.cth.doorSignOut(person.id).catch(() => ({ ok: false })); setProblem(r.ok ? null : 'failed'); };
+  // A code made before this can't bring them in from outside.
+  const outside = async (on: boolean): Promise<void> => { setProblem(null); const r = await window.cth.doorOutside(person.id, on).catch(() => ({ ok: false })); if (!r.ok) { setProblem('failed'); return; } if (door.invited) { setCode(null); setRemake(on); } };
   const until = door.invited && new Intl.DateTimeFormat(i18n.language, { weekday: 'long', hour: 'numeric', minute: '2-digit' }).format(door.invited.until);
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -57,11 +62,19 @@ export function PersonDoorLine({ person, door }: { person: OfficePerson; door?: 
             {until && <span>{t('people.door.invited', { until })}</span>}
             {!until && <PixelButton variant="secondary" size="sm" ariaLabel={t('people.door.inviteOf', { name: person.name })} onClick={() => void invite()}>{t('people.door.invite')}</PixelButton>}
             {until && <button type="button" className="cth-link" style={link} aria-label={t('people.door.inviteOf', { name: person.name })} onClick={() => void invite()}>{t('people.door.newCode')}</button>}
-            {!until && <InfoTip text={t('people.door.tip')} label={t('people.door.invite')} />}
+            {!until && <InfoTip text={t(door.outside === null ? 'people.door.tipHere' : 'people.door.tip')} label={t('people.door.invite')} />}
             {until && <button type="button" className="cth-link" style={link} onClick={() => void end()}>{t('people.door.cancel')}</button>}
           </>
         )}
       </div>}
+      {door.outside !== null && (
+        <div style={{ ...hint, display: 'flex', alignItems: 'center', columnGap: 8, rowGap: 4, flexWrap: 'wrap', minHeight: 28 }}>
+          <Toggle on={door.outside} onClick={() => void outside(!door.outside)} label={t('people.door.outsideOf', { name: person.name })} />
+          <span>{t('people.door.outside')}</span>
+          <InfoTip text={t('people.door.outsideTip')} label={t('people.door.outside')} />
+          {remake && door.invited && <span role="status" style={{ flexBasis: '100%', color: 'var(--cth-ink-2)' }}>{t('people.door.outsideNew')}</span>}
+        </div>
+      )}
       {asking && (
         <div role="group" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <span style={{ flex: 1, minWidth: 160, fontSize: 12.5, lineHeight: '18px', color: 'var(--cth-ink)' }}>{t('people.door.signOutAsk', { name: person.name })}</span>

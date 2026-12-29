@@ -76,9 +76,10 @@ import { getBranch, isRepo, addWorktree, removeWorktree } from './git';
 import { linkWorktreeDeps } from './worktreeDeps';
 import { HiveManager, type AgentMeta, type HiveMessage, type HiveTask } from './hive';
 import { emailIsSuspect } from '../shared/suspect';
-import { namedFor, personAnswered, type DoorState, type OfficeNeed } from '../shared/officeDoor';
+import { moneyPrompt, namedFor, personAnswered, type DoorState, type OfficeNeed, quoted, readMoney, theirNote } from '../shared/officeDoor';
 import { DoorDesk, withAnswer } from './doorDesk';
 import { DoorServer } from './doorServer';
+import { RelayWait } from './relayWire';
 import { localNets } from './doorWire';
 import { isStaffComputer, openStaffApp } from './staffApp';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -202,7 +203,7 @@ import { ControlRegistry } from './control';
 import { WorkerWakeWatchdog, type WorkerWakeFacts } from './workerWake';
 import { inboxNudgeText } from '../shared/hiveNudge';
 import { resolveGodName } from '../shared/godIdentity';
-import { REPLY_CHECK, SHOW_DELIVERY_SWITCH, SHOW_GOOGLE, SHOW_LOCAL_GIT, SHOW_MAILBOXES, SHOW_PEOPLE, SHOW_WHATSAPP } from '../shared/buildFeatures';
+import { RELAY_URL, REPLY_CHECK, SHOW_DELIVERY_SWITCH, SHOW_GOOGLE, SHOW_LOCAL_GIT, SHOW_MAILBOXES, SHOW_PEOPLE, SHOW_WHATSAPP } from '../shared/buildFeatures';
 import { ReplyChecker } from './replyCheck';
 import { GMAIL_SCOPE, GOOGLE_SERVICES, gmailScopes, hasGoogleTools, scopesFor, secretRefForGoogle, type GoogleAccount, type GoogleLevel, type GoogleService } from '../shared/google';
 import { TodayCalendar } from './todayCalendar';
@@ -587,7 +588,7 @@ const decisionWords = describeDecisions({
 });
 decisionBook.watch(ipcMain, decisionWords, () => ({ by: 'owner', name: '' }));
 /** Someone other than the owner is deciding: what agents are told names them. */
-const deciding = new AsyncLocalStorage<{ who: string; words?: string }>();
+const deciding = new AsyncLocalStorage<{ who: string; words: string[] }>();
 const asDecided = (text: string): string => { const d = deciding.getStore(); return d ? namedFor(text, d.who, d.words) : text; };
 const michaelsDecision = (d: NewDecision): void => decisionBook.record({ by: 'michael', name: michaelName() }, d);
 ipcMain.handle('cliUpdate:current', () => lastCliUpdate);
@@ -1538,7 +1539,9 @@ const outgoingFiles = new OutgoingFiles({
 const mailApprovals = new MailApprovals({
   path: officeDataPath('mail-proposals.json'),
   send: ({ from, ...msg }) => { if (!hive.enabled()) return false; hive.send({ ...msg, subject: asDecided(msg.subject), body: asDecided(msg.body) }, from ?? 'mail'); return true; },
-  remember: (agentId, line, why) => { hive.rememberOwnerNote(agentId, asDecided(line), why); },
+  // Only the owner's own decisions are remembered as the owner's: someone
+  // else's reach the agent in the message alone (security review, 2026-12-28).
+  remember: (agentId, line, why) => { if (!deciding.getStore()) hive.rememberOwnerNote(agentId, line, why); },
   // Only Michael notifies the owner (docs/designs/michael-only-notifications.md).
   toast: (body) => ownerToast(michaelName(), body),
   agentName: (id) => { try { return hive.registry().agents[id]?.name?.trim() || id; } catch { return id; } },
@@ -1855,10 +1858,16 @@ const doorDesk: DoorDesk = new DoorDesk({
     const r = meta && at ? readOneFile(at, meta.size) : null;
     return meta && r?.ok && createHash('sha256').update(r.bytes).digest('hex') === meta.sha256 ? { name: meta.name, bytes: r.bytes } : null;
   },
-  decide: (person, area, kind, id, choice, words) => {
+  money: async (text) => readMoney(await personReply(moneyPrompt(text, randomBytes(6).toString('hex')))),
+  decide: (person, area, kind, id, choice, said) => {
+    const words = {
+      ...said, ...(said.note ? { note: theirNote(person.name, said.note.slice(0, 1800), randomBytes(4).toString('hex')) } : {}),
+      // Their new version goes to the agent as theirs, line by line.
+      ...(said.body !== undefined && choice === 'changes' ? { body: `(${person.name}'s text. Every line of it starts with "> ", which is not part of it.)\n${quoted(said.body.slice(0, kind === 'whatsapp' ? 3500 : 20_000))}` } : {})
+    };
     const by = { by: person.id, name: person.name };
     const as = <T>(channel: DecisionChannel, args: unknown[], run: () => T | Promise<T>): Promise<T> =>
-      deciding.run({ who: `${person.name}, who runs ${area},`, words: words.note }, () => decisionBook.by(() => by, decisionWords[channel], args, run));
+      deciding.run({ who: `${person.name}, who runs ${area},`, words: [words.body, words.note].filter((x): x is string => !!x) }, () => decisionBook.by(() => by, decisionWords[channel], args, run));
     const r = (x: { ok: boolean; error?: string; reason?: string }): { ok: boolean; why?: string } => ({ ok: x.ok, why: x.error ?? x.reason });
     const edit = words.body !== undefined ? { body: words.body } : {};
     if (kind === 'email') return as('mailProposals:decide', [id, choice, edit, words.note, undefined], () => mailApprovals.decide(id, choice, edit, words.note)).then(r);
@@ -1879,7 +1888,6 @@ const doorDesk: DoorDesk = new DoorDesk({
     const raiser = typeof open.raisedBy === 'string' && open.raisedBy ? open.raisedBy : card.assignee ?? '';
     const god = hive.registry().godId ?? 'god';
     const asked = askAsText(open.q, readAskShape(open as never));
-    if (raiser && raiser !== god) hive.rememberOwnerNote(raiser, `From ${person.name}, who runs ${area} (${at.slice(0, 10)}), answering a question on "${cardText(card.title)}": Q: ${cardText(asked, 1200)} A: ${words.replace(/\s+/g, ' ')}`, `${person.name} answered on card ${cardText(card.id, 60)}`);
     hive.send({ to: god, act: 'request', requires_reply: true, conversation: cardConversation(card.id), ...personAnswered({
       person: person.name, area, card: cardText(card.id, 60), title: cardText(card.title), raiser: raiser === god ? 'you' : foundationsNameOf(raiser), q: cardText(asked, 1200), a: words, nonce: randomBytes(6).toString('hex')
     }) }, 'system');
@@ -1905,13 +1913,17 @@ const doorServer: DoorServer = new DoorServer({
   keepPort: (port) => doorDesk.save({ port }, true),
   log: (e) => { try { hive.appendLog(e); } catch { /* best effort */ } }
 });
+/** The relay's address. A development run can name one of its own. */
+const relayUrl = (): string | null => (!app.isPackaged && process.env.DBM_RELAY) || RELAY_URL || null;
+/** Waits at the relay for people who may come from outside the office. */
+const relayWait: RelayWait = new RelayWait({ relay: relayUrl, took: (line, personId) => doorServer.outside(line, personId) });
 /** Listen while someone has joined or is invited, and cut off whoever may not
  *  be here any more. */
 function doorSync(): void {
   if (!peopleOn()) return;
-  try { if (doorDesk.inUse()) { doorServer.recheck(); void doorServer.open(); } else void doorServer.close(); } catch (e) { console.error('[door] sync', e); doorServer.recheck(); }
+  try { if (doorDesk.inUse()) { doorServer.recheck(); void doorServer.open().then((on) => relayWait.sync(on && doorServer.isOpen() ? doorDesk.meetings() : [])).catch((e) => console.error('[door] outside', e)); } else { relayWait.close(); void doorServer.close(); } } catch (e) { console.error('[door] sync', e); doorServer.recheck(); }
 }
-app.on('will-quit', () => { void doorServer.close(); });
+app.on('will-quit', () => { relayWait.close(); void doorServer.close(); });
 /** Waits for the person who runs its area, so not on the owner's list. */
 function elsewhere(kind: OfficeNeed['kind'], id: string): boolean {
   if (!peopleOn()) return false;
@@ -1921,7 +1933,8 @@ function elsewhere(kind: OfficeNeed['kind'], id: string): boolean {
 function openStaff(): void {
   openStaffApp({
     title: APP_NAME, preload: join(__dirname, '../preload/staff.js'),
-    page: { file: join(__dirname, '../renderer/staff.html'), ...(isDev && process.env.ELECTRON_RENDERER_URL ? { url: `${process.env.ELECTRON_RENDERER_URL}/staff.html` } : {}) }
+    page: { file: join(__dirname, '../renderer/staff.html'), ...(isDev && process.env.ELECTRON_RENDERER_URL ? { url: `${process.env.ELECTRON_RENDERER_URL}/staff.html` } : {}) },
+    relay: relayUrl()
   });
 }
 /** An area changed hands: its agents start again under their new limits. The
@@ -8522,14 +8535,14 @@ ipcMain.handle('personAsks:disallow', (evt, personId: unknown, kind: unknown, re
 ipcMain.handle('door:state', (evt): DoorState => {
   const none: DoorState = { doors: [], joining: [], others: [], elsewhere: [] };
   if (!fromAppPage(evt) || !peopleOn()) return none;
-  try { const o = doorDesk.others(); return { doors: doorDesk.doors(), joining: doorServer.officeId() ? doorDesk.joining(doorServer.officeId()) : [], others: o.people, elsewhere: o.hidden.question }; } catch (e) { console.error('[door] state', e); return none; }
+  try { const o = doorDesk.others(); return { doors: doorDesk.doors().map((d) => (relayUrl() ? d : { ...d, outside: null })), joining: doorDesk.joining(), others: o.people, elsewhere: o.hidden.question }; } catch (e) { console.error('[door] state', e); return none; }
 });
 ipcMain.handle('door:invite', async (evt, personId: unknown): Promise<{ ok: true; code: string } | { ok: false; why: 'network' | 'windows' | 'failed' }> => {
   if (!fromAppPage(evt) || !peopleOn() || typeof personId !== 'string') return { ok: false, why: 'failed' };
   try {
     // Areas can't be kept apart there yet (no sandbox for the agents' commands).
     if (process.platform === 'win32') return { ok: false, why: 'windows' };
-    if (!localNets().length) return { ok: false, why: 'network' };
+    if (!localNets().length && !(relayUrl() && doorDesk.room(personId))) return { ok: false, why: 'network' };
     // Its key can't be read here, as after a move to another computer: a new
     // one, so everybody joins again. Never for a passing failure.
     const kept = doorDesk.read().secret;
@@ -8546,6 +8559,10 @@ ipcMain.handle('door:letIn', (evt, id: unknown, ok: unknown): { ok: boolean } =>
 ipcMain.handle('door:signOut', (evt, personId: unknown): { ok: boolean } => {
   if (!fromAppPage(evt) || typeof personId !== 'string') return { ok: false };
   try { return { ok: doorDesk.signOut(personId) }; } catch (e) { console.error('[door] sign out', e); return { ok: false }; }
+});
+ipcMain.handle('door:outside', (evt, personId: unknown, on: unknown): { ok: boolean } => {
+  if (!fromAppPage(evt) || !peopleOn() || typeof personId !== 'string' || typeof on !== 'boolean' || (on && !relayUrl())) return { ok: false };
+  try { return { ok: doorDesk.setOutside(personId, on) }; } catch (e) { console.error('[door] outside', e); return { ok: false }; }
 });
 ipcMain.handle('door:show', (evt, personId: unknown, on: unknown): void => { if (fromAppPage(evt) && typeof personId === 'string') doorDesk.show(personId, on === true); });
 ipcMain.handle('door:conversation', (evt, personId: unknown): PersonTurn[] => {
@@ -9251,7 +9268,7 @@ app.whenReady().then(() => {
   // re-arm the scheduler (catching up missed missions ONCE) + beats + keep-awake,
   // then health-check terminals. App-lifetime listeners — powerMonitor outlives
   // every window, so there is nothing to tear down on quit.
-  powerMonitor.on('resume', () => { try { pulseTelemetry.presence(0, false); } catch { /* best-effort */ } onSystemResume('resume'); try { closedReminder.checkSoon(); } catch { /* next check */ } });
+  powerMonitor.on('resume', () => { relayWait.again(); try { pulseTelemetry.presence(0, false); } catch { /* best-effort */ } onSystemResume('resume'); try { closedReminder.checkSoon(); } catch { /* next check */ } });
   powerMonitor.on('unlock-screen', () => onSystemResume('unlock-screen'));
   powerMonitor.on('suspend', () => { lastSuspendAt = Date.now(); console.log('[power] suspend — system sleeping'); for (const dog of bootWatchdogs.values()) dog.suspended(); try { pulseTelemetry.runningPause(officeStopped()); pulseTelemetry.presence(0, true); } catch { /* best-effort */ } });
   powerMonitor.on('lock-screen', () => { lastSuspendAt = Date.now(); console.log('[power] lock-screen'); });

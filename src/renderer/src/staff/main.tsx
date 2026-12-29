@@ -5,7 +5,7 @@ import brandMarkDark from '@brandkit/logo/mark/struck-m-dark.svg?url';
 import '../design/global.css';
 import '../i18n';
 import { setAppTheme } from '../design/theme';
-import { StaffApp } from './StaffApp';
+import { StaffApp, StaffCrash } from './StaffApp';
 
 // Light or dark as the computer is: this window has no settings of its own.
 const dark = window.matchMedia('(prefers-color-scheme: dark)');
@@ -19,4 +19,4 @@ icon.type = 'image/svg+xml';
 icon.href = brandMark;
 document.head.appendChild(icon);
 
-createRoot(document.getElementById('root')!).render(<StrictMode><StaffApp marks={{ light: brandMark, dark: brandMarkDark }} /></StrictMode>);
+createRoot(document.getElementById('root')!).render(<StrictMode><StaffCrash><StaffApp marks={{ light: brandMark, dark: brandMarkDark }} /></StaffCrash></StrictMode>);

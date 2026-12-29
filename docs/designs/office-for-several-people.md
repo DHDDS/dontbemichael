@@ -1,7 +1,7 @@
 # An office for several people
 
-Status: built up to people joining on the office's own network (2026-12-28), and hidden in releases. Joining from outside
-the office is not built (see step 2). The owner's direction so far is below;
+Status: built, and hidden in releases (2026-12-28). People join on the office's own network. Joining from outside is
+built too, but switched off until its relay is online (see [From outside the office](#from-outside-the-office)). The owner's direction so far is below;
 the open decisions are near the end.
 
 The ask (owner, 2026-12-24): the app is made for one person who installs, runs and manages it. Explore how it could
@@ -498,8 +498,8 @@ A curious employee has been played against it once: [Trying to break it](#trying
 
 ## How it works across computers
 
-Built 2026-12-28 for the office's own network. Connecting from home is not. The examples use Priya, who runs marketing, and Sam, who
-runs finance.
+Built 2026-12-28. Connecting from home needs the relay, which is not online yet. The examples use Priya, who runs
+marketing, and Sam, who runs finance.
 
 ```
  Priya's laptop (marketing) ──┐
@@ -564,19 +564,17 @@ computer remembers her key, so no password is needed.
 
 **Finding each other.** On the same network her app remembers the office's address, and asks the network when that changes.
 Only an app that knows the office gets an answer. The office listens only while someone has joined or is invited.
-From home is step 3 of the order below.
+From home both computers call a relay, and only for people the owner allows.
 
 ```
  Same network:   Priya's app ◄──────────────────► Office computer
 
- From home:      Priya's app ◄───── direct ─────► Office computer
-                       │    if that is blocked:       │
-                       └──────► relay server ◄────────┘
+ From home:      Priya's app ──────► relay ◄────── Office computer
                              (passes sealed data)
 ```
 
-Both computers reach outward to connect, so nobody changes router settings. A relay can't read what it passes, but it can
-see that the two computers are connected, and when.
+Both computers reach outward to connect, so nobody changes router settings. The relay can't read what it passes, but it can
+see that the two computers are connected, from where, and when.
 
 **What travels.**
 
@@ -690,7 +688,8 @@ behavior.
    [The connection test](#the-connection-test).
 2. **The same office network:** pairing, the window, and a check on every request. **Built 2026-12-28,** see
    [The window and joining](#the-window-and-joining).
-3. **From outside the office**, after the security review below.
+3. **From outside the office. Built 2026-12-28** after a security review, and off until the relay is online. See
+   [From outside the office](#from-outside-the-office).
 
 This is the largest piece of the work. About 280 calls link the app's screens to its engine, and part of the engine is in
 the screens: they are what types messages into the agents. A second copy could send things twice. So the staff window is
@@ -700,18 +699,6 @@ calls those need are let through, each with its own check.
 I prefer the app over a web page. It reuses the screens and avoids a known way in: in OpenClaw one click on a bad link
 let a web control page hand an attacker the keys
 ([CVE-2026-25253](https://www.wiz.io/vulnerability-database/cve/cve-2026-25253), read once).
-
-Ways to connect from outside the office:
-
-| | Cost | For a nontechnical owner | Evidence |
-|---|---|---|---|
-| Tailscale | $8 a month per person. The free plan is for non commercial use only | Another account and app for each person | Read once: [pricing](https://tailscale.com/pricing/) |
-| Cloudflare Tunnel with Access | Free up to 50 people. Can sign people in with an emailed code | Hard to set up; probably needs a web address of their own | Read once: [plans](https://www.cloudflare.com/plans/zero-trust-services/), [codes](https://developers.cloudflare.com/cloudflare-one/integrations/identity-providers/one-time-pin/) |
-| Built into the app, encrypted end to end (for example iroh) | Free shared relays for testing only. Paid ones from $19 a month for all customers together, or our own ([pricing](https://www.iroh.computer/pricing), read once) | Easiest: just the invite code | Tested 2026-12-28 with iroh, see below |
-
-The iroh row needs care: it opens a port on the router by itself (see [The window and joining](#the-window-and-joining)).
-The built in connection is the one to try first, and Tailscale is the fallback. If we use a relay for real work, someone
-has to run or pay for it. It would be the one part that isn't on the customer's computers.
 
 ### The connection test
 
@@ -738,7 +725,7 @@ using iroh (`@number0/iroh` 2.0.0).
 - **On the office's own network without internet** it works when the employee's app remembers the office's address. With only
   the code it can't find it. This was tried between two programs on one Mac.
 
-**What it means for the build** (written before the router finding below).
+**What it meant for the build** (written before the router finding below; the relay of our own replaced points 1 and 2).
 
 1. Use the built in connection. Tailscale stays the fallback.
 2. The free relay moves about 45 KB a second and its makers offer it for testing only. Messages and cards are fine on it,
@@ -761,7 +748,7 @@ by it alone. The employee's app checks the office's key before it sends anything
 The owner had agreed to iroh, but building with it showed that it asks the network's router to open a port to the internet as
 soon as it starts. The version for our runtime (2.0.0) has no switch to turn that off. During a test it did so on a real
 router; nothing was reachable behind it and it lapsed with the test. An office must not do that unasked, so iroh is out for the
-office network. **Joining from outside needs a new choice:** iroh with that turned off, another relay, or Tailscale.
+office network, and for joining from outside.
 
 **Whose card is it.** Once a person has joined, cards from their agents (emails, WhatsApp, calendar, website, commands and
 questions) wait for them. The owner sees one line, such as "3 waiting for Priya, Marketing", and can open them and answer
@@ -785,13 +772,94 @@ nothing, another area's files, links and paths out of a folder, someone removed,
 
 **Limits.**
 
-- The money check reads the words on the card, not what is inside an attached file.
+- The money check reads the words on the card, not what is inside an attached file. Words a person changes also get a
+  short AI check, which can be wrong.
 - A laptop that is off when its person is signed out only learns of it if the office is listening when it returns. It
   can do nothing in the meantime.
 - From the window a person can't yet attach a file, set a schedule or connect a tool.
 - Their app has to be updated by them, and an office and an app too far apart say so.
 
-**Security bar for joining from outside.** Exposed agent servers were attacked in 2026:
+### From outside the office
+
+Built 2026-12-28. **Nobody can use it yet:** the relay is not online, and while the app has no address for one, the choice
+doesn't show.
+
+**Our own relay** (the owner's choice). A very small program on the internet, one for every office, that joins two calls and
+passes sealed bytes between them (`relay/`). Employees need nothing but the invite code. It would run in the app maker's
+Cloudflare account for $5 a month, estimated to be enough for about 100 employees.
+
+| Considered | Why not |
+|---|---|
+| Tailscale | $8 a month per person, and another account and app for each. Harder for an owner who isn't technical |
+| iroh | It still can't be stopped from asking the router to open a port |
+
+**How it works.**
+
+1. Each person in Settings, People has a switch, **From outside the office**. It starts off.
+2. Switched on, that person gets a meeting place of their own at the relay. The office waits there, and only there. An office
+   where nobody has it on never contacts the relay.
+3. Their app tries the office's own network first, then the relay about a second later.
+4. Both computers then check each other's keys exactly as on the office network. Nothing is trusted because it came through the
+   relay.
+
+Switched off, they are cut off within a second or so and can still work at the office. Switched on again, they get back in by
+themselves. When their computer is signed out, the meeting place changes too.
+
+**What the relay's operator could see:** the internet addresses of both computers, when they connect and how much passes. Not
+names, cards, messages or files. It could cut people off. It couldn't pose as the office or as an employee.
+
+**The security review.** Two reviewers read the code and attacked it, one the connection and one what a person may do. What
+they found, all fixed:
+
+| Found | Now |
+|---|---|
+| Someone who swapped an invite could make the six digit number match in about a second | Each side has to fix its part before it sees the other's, so there is one guess in a million, once |
+| Silent callers could keep people out | Limits for each address and each person, and the longest waiting caller goes first |
+| A joined computer could fill the office's memory with files it never took | One file at a time, and a time limit |
+| A note written as "owner" made an agent hear that the owner approved | A person's words are always marked as theirs, and an approval carries no note |
+| A person's words were kept in agents' memory as the owner's | They no longer are |
+| An email changed to mention money in other words went out | More ways of writing money are caught, and changed words get an AI check |
+| GitHub changes the app warns the owner about showed no warning to others | They stay the owner's, and so do very large ones |
+| Messages were unlimited after a no | Thirty an hour for each person |
+| An answer could land on a question that had changed | It counts only for the words they saw |
+| Downloaded files had no "from the internet" mark | They do, and files that can run something aren't saved |
+
+**The second review.** A third reviewer attacked the finished connection. Nobody got past the keys or the number: not a
+stranger, not a lying relay, not someone in between. They found 6 medium and 11 small problems. Fixed since, each with a test
+where one could be written:
+
+| Found | Now |
+|---|---|
+| Someone who knew a person's meeting place could keep them out | Once the office knows a caller, nobody can push them out. In the same attack they stayed connected 96% of the time, up from 22% |
+| After a network drop the relay could keep calling the office's dead line | It uses the newest open line |
+| Someone waiting to be let in lost their place if they closed the app while the office was off | They keep it, with the same number |
+| A changed app could run up the AI bill or slow the office down | 40 AI checks an hour and a limit on requests, for each person |
+| A WhatsApp reply holding the owner's own words about money could land with an employee | It stays the owner's |
+| An answer to an agent's question could mention money | It is refused, as with emails |
+| A fake office could skip the number | No number, no joining |
+| A lying relay could freeze the office with empty messages | It is hung up on |
+| Downloads broke off below about 90 KB a second | They finish at 40 KB a second |
+
+**Tried:** the real app twice on one Mac, with the employee's copy cut off from everything but a local copy of the relay:
+invite, number, files, a question, switched off, on again, and signed out. A 6 MB file came whole, and nothing readable
+passed the relay.
+
+**Not tried:** Cloudflare itself (the tests run our program on a stand in), two real computers, a hotel or phone network, a
+sleeping laptop, Windows, an Intel Mac, or the packaged and signed app.
+
+**Limits.** A download may take five minutes, so a 50 MB file needs about 170 KB a second. A person who joined in the office and
+is then allowed from outside has to connect there once more first.
+
+**Before anyone uses it:**
+
+1. The owner creates a Cloudflare account, and the relay goes online (`relay/README.md`). Then the test from GitHub's
+   computers runs again.
+2. Cloudflare's agreement bans using it for a VPN "or other similar proxy services". This looks different, but ask them.
+3. The app moves to a current version of Electron. Version 32 no longer gets security fixes.
+4. The privacy page says what the relay sees.
+5. An outside person reviews the security.
+
+**Why the bar is high.** Exposed agent servers were attacked in 2026:
 
 - Paperclip had a top severity flaw where a self registered account could run commands on the host
   ([SecurityWeek](https://www.securityweek.com/critical-paperclip-flaw-allowed-admin-access-code-execution/)), and it is
@@ -799,7 +867,7 @@ nothing, another area's files, links and paths out of a folder, someone removed,
 - OpenClaw trusted any request that seemed to come from its own computer, so requests through a tunnel skipped the
   password ([advisory](https://github.com/advisories/GHSA-xc7w-v5x6-cc87), read once).
 
-So: a separate door where only listed actions pass, no self sign up, no typing into terminals or running commands
+So the bar was: a separate door where only listed actions pass, no self sign up, no typing into terminals or running commands
 through it (people write in the message box), no trust because a request looks local, and an outside
 security review before release.
 
@@ -824,12 +892,17 @@ someone asks.
 | Emails, posts and campaigns need the owner | They need the area's person. The owner can step in. Money and anything suspicious stay the owner's. **Built 2026-12-28** | Every agent | "Approved by Priya, marketing" |
 | Only the owner answers an agent's question | The area's person does. Michael gets the answer with their name, and it counts only for that area's work. **Built 2026-12-28** | Michael, every agent | The person's name on the answer |
 | Only people who run an area can write to Michael | People who can only view may ask him questions, not give work. **Built 2026-12-28** | Michael | An answer, or that they can't give work |
+| What a person decides is told to the agent as the owner's words, and kept in its memory | It hears whose words they are, and they aren't kept in its memory. **Built 2026-12-28** | Every agent in other people's areas | Nothing |
+| A person can approve any GitHub change by their agents, and an email they changed goes out if no money word is in it | Changes the app warns about stay the owner's. Changed words get an AI check of a few seconds first. **Built 2026-12-28** | The app | "Your words mention money", or the card stays with the owner |
+| A person can put anything in an answer to an agent's question | Not money, or what looks suspicious: that is the owner's to answer. **Built 2026-12-28** | The app | "Your words mention money" |
+| No limit on messages to Michael after a no | Thirty an hour for each person. **Built 2026-12-28** | The app | "You've sent a lot in a short time" |
 | Only the owner connects tools and sets schedules | The person does too, inside their area. Hiring still needs the owner | The app | The same screens, showing one area |
 | "The owner said so" outranks every source | The owner still does. A person's word counts only in their area | Every agent | The person's name on a decision |
 
 ## Decisions for the owner
 
-Settled 2026-12-28: a joined person's cards go to them alone, with one line for the owner; people who can only view may ask
+Settled 2026-12-28: people outside the office connect through our own relay, only those the owner allows, and it goes online
+in a separate step; a joined person's cards go to them alone, with one line for the owner; people who can only view may ask
 Michael questions; and the owner can read what employees write to Michael, which their window says in one line.
 
 Settled before: no cards by email, full control of each function, no special screens for any role, one Michael and one team with no copies of either, and Can
@@ -846,7 +919,8 @@ view includes reading files.
 ## Still unknown
 
 - Whether people's own Team seats could run the office, with one Michael working for all of them.
-- How the connection does from a hotel, a cafe or a phone hotspot. The test used GitHub's computers.
+- How the relay does from a hotel, a cafe or a phone hotspot. The first test used GitHub's computers and another relay.
+- What the relay costs with real use. $5 a month for about 100 employees is an estimate.
 - How long a reply takes in a real office, with large files and several people asking on the same day.
 - What the office costs a month on an API key, for a business smaller than the one measured.
 - How often Michael would say yes when he shouldn't, and how many cards a day the owner would get.

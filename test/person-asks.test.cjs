@@ -239,7 +239,7 @@ test('after a no, the button or the same words go to the owner and never back to
   const same = o.ask('what does sam earn');
   assert.equal(o.last(same), P.personWords.rejected, 'the owner is not asked the same thing twice');
   const two = o.ask('Who is leaving?');
-  assert.match(o.desk.pending()[0].workOrder, /You last told Dana no on/);
+  assert.match(o.desk.pending()[0].workOrder, /Dana's earlier words ([0-9a-f]+), which you said no to ---\nWhat does Sam earn\?\n--- end \1 ---/i);
   await o.decide(two, { choice: 'no' });
   const repeat = o.ask('Who is leaving??');
   assert.deepEqual(o.desk.pending(), []);
@@ -250,6 +250,24 @@ test('after a no, the button or the same words go to the owner and never back to
   assert.equal(o.last(repeat), 'Nobody.');
 });
 
+// Value: one person can't fill the office's day, its memory or the AI bill.
+test('a rejected question asked over and over adds nothing, and nobody sends more than thirty an hour', async (t) => {
+  const o = await office(t);
+  const id = o.ask('What does Sam earn?');
+  await o.decide(id, { choice: 'no' });
+  o.desk.askOwner('p-dana', id);
+  await o.route();
+  o.desk.answer(id, 'reject');
+  const first = o.ask('what does sam earn');
+  const turns = o.desk.conversation('p-dana').length;
+  for (let i = 0; i < 40; i++) assert.equal(o.desk.ask('p-dana', 'What does Sam earn?').ok, true);
+  assert.equal(o.desk.conversation('p-dana').length, turns, 'the same answer stands');
+  assert.equal(o.last(first), P.personWords.rejected);
+  let sent = 0;
+  for (let i = 0; i < 60; i++) { const r = o.desk.ask('p-lee', `Question number ${i}`); if (!r.ok) { assert.equal(r.why, 'tooMany'); break; } await o.decide(r.id, { choice: 'no' }); sent++; }
+  assert.ok(sent > 0 && sent <= 30, String(sent));
+});
+
 // Value: work goes out once, in their words, on a card Michael owns.
 test('work is handed over once in their words, and they hear when its card is done', async (t) => {
   const o = await office(t);
@@ -258,7 +276,7 @@ test('work is handed over once in their words, and they hear when its card is do
   assert.equal(o.last(id), P.personWords.working('Ty'));
   const jobs = o.from('ty', 'god');
   assert.equal(jobs.length, 1);
-  assert.match(jobs[0].body, /Dana asked for this, in these words:\n\nFix the printer please/);
+  assert.match(jobs[0].body, /Dana, who works here and is not the owner, asked for this\.[^\n]*\n\n> Fix the printer please\n/);
   assert.equal(jobs[0].asked_for, 'Dana');
   const card = o.hive.boardCards().find((c) => c.id === id);
   assert.deepEqual([card.assignee, card.status, card.askedBy], ['ty', 'todo', 'Dana']);

@@ -4121,7 +4121,7 @@
     "door": {
       "invite": "Invite",
       "inviteOf": "Invite {{name}}",
-      "tip": "They join from their own computer, on the same network as this one. This computer has to be on and the app open while they work.",
+      "tip": "They join from their own computer. This computer has to be on and the app open while they work.",
       "codeHow": "Send this code to {{name}}. In the app on their computer, they choose Join an office and paste it.",
       "codeOnce": "Works once, until {{until}}.",
       "copy": "Copy code",
@@ -4142,20 +4142,25 @@
         "failed": "That didn't work. Try again.",
         "windows": "People can't join an office on a Windows computer yet."
       },
-      "codeDay": "Works once, for a day."
+      "codeDay": "Works once, for a day.",
+      "outside": "From outside the office",
+      "outsideOf": "{{name}} can work from outside the office",
+      "outsideTip": "Lets them connect from home or on the road, through a relay on the internet. The relay sees when both computers connect, never what they send. When it is off, they can only connect on the same network as this computer. If they joined in the office, it starts to work after they have connected there once more.",
+      "outsideNew": "Make a new code to send: the last one only works in the office.",
+      "tipHere": "They join from their own computer, on the same network as this one. This computer has to be on and the app open while they work."
     }
   },
   "staff": {
     "theOffice": "the office",
     "joinTitle": "Join an office",
     "code": "Invite code",
-    "codeTip": "The owner of the office makes it in Settings, People. It works once, for one day, on the same network as the office computer.",
+    "codeTip": "The owner of the office makes it in Settings, People. It works once, for one day. You have to be on the same network as the office computer, unless the owner lets you connect from outside.",
     "join": "Join",
     "own": "Set up my own office instead",
     "problem": {
       "code": "That isn't a whole invite code. Copy it again, from DBM to the end.",
       "used": "This code was already used or has run out. Ask for a new one.",
-      "notFound": "Couldn't find the office. Check that its computer is on, with the app open, and on the same network as this one.",
+      "notFound": "Couldn't find the office. Check that its computer is on, with the app open. You also have to be on the same network as it, unless the owner lets you connect from outside.",
       "notSaved": "This computer couldn't store its key safely, so nothing was saved. Restart the computer, then try again.",
       "version": "This app and the office have different versions. Update both, then try again.",
       "refused": "The office didn't let this computer in. Ask the owner for a new code."
@@ -4164,7 +4169,7 @@
     "waitTitle": "Waiting to be let in",
     "waitBody": "Tell the owner of {{office}} this number. They see the same one on their screen.",
     "awayTitle": "Can't reach {{office}}",
-    "awayBody": "The office computer is off, asleep or on another network. This keeps trying, and you can't send or approve anything until it's back.",
+    "awayBody": "The office computer is off, asleep or out of reach from here. This keeps trying, and you can't send or approve anything until it's back.",
     "tryNow": "Try now",
     "versionTitle": "Update needed",
     "versionBody": "This app and the office have different versions. Update both to go on.",
@@ -4196,7 +4201,7 @@
     },
     "failed": "That didn't work. Try again.",
     "failedAway": "The office can't be reached, so nothing was sent.",
-    "failedMany": "Several of your questions still wait for an answer. Try again when one is done.",
+    "failedMany": "You've sent a lot in a short time. Try again in a while.",
     "needsEmpty": "Nothing waits for you.",
     "need": {
       "email": "{{agent}} wants to send an email",
@@ -4228,7 +4233,11 @@
       "away": "The office can't be reached, so nothing was decided.",
       "gone": "This was already decided, or now waits for the owner.",
       "money": "Your words mention money or something the owner has to check. Take that out, or ask the owner.",
-      "failed": "That didn't work."
+      "failed": "That didn't work.",
+      "unread": "Your new words couldn't be checked just now. Try again.",
+      "long": "Your new text is too long to check. Make it shorter, or ask the owner.",
+      "runs": "This kind of file can run something on your computer, so it isn't saved. Ask the owner for it.",
+      "busy": "The office is still busy with your last request. Try again in a moment."
     },
     "workEmpty": "No work yet.",
     "status": {

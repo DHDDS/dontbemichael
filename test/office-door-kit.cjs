@@ -1,0 +1,71 @@
+'use strict';
+/** A made up office and its door, for office-door.test.cjs and
+ *  office-relay.test.cjs. */
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { randomBytes } = require('node:crypto');
+const loadTs = require('./load-ts.cjs');
+const D = loadTs('src/shared/officeDoor.ts');
+const { DoorDesk } = loadTs('src/main/doorDesk.ts');
+const { DoorServer } = loadTs('src/main/doorServer.ts');
+const { StaffLink } = loadTs('src/main/staffLink.ts');
+const W = loadTs('src/main/doorWire.ts');
+
+const ORG = () => ({
+  people: [{ id: 'p-dana', name: 'Dana', canView: ['a-sales'] }, { id: 'p-lee', name: 'Lee', canView: [] }, { id: 'p-al', name: 'Al', canView: ['a-mkt'] }], mine: [],
+  areas: [
+    { id: 'a-mkt', name: 'Marketing', members: ['mia'], personId: 'p-dana' }, { id: 'a-web', name: 'Website', members: ['wes'], personId: 'p-lee' },
+    { id: 'a-sales', name: 'Sales', members: ['sol'] }, { id: 'a-tech', name: 'Tech', members: ['ty'] }
+  ]
+});
+const KEY = { dana: 'd'.repeat(64), al: 'a'.repeat(64), lee: 'e'.repeat(64) };
+const mail = (id, agentId, more = {}) => ({ id, agentId, mailbox: 'hello@example.com', to: 'spring@example.com', subject: 'Spring news', body: 'The garden opens on Monday.', state: 'waiting', createdAt: 1, ...more });
+const joinedAs = (n) => ({ personId: `p-${n}`, key: KEY[n], computer: 'Laptop', since: 1 });
+
+function office(t, joined = ['dana']) {
+  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'md-door-')));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const folder = (id) => { const d = path.join(home, 'work', id); fs.mkdirSync(d, { recursive: true }); return d; };
+  const o = { home, folder, org: ORG(), mail: [], github: [], calendar: [], commands: [], tasks: [], suspects: new Set(), decided: [], answered: [], records: [], read: [], money: false, now: 1_000_000_000_000 };
+  const agents = ['mia', 'wes', 'sol', 'ty'].map((id) => ({ id, name: id, role: '', cwd: folder(id) }));
+  o.desk = new DoorDesk({
+    home: () => home, org: () => o.org, agents: () => [{ id: 'god', name: 'Michael', cwd: path.join(home, 'work') }, ...agents], godId: () => 'god', michael: () => 'Michael', business: () => 'Garden', now: () => o.now,
+    tasks: () => o.tasks, boardOf: (id) => (o.board ? o.board(id) : o.tasks), isWork: (p) => p.startsWith(path.join(home, 'work')), readText: async () => 'text',
+    mail: () => o.mail, github: () => o.github, calendar: () => o.calendar, commands: () => o.commands, suspectMail: (p) => o.suspects.has(p.id),
+    attachment: (id, i) => (i === 0 ? { name: 'a.pdf', bytes: Buffer.from(id) } : null),
+    money: async (text) => { o.read.push(text); return o.money; },
+    decide: async (person, area, kind, id, choice, words) => { o.decided.push([person.id, area, kind, id, choice, words]); return { ok: true }; },
+    answer: (person, _area, card, index, words, picked) => { o.answered.push([person.id, card.id, index, words, picked]); return true; },
+    desk: { ask: () => ({ ok: true }), askOwner: () => true, conversation: () => [] },
+    record: (by, did, about) => o.records.push([by?.id ?? 'owner', did, about]), changed: () => o.changed?.()
+  });
+  o.desk.save({ joined: joined.map(joinedAs) });
+  o.as = (who, act, args = {}) => o.desk.handle(KEY[who] ?? who, { v: D.DOOR_VERSION, do: act, ...args }).then((r) => ({ ...r.head, ...(r.bytes ? { bytes: r.bytes } : {}) }));
+  o.needs = (who) => o.desk.view(`p-${who}`).needs.map((n) => n.id);
+  return o;
+}
+
+async function line(t, relay = null) {
+  const o = office(t, []);
+  const secret = randomBytes(32);
+  let port;
+  const server = new DoorServer({ desk: o.desk, secret: async () => secret, port: () => port, keepPort: (p) => { port = p; }, log: () => undefined });
+  o.changed = () => server.recheck();
+  o.port = () => port;
+  t.after(() => server.close());
+  const person = () => {
+    let saved = null, key = null;
+    const p = { parts: [] };
+    p.link = new StaffLink({ load: () => saved, save: (s) => { saved = s; return true; }, key: (fresh) => (fresh || !key ? (key = randomBytes(32)) : key), computer: 'Laptop', relay, state: () => undefined, parts: (x) => p.parts.push(x), waits: [50, 100, 200] });
+    p.saved = () => saved;
+    t.after(() => p.link.stop());
+    return p;
+  };
+  const until = async (what, f, ms = 20_000) => { const end = Date.now() + ms; while (!f()) { if (Date.now() > end) assert.fail(`never: ${what}`); await W.sleep(25); } };
+  const invite = (id) => o.desk.invite(id, server.officeId(), [`127.0.0.1:${port}`]);
+  return { o, server, person, until, invite };
+}
+const status = (p) => p.link.now().state.status;
+module.exports = { KEY, ORG, mail, joinedAs, office, line, status };

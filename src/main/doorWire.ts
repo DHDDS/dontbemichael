@@ -4,16 +4,16 @@
  *
  * It is TLS 1.3 from the app's own runtime, with HTTP/2 for the streams. Each
  * computer has one key, made here, and is known by that key alone: no name, no
- * certificate company. It talks only on the office's own network and asks
- * nothing of a router. The iroh library was tried first and dropped: it opened
+ * certificate company. It runs on the office's own network, or through the
+ * relay for people outside (main/relayWire.ts), and asks nothing of a router. The iroh library was tried first and dropped: it opened
  * a port on the router by itself, with no way to turn that off
  * (docs/designs/office-for-several-people.md, "The connection").
  */
-import { createECDH, createHash, createPrivateKey, createPublicKey, sign } from 'node:crypto';
-import { connect as http2Connect, constants, createSecureServer, type Http2SecureServer, type Http2Session } from 'node:http2';
+import { createECDH, createHash, createPrivateKey, createPublicKey, randomBytes, sign } from 'node:crypto';
+import { connect as http2Connect, constants, createSecureServer, type Http2Session, type ServerHttp2Session } from 'node:http2';
 import { networkInterfaces } from 'node:os';
 import type { Duplex } from 'node:stream';
-import type { TLSSocket } from 'node:tls';
+import { connect as tlsConnect, type TLSSocket } from 'node:tls';
 
 /** From an employee's app, words and a header only. */
 export const ASK_MAX = 128 * 1024;
@@ -21,6 +21,13 @@ export const ASK_MAX = 128 * 1024;
 export const TELL_MAX = 8 * 1024 * 1024;
 export const FILE_MAX = 50 * 1024 * 1024;
 const CHUNK = 64 * 1024;
+/** A piece nobody takes for this long: they are gone, or only hold on to it. */
+const TAKE_MS = 30_000;
+/** On its way at once: enough for a line around the world, and it bounds what
+ *  the relay has to hold. */
+const WINDOW = 1024 * 1024;
+/** Through the relay less, so a slow line still answers in between. */
+const FAR_WINDOW = 256 * 1024;
 
 // — who each computer is —
 
@@ -63,21 +70,44 @@ export function peerOf(session: Http2Session): string | null {
 export type Conn = Http2Session;
 const TLS = { minVersion: 'TLSv1.3', maxVersion: 'TLSv1.3', rejectUnauthorized: false } as const;
 
-/** The office's side. Every caller is asked for its key; who it is, is for the
- *  caller of this to look up (peerOf). */
-export function doorServer(me: Identity, streams: number, patience: number): Http2SecureServer {
-  return createSecureServer({ ...TLS, key: me.key, cert: me.cert, requestCert: true, allowHTTP1: false, handshakeTimeout: patience, settings: { enablePush: false, maxConcurrentStreams: streams, maxHeaderListSize: 4096 } });
+/** The office's side of one caller, over whatever line it came in on. Every
+ *  caller is asked for its key; who it is, is for `on.caller` to look up. The
+ *  line belongs to this caller alone, so nothing has to be matched up by
+ *  address, and it is closed whichever way this ends. */
+export function greetCaller(me: Identity, raw: Duplex, streams: number, patience: number, caller: (conn: ServerHttp2Session, key: string) => void): void {
+  const s = createSecureServer({ ...TLS, key: me.key, cert: me.cert, requestCert: true, allowHTTP1: false, handshakeTimeout: patience, settings: { enablePush: false, maxConcurrentStreams: streams, maxHeaderListSize: 4096 } });
+  const end = (): void => { raw.destroy(); };
+  const t = setTimeout(end, patience);
+  raw.on('error', end);
+  raw.once('close', () => clearTimeout(t));
+  s.on('error', end);
+  s.on('tlsClientError', end);
+  s.on('sessionError', end);
+  s.on('unknownProtocol', end);
+  s.on('session', (conn) => {
+    clearTimeout(t);
+    conn.on('error', end);
+    conn.once('close', end);
+    const key = peerOf(conn);
+    if (key) caller(conn, key); else end();
+  });
+  s.emit('connection', raw);
 }
-/** To the office at `addr`, or null: nothing there, too slow, or another computer. */
-export function reachOffice(me: Identity, office: string, addr: string, ms: number): Promise<Conn | null> {
+/** To the office at `at`, an address or a line through the relay, or null:
+ *  nothing there, too slow, or another computer. */
+export function reachOffice(me: Identity, office: string, at: string | Duplex, ms: number): Promise<Conn | null> {
   return new Promise((done) => {
-    const s = http2Connect(`https://${addr}`, { ...TLS, servername: '', key: me.key, cert: me.cert, settings: { enablePush: false, initialWindowSize: 1024 * 1024 } });
-    const no = (): void => { clearTimeout(t); s.destroy(); done(null); };
+    const window = typeof at === 'string' ? WINDOW : FAR_WINDOW;
+    const s = http2Connect(`https://${typeof at === 'string' ? at : 'office'}`, {
+      ...TLS, servername: '', key: me.key, cert: me.cert, settings: { enablePush: false, initialWindowSize: window },
+      ...(typeof at === 'string' ? {} : { createConnection: () => tlsConnect({ ...TLS, servername: '', key: me.key, cert: me.cert, socket: at, ALPNProtocols: ['h2'] }) })
+    });
+    const no = (): void => { clearTimeout(t); s.destroy(); if (typeof at !== 'string') at.destroy(); done(null); };
     const t = setTimeout(no, ms);
     s.on('error', no);
     s.once('close', no);
     // Nothing is said to it before its key is the one in the invite.
-    s.once('connect', () => { if (peerOf(s) !== office) return no(); clearTimeout(t); s.off('close', no); done(s); });
+    s.once('connect', () => { if (peerOf(s) !== office) return no(); clearTimeout(t); s.off('close', no); s.setLocalWindowSize(window); if (typeof at !== 'string') s.once('close', () => at.destroy()); done(s); });
   });
 }
 export function openStream(conn: Conn): Duplex {
@@ -120,10 +150,11 @@ export async function readHead(s: Duplex, max: number): Promise<Record<string, u
   return v as Record<string, unknown>;
 }
 const put = (s: Duplex, b: Buffer): Promise<void> => new Promise((ok, no) => {
-  const gone = (): void => no(new Error('cut short'));
+  const gone = (): void => { clearTimeout(t); no(new Error('cut short')); };
+  const t = setTimeout(() => { s.off('close', gone); s.destroy(); no(new Error('not taken')); }, TAKE_MS);
   if (s.destroyed) return gone();
   s.once('close', gone);
-  s.write(b, (e) => { s.off('close', gone); if (e) no(e); else ok(); });
+  s.write(b, (e) => { clearTimeout(t); s.off('close', gone); if (e) no(e); else ok(); });
 });
 export async function writeHead(s: Duplex, v: object): Promise<void> {
   const body = Buffer.from(JSON.stringify(v), 'utf8');
@@ -145,10 +176,20 @@ export async function within<T>(p: Promise<T>, ms: number): Promise<T> {
   try { return await Promise.race([p, new Promise<never>((_, no) => { t = setTimeout(() => no(new Error('no answer')), ms); })]); } finally { clearTimeout(t); }
 }
 
-/** The number both screens show while the owner confirms: made from both
- *  sides' keys, so someone in the middle can't show the same one. */
-export function checkNumber(office: string, computer: string): string {
-  const n = createHash('sha256').update(`door-check\n${office}\n${computer}`).digest().readUIntBE(0, 6) % 1_000_000;
+// — the number both screens show —
+//
+// The employee's app first sends a hash of a number it picked (its promise),
+// then the office sends one of its own, and only then does the app show the
+// first. The six digits come from both and from both keys. Someone in between,
+// who swapped the invite, has to fix their part before they learn the other,
+// so they get one guess in a million, and each guess uses up an invite. Made
+// from the keys alone, a match took a second to find (security review,
+// 2026-12-28).
+export const newSalt = (random: (n: number) => Buffer = randomBytes): string => random(32).toString('hex');
+export const promiseOf = (salt: string): string => createHash('sha256').update(`door-promise\n${salt}`).digest('hex');
+export const isSalt = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{64}$/.test(v);
+export function checkNumber(office: string, computer: string, theirs: string, ours: string): string {
+  const n = createHash('sha256').update(`door-check\n${office}\n${computer}\n${theirs}\n${ours}`).digest().readUIntBE(0, 6) % 1_000_000;
   const s = String(n).padStart(6, '0');
   return `${s.slice(0, 3)} ${s.slice(3)}`;
 }
@@ -174,13 +215,16 @@ export function localNets(): Net[] {
 // — the invite code —
 
 const TAG = 'DBM';
-export interface Invite { office: string; code: string; addrs: string[] }
+/** `room`: where the relay brings them together, for someone who may come from
+ *  outside. The relay's own address is in the app, never in a code: a changed
+ *  code can't send anyone's app elsewhere. */
+export interface Invite { office: string; code: string; addrs: string[]; room?: string }
 export const newCode = (random: (n: number) => Buffer): string => random(16).toString('hex');
 /** Everything the employee's app needs to find the office and know it is the
  *  right one. The last bytes catch a code that was not copied whole. */
 export function writeInvite(i: Invite): string {
   const addrs = i.addrs.slice(0, 6).flatMap((a) => { const o = octets(hostOf(a)); const port = Number(/:(\d+)$/.exec(a)?.[1]); return o && port ? [Buffer.from([...o, port >> 8, port & 255])] : []; });
-  const body = Buffer.concat([Buffer.from([1]), Buffer.from(i.office, 'hex'), Buffer.from(i.code, 'hex'), ...addrs]);
+  const body = Buffer.concat([Buffer.from([i.room ? 3 : 2]), Buffer.from(i.office, 'hex'), Buffer.from(i.code, 'hex'), Buffer.from(i.room ?? '', 'hex'), ...addrs]);
   return `${TAG}-${Buffer.concat([body, createHash('sha256').update(body).digest().subarray(0, 4)]).toString('base64url')}`;
 }
 export function readInvite(text: string): Invite | null {
@@ -188,8 +232,9 @@ export function readInvite(text: string): Invite | null {
   if (!m) return null;
   const all = Buffer.from(m[1], 'base64url');
   const body = all.subarray(0, -4);
-  if (body.length < 49 || body[0] !== 1 || (body.length - 49) % 6 || !createHash('sha256').update(body).digest().subarray(0, 4).equals(all.subarray(-4))) return null;
+  const start = body[0] === 3 ? 65 : 49;
+  if (body.length < start || (body[0] !== 2 && body[0] !== 3) || (body.length - start) % 6 || !createHash('sha256').update(body).digest().subarray(0, 4).equals(all.subarray(-4))) return null;
   const addrs: string[] = [];
-  for (let at = 49; at < body.length; at += 6) addrs.push(`${[...body.subarray(at, at + 4)].join('.')}:${body.readUInt16BE(at + 4)}`);
-  return { office: body.subarray(1, 33).toString('hex'), code: body.subarray(33, 49).toString('hex'), addrs: addrs.filter((a) => isLocal(hostOf(a))) };
+  for (let at = start; at < body.length; at += 6) addrs.push(`${[...body.subarray(at, at + 4)].join('.')}:${body.readUInt16BE(at + 4)}`);
+  return { office: body.subarray(1, 33).toString('hex'), code: body.subarray(33, 49).toString('hex'), addrs: addrs.filter((a) => isLocal(hostOf(a))), ...(start === 65 ? { room: body.subarray(49, 65).toString('hex') } : {}) };
 }

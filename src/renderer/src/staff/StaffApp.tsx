@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { Component, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { OfficeView, StaffState } from '@shared/officeDoor';
 import type { StaffApi } from '../../../preload/staff';
@@ -37,6 +37,24 @@ export function StaffApp({ marks }: { marks: { light: string; dark: string } }) 
   // Every part is there once the first view arrived.
   if (view.me && view.areas && view.agents && view.cards && view.needs && view.turns) return <Office view={view as OfficeView} state={state} />;
   return <Door state={state} mark={marks[theme]} />;
+}
+
+/** A screen that can't be drawn still leaves the two ways out. */
+export class StaffCrash extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError(): { failed: boolean } { return { failed: true }; }
+  componentDidCatch(e: Error): void { console.error('[staff] a screen crashed', e); }
+  render(): ReactNode { return this.state.failed ? <Crashed /> : this.props.children; }
+}
+function Crashed() {
+  const { t } = useTranslation();
+  return (
+    <div role="alert" style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 14, background: 'var(--cth-bg)', color: 'var(--cth-ink)', fontFamily: 'var(--cth-font-ui)', fontSize: 14, fontWeight: 600 }}>
+      {t('crash.line')}
+      <PixelButton onClick={() => window.location.reload()}>{t('crash.reload')}</PixelButton>
+      <button type="button" className="cth-link" onClick={() => void window.staff.leave().then(() => window.location.reload())} style={link}>{t('staff.leave')}</button>
+    </div>
+  );
 }
 
 function Door({ state, mark }: { state: StaffState; mark: string }) {

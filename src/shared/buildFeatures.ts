@@ -87,6 +87,11 @@ export const SHOW_LOCAL_GIT = true;
  *  nothing; Settings shows it in a dev run. */
 export const SHOW_PEOPLE = false;
 
+/** Where the relay runs, for people who work from outside the office
+ *  (relay/README.md; step 9 of the same design). Empty until it is online: the
+ *  app then never contacts one and doesn't show the choice. */
+export const RELAY_URL = '';
+
 /** Google Workspace through the app's own Google sign-in
  *  (docs/designs/google-workspace.md): the Google block in Settings, Google on
  *  Capabilities and md-google. Sign in also needs the build's Google key. */

@@ -4114,7 +4114,8 @@
       "signOutAsk": "Sign {{name}} out? They lose access at once and need a new invite to come back.",
       "problem": {
         "network": "This computer isn't on a network, so nobody could reach it. Connect it and try again.",
-        "failed": "That didn't work. Try again."
+        "failed": "That didn't work. Try again.",
+        "windows": "People can't join an office on a Windows computer yet."
       },
       "codeDay": "Works once, for a day."
     }

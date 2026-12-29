@@ -8520,16 +8520,17 @@ ipcMain.handle('door:state', (evt): DoorState => {
   if (!fromAppPage(evt) || !peopleOn()) return none;
   try { const o = doorDesk.others(); return { doors: doorDesk.doors(), joining: doorServer.officeId() ? doorDesk.joining(doorServer.officeId()) : [], others: o.people, elsewhere: o.hidden.question }; } catch (e) { console.error('[door] state', e); return none; }
 });
-ipcMain.handle('door:invite', async (evt, personId: unknown): Promise<{ ok: true; code: string } | { ok: false; why: 'network' | 'failed' }> => {
+ipcMain.handle('door:invite', async (evt, personId: unknown): Promise<{ ok: true; code: string } | { ok: false; why: 'network' | 'windows' | 'failed' }> => {
   if (!fromAppPage(evt) || !peopleOn() || typeof personId !== 'string') return { ok: false, why: 'failed' };
   try {
+    // Areas can't be kept apart there yet (no sandbox for the agents' commands).
+    if (process.platform === 'win32') return { ok: false, why: 'windows' };
     if (!localNets().length) return { ok: false, why: 'network' };
-    if (!(await doorServer.open())) {
-      // Its key can't be read here, as after a move to another computer: a new
-      // one, so everybody joins again.
-      doorDesk.save({ secret: undefined, joined: [], waiting: [] });
-      if (!(await doorServer.open())) return { ok: false, why: 'failed' };
-    }
+    // Its key can't be read here, as after a move to another computer: a new
+    // one, so everybody joins again. Never for a passing failure.
+    const kept = doorDesk.read().secret;
+    if (kept && safeStorage.isEncryptionAvailable()) { try { safeStorage.decryptString(Buffer.from(kept, 'base64')); } catch { doorDesk.save({ secret: undefined, joined: [], waiting: [] }); } }
+    if (!(await doorServer.open())) return { ok: false, why: 'failed' };
     const code = doorDesk.invite(personId, doorServer.officeId(), doorServer.addresses());
     return code ? { ok: true, code } : { ok: false, why: 'failed' };
   } catch (e) { console.error('[door] invite', e); return { ok: false, why: 'failed' }; }

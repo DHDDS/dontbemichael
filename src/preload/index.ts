@@ -987,7 +987,7 @@ const api = {
     return () => ipcRenderer.removeListener('personAsks:updated', listener);
   },
   doorState: (): Promise<DoorState> => ipcRenderer.invoke('door:state'),
-  doorInvite: (personId: string): Promise<{ ok: true; code: string } | { ok: false; why: 'network' | 'failed' }> => ipcRenderer.invoke('door:invite', personId),
+  doorInvite: (personId: string): Promise<{ ok: true; code: string } | { ok: false; why: 'network' | 'windows' | 'failed' }> => ipcRenderer.invoke('door:invite', personId),
   doorLetIn: (id: string, ok: boolean): Promise<{ ok: boolean }> => ipcRenderer.invoke('door:letIn', id, ok),
   doorSignOut: (personId: string): Promise<{ ok: boolean }> => ipcRenderer.invoke('door:signOut', personId),
   doorShow: (personId: string, on: boolean): Promise<void> => ipcRenderer.invoke('door:show', personId, on),

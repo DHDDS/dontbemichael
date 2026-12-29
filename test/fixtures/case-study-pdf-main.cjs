@@ -33,7 +33,7 @@ app.whenReady().then(async () => {
     })()`, true);
     if (phone) { out[name] = layout; win.destroy(); continue; }
     const paper = name.includes('-a4-') ? 'A4' : 'Letter';
-    const pdf = await win.webContents.printToPDF({ pageSize: paper, printBackground: true, margins: { marginType: 'none' }, preferCSSPageSize: true });
+    const pdf = await win.webContents.printToPDF({ pageSize: paper, printBackground: true, margins: { top: 0, bottom: 0, left: 0, right: 0 }, preferCSSPageSize: true });
     const pages = (pdf.toString('latin1').match(/\/Type\s*\/Page(?!s)/g) || []).length;
     out[name] = { ...layout, pages };
     win.destroy();

@@ -14,7 +14,7 @@ const path = require('node:path');
 const loadTs = require('./load-ts.cjs');
 
 const { cleanCopy, tableCopy, tsvCell, escapeHtml, copyPicture } = loadTs('src/renderer/src/components/fileTabCopy.ts');
-const { copyRich, copyImage } = loadTs('src/main/clipboardCopy.ts');
+const { clipboardPng, copyRich, copyImage } = loadTs('src/main/clipboardCopy.ts');
 const read = (p) => fs.readFileSync(path.resolve(__dirname, '..', p), 'utf8');
 
 const txt = (s) => ({ nodeType: 3, nodeName: '#text', childNodes: [], textContent: s });
@@ -183,28 +183,39 @@ test('a picture copies the frame shown at the click; a closed tab sends nothing 
   assert.deepEqual(Array.from(sent[0]), [7]);
 });
 
-test('main writes both flavors in one call and reports every failure (T1)', () => {
-  // Value: protects=main refuses bad input and a throwing clipboard shows Couldn't copy; fails_when=a throw escapes the IPC or bad input is written; why_new=no clipboard handler had a test; seam=clipboard injected (production passes Electron's); no_claim=the real OS clipboard (fake clipboard)
+test('main writes both flavors in one call and reports every failure (T1)', async () => {
+  // Value: protects=main refuses bad input and a failing clipboard shows Couldn't copy; fails_when=a rejection escapes the IPC or bad input is written; why_new=no clipboard handler had a test; seam=clipboard injected (production passes Electron's); no_claim=the real OS clipboard (fake clipboard)
   const writes = [];
-  const clip = { write: (d) => writes.push(d), writeImage: (i) => writes.push(i) };
-  assert.deepEqual(copyRich(clip, { text: 'Hi', html: '<p>Hi</p>' }), { ok: true });
-  assert.deepEqual(writes.pop(), { text: 'Hi', html: '<meta charset="utf-8"><p>Hi</p>' }, 'one write, both flavors, UTF-8 declared');
-  assert.deepEqual(copyRich(clip, { text: 'plain' }), { ok: true });
-  assert.deepEqual(writes.pop(), { text: 'plain' });
+  class Item { constructor(parts) { this.parts = parts; } }
+  const clip = { write: async (items) => { assert.equal(items.length, 1); writes.push(items[0].parts); } };
+  assert.deepEqual(await copyRich(clip, Item, { text: 'Hi', html: '<p>Hi</p>' }), { ok: true });
+  assert.deepEqual(writes.pop(), { 'text/plain': 'Hi', 'text/html': '<meta charset="utf-8"><p>Hi</p>' }, 'one write, both flavors, UTF-8 declared');
+  assert.deepEqual(await copyRich(clip, Item, { text: 'plain' }), { ok: true });
+  assert.deepEqual(writes.pop(), { 'text/plain': 'plain' });
   for (const bad of [undefined, null, 'x', { text: 3 }, { text: 'a', html: 5 }, { text: '' }])
-    assert.equal(copyRich(clip, bad).ok, false, `refused: ${JSON.stringify(bad)}`);
+    assert.equal((await copyRich(clip, Item, bad)).ok, false, `refused: ${JSON.stringify(bad)}`);
   assert.equal(writes.length, 0, 'nothing written for bad input');
-  const broken = { write: () => { throw new Error('clipboard locked'); }, writeImage: () => { throw new Error('busy'); } };
-  assert.deepEqual(copyRich(broken, { text: 'a' }), { ok: false, error: 'clipboard locked' });
+  const broken = (why) => ({ write: async () => { throw new Error(why); } });
+  assert.deepEqual(await copyRich(broken('clipboard locked'), Item, { text: 'a' }), { ok: false, error: 'clipboard locked' });
 
-  const maker = (empty) => ({ createFromBuffer: (b) => ({ isEmpty: () => empty, bytes: b }) });
-  assert.deepEqual(copyImage(clip, maker(false), new Uint8Array([1, 2])), { ok: true });
-  assert.ok(Buffer.isBuffer(writes.pop().bytes), 'bytes become a Buffer for nativeImage');
-  assert.deepEqual(copyImage(clip, maker(true), new Uint8Array([1])), { ok: false, error: 'unreadable image' });
-  assert.equal(copyImage(clip, maker(false), new Uint8Array([])).ok, false);
-  assert.equal(copyImage(clip, maker(false), [1, 2]).ok, false);
-  assert.deepEqual(copyImage(broken, maker(false), new Uint8Array([1])), { ok: false, error: 'busy' });
+  const maker = (empty) => ({ createFromBuffer: (b) => { assert.ok(Buffer.isBuffer(b)); return { isEmpty: () => empty, toPNG: () => b }; } });
+  assert.deepEqual(await copyImage(clip, Item, maker(false), new Uint8Array([1, 2])), { ok: true });
+  const png = writes.pop()['image/png'];
+  assert.equal(png.type, 'image/png');
+  assert.deepEqual([...new Uint8Array(await png.arrayBuffer())], [1, 2]);
+  assert.deepEqual(await copyImage(clip, Item, maker(true), new Uint8Array([1])), { ok: false, error: 'unreadable image' });
+  assert.equal((await copyImage(clip, Item, maker(false), new Uint8Array([]))).ok, false);
+  assert.equal((await copyImage(clip, Item, maker(false), [1, 2])).ok, false);
+  assert.deepEqual(await copyImage(broken('busy'), Item, maker(false), new Uint8Array([1])), { ok: false, error: 'busy' });
   assert.equal(writes.length, 0);
+
+  // A pasted screenshot: the PNG when there is one, any other picture otherwise, null for text.
+  const has = (types) => ({ read: async () => [{ types: Object.keys(types), getType: async (t) => new Blob([types[t]], { type: t }) }] });
+  assert.deepEqual([...await clipboardPng(has({ 'text/html': 'x', 'image/tiff': new Uint8Array([9]), 'image/png': new Uint8Array([5]) }), maker(false))], [5]);
+  assert.deepEqual([...await clipboardPng(has({ 'image/tiff': new Uint8Array([9]) }), maker(false))], [9]);
+  assert.equal(await clipboardPng(has({ 'text/plain': 'words' }), maker(false)), null);
+  assert.equal(await clipboardPng(has({ 'image/png': new Uint8Array([5]) }), maker(true)), null);
+  assert.equal(await clipboardPng({ read: async () => [] }, maker(false)), null);
 });
 
 test('the tab wires Copy and the clean selection copy as planned', () => {
@@ -224,8 +235,8 @@ test('the tab wires Copy and the clean selection copy as planned', () => {
   assert.match(md, /<span className="cth-md-img" title=\{src\} data-alt=\{alt \?\? ''\}>/);
   assert.match(md, /alt=\{alt \|\| rel\}\s*data-alt=\{alt \?\? ''\}/);
   const main = read('src/main/index.ts');
-  assert.match(main, /ipcMain\.handle\('app:copyRich', \(_evt, input: unknown\) => copyRich\(clipboard, input\)\);/);
-  assert.match(main, /ipcMain\.handle\('app:copyImage', \(_evt, bytes: unknown\) => copyImage\(clipboard, nativeImage, bytes\)\);/);
+  assert.match(main, /ipcMain\.handle\('app:copyRich', \(_evt, input: unknown\) => copyRich\(clipboard, ClipboardItem, input\)\);/);
+  assert.match(main, /ipcMain\.handle\('app:copyImage', \(_evt, bytes: unknown\) => copyImage\(clipboard, ClipboardItem, nativeImage, bytes\)\);/);
   const preload = read('src/preload/index.ts');
   assert.match(preload, /ipcRenderer\.invoke\('app:copyRich', data\)/);
   assert.match(preload, /ipcRenderer\.invoke\('app:copyImage', png\)/);

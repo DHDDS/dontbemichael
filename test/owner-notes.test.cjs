@@ -19,7 +19,7 @@ if (!process.env.OWNER_NOTES_UNDER_ELECTRON) {
     // Value: protects=a failing test in this file fails the suite; fails_when=the nested run inherits NODE_TEST_CONTEXT and exits 0 on a failure; why_new=same nesting as pulse-telemetry.test.cjs; seam=none; no_claim=none beyond protects
     const env = { ...process.env, ELECTRON_RUN_AS_NODE: '1', OWNER_NOTES_UNDER_ELECTRON: '1' };
     delete env.NODE_TEST_CONTEXT;
-    const r = spawnSync(bin, ['--test', __filename], { env, encoding: 'utf8', timeout: 300_000 });
+    const r = spawnSync(bin, ['--test', '--test-reporter=tap', __filename], { env, encoding: 'utf8', timeout: 300_000 });
     assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
     assert.match(r.stdout, /# fail 0/, 'the nested run reported its own results');
   });

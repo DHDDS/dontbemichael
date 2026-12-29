@@ -855,7 +855,8 @@ is then allowed from outside has to connect there once more first.
 1. The owner creates a Cloudflare account, and the relay goes online (`relay/README.md`). Then the test from GitHub's
    computers runs again.
 2. Cloudflare's agreement bans using it for a VPN "or other similar proxy services". This looks different, but ask them.
-3. The app moves to a current version of Electron. Version 32 no longer gets security fixes.
+3. Done 2026-12-29: the app moved from Electron 32 to 45, which gets security fixes until about April 27, 2027. Joining
+   and working through the relay were tried again on it.
 4. The privacy page says what the relay sees.
 5. An outside person reviews the security.
 

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, net, powerMonitor, powerSaveBlocker, screen, shell, Notification , safeStorage } from 'electron';
+import { app, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, Menu, nativeImage, net, powerMonitor, powerSaveBlocker, screen, shell, Notification , safeStorage } from 'electron';
 import { ownerLedger } from '../shared/taskLedger';
 import { cutText } from '../shared/cutText';
 import { MAX_NAMES } from '../shared/askFiles';
@@ -266,7 +266,7 @@ import {
   withCodexRemoteArgs
 } from '../shared/codexRemote';
 import { beforeRestart, canRelaunch, restartApp } from './restart';
-import { copyImage, copyRich } from './clipboardCopy';
+import { clipboardPng, copyImage, copyRich } from './clipboardCopy';
 import { createReporter } from './reportProblem';
 import { createMailboxNotes, newlyHeld, GRANT_NOTES_FILE, type PendingGrant } from './mailboxNotes';
 import { PromptSubmits, confirmSubmit } from '../shared/submitConfirm';
@@ -3934,6 +3934,20 @@ function businessFolderLayout(businessFolder: string): FolderLayout {
   return folderLayoutFor(businessFolder, folders, cfg.harnessHome ? expandTilde(cfg.harnessHome) : undefined);
 }
 
+/** What the app page may never be given: the microphone or camera, and a screen. */
+const CAPTURES = new Set<string>(['media', 'display-capture']);
+
+/** A file or folder picker that opens where the last one was used. The system
+ *  did this until Electron 43, which opens every picker at Downloads. */
+async function pickPaths(win: BrowserWindow | null, opts: Electron.OpenDialogOptions): Promise<Electron.OpenDialogReturnValue> {
+  let last: unknown = null;
+  try { last = persist.getKv('picker.folder'); } catch { /* best effort */ }
+  const from = typeof last === 'string' && existsSync(last) ? { defaultPath: last } : {};
+  const res = win ? await dialog.showOpenDialog(win, { ...from, ...opts }) : await dialog.showOpenDialog({ ...from, ...opts });
+  if (!res.canceled && res.filePaths[0]) { try { persist.setKv('picker.folder', dirname(res.filePaths[0])); } catch { /* best effort */ } }
+  return res;
+}
+
 /** The persisted main-window geometry (kv key `window.bounds`). */
 interface WindowBounds { x?: number; y?: number; width: number; height: number }
 
@@ -4053,7 +4067,7 @@ ipcMain.handle('hire:drainPending', () => {
 // IPC: "import hires…" file picker in the Add-Agent modal. Every selected file
 // is validated independently; valid neighbours survive an invalid manifest.
 ipcMain.handle('hire:openFile', async () => {
-  const res = await dialog.showOpenDialog({
+  const res = await pickPaths(null, {
     title: 'Import hire manifests',
     filters: [{ name: 'Hire manifest', extensions: ['json'] }],
     properties: ['openFile', 'multiSelections']
@@ -4120,14 +4134,15 @@ function createWindow(): BrowserWindow {
   mainWindow = win;
 
   // Permission gate for the renderer (our own trusted, local content). The app
-  // has no feature that uses the microphone, so media capture is always denied.
+  // has no feature that uses the microphone or records a screen, so both are
+  // always denied (Electron asks for a screen as 'display-capture' since 45).
   // Every other permission keeps the app's prior permissive behavior (e.g.
   // clipboard for xterm copy must keep working).
   const ses = win.webContents.session;
   ses.setPermissionRequestHandler((_wc, permission, callback) => {
-    callback(permission !== 'media');
+    callback(!CAPTURES.has(permission));
   });
-  ses.setPermissionCheckHandler((_wc, permission) => permission !== 'media');
+  ses.setPermissionCheckHandler((_wc, permission) => !CAPTURES.has(permission));
 
   // The window keeps its smaller size (kv `window.bounds`) for when it is not
   // filling the screen. Skip while maximized, minimized or full screen so a
@@ -4203,7 +4218,7 @@ function createWindow(): BrowserWindow {
   win.webContents.on('context-menu', (_e, params) => {
     const url = copyableLink(params.linkURL);
     if (!url) return;
-    Menu.buildFromTemplate([{ label: copyLinkLabel, click: () => clipboard.writeText(url) }]).popup({ window: win });
+    Menu.buildFromTemplate([{ label: copyLinkLabel, click: () => { void clipboard.writeText(url).catch(() => undefined); } }]).popup({ window: win });
   });
 
   // Close interception when live PTYs exist. The red-X destroys the window;
@@ -5264,15 +5279,15 @@ ipcMain.handle('session:resolveCwd', (_evt, sessionId: unknown) =>
   (typeof sessionId === 'string' ? resolveSessionCwd(sessionId) : null));
 
 // ─── IPC: clipboard ─────────────────────────────────────────────────────────
-ipcMain.handle('app:copyToClipboard', (_evt, text: unknown) => {
+ipcMain.handle('app:copyToClipboard', async (_evt, text: unknown) => {
   if (typeof text !== 'string') return { ok: false, error: 'invalid text' };
-  try { clipboard.writeText(text); return { ok: true }; }
+  try { await clipboard.writeText(text); return { ok: true }; }
   catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
 });
 // The file tab's Copy (docs/designs/copy-document.md): formatted and plain in
 // one write, or the picture the tab shows.
-ipcMain.handle('app:copyRich', (_evt, input: unknown) => copyRich(clipboard, input));
-ipcMain.handle('app:copyImage', (_evt, bytes: unknown) => copyImage(clipboard, nativeImage, bytes));
+ipcMain.handle('app:copyRich', (_evt, input: unknown) => copyRich(clipboard, ClipboardItem, input));
+ipcMain.handle('app:copyImage', (_evt, bytes: unknown) => copyImage(clipboard, ClipboardItem, nativeImage, bytes));
 // The top bar's Report a problem: it answers once the report page opened; the
 // picture keeps saving after (docs/designs/report-problem-top-bar.md).
 ipcMain.on('failure:report', (_evt, f: unknown) => { failures.reportRenderer(f); });
@@ -5284,8 +5299,8 @@ ipcMain.handle('app:reportProblem', async (evt) => {
 // The link menu's label in the app language (linkMenu.ts), sent by the renderer.
 let copyLinkLabel = DEFAULT_COPY_LINK_LABEL;
 ipcMain.on('app:setCopyLinkLabel', (_evt, label: unknown) => { copyLinkLabel = menuLabel(label); });
-ipcMain.handle('app:readClipboard', () => {
-  try { return clipboard.readText(); } catch { return ''; }
+ipcMain.handle('app:readClipboard', async () => {
+  try { return await clipboard.readText(); } catch { return ''; }
 });
 // Same read, SYNCHRONOUS, for the terminal's paste shortcut.
 //
@@ -5294,9 +5309,10 @@ ipcMain.handle('app:readClipboard', () => {
 // old clipboard immediately. An `invoke` read returns a tick or two later — by
 // which point the restore has already landed and we paste the PREVIOUS text.
 // A `sendSync` read completes inside the keydown handler, before the tool gets
-// a chance to put the old contents back.
+// a chance to put the old contents back. Electron answers with a promise since
+// 44; the page still waits, because sendSync returns only once returnValue is set.
 ipcMain.on('app:readClipboardSync', (evt) => {
-  try { evt.returnValue = clipboard.readText(); } catch { evt.returnValue = ''; }
+  clipboard.readText().then((text) => { evt.returnValue = text; }, () => { evt.returnValue = ''; });
 });
 // NOTE: the terminal theme is mirrored into each agent's per-session Claude
 // settings at spawn (hive.ensureAgent theme option) — deliberately NOT via
@@ -5307,7 +5323,7 @@ ipcMain.on('app:readClipboardSync', (evt) => {
 ipcMain.handle('dialog:chooseFolder', async (evt) => {
   const win = BrowserWindow.fromWebContents(evt.sender);
   if (!win) return { ok: false as const, error: 'no window' };
-  const res = await dialog.showOpenDialog(win, {
+  const res = await pickPaths(win, {
     properties: ['openDirectory', 'createDirectory'],
     title: 'Pick a folder'
   });
@@ -5638,7 +5654,7 @@ ipcMain.handle('backup:create', async (evt, password: unknown) => {
 ipcMain.handle('backup:pick', async (evt) => {
   const win = BrowserWindow.fromWebContents(evt.sender);
   const openOpts = { title: 'Restore from a backup', properties: ['openFile' as const], filters: [{ name: 'Backup', extensions: ['dbmbackup'] }] };
-  const pick = win ? await dialog.showOpenDialog(win, openOpts) : await dialog.showOpenDialog(openOpts);
+  const pick = await pickPaths(win, openOpts);
   if (pick.canceled || !pick.filePaths[0]) return { ok: false, error: 'cancelled' };
   try {
     return { ok: true, path: pick.filePaths[0], summary: await inspectBackup(pick.filePaths[0], homedir()) };
@@ -6324,7 +6340,7 @@ async function whatsappDecide(id: string, how: unknown, body: unknown, note: unk
   if (!taken.ok) return taken;
   const text = taken.proposal.approved?.body ?? taken.proposal.body;
   if (how === 'copy') {
-    clipboard.writeText(text);
+    await clipboard.writeText(text);
     const link = whatsappChatLink(taken.proposal.contact?.phone, text);
     let opened = false;
     if (link) {
@@ -7557,7 +7573,7 @@ ipcMain.handle('kg:remove', (_evt, id: unknown) => {
 ipcMain.handle('kg:addFiles', async (evt) => {
   const win = BrowserWindow.fromWebContents(evt.sender);
   if (!win) return { ok: false as const, error: 'no window' };
-  const res = await dialog.showOpenDialog(win, {
+  const res = await pickPaths(win, {
     properties: ['openFile', 'multiSelections'],
     title: 'Add documents to the Knowledge Graph'
   });
@@ -7596,7 +7612,7 @@ async function ingestSequentially(paths: string[], tags?: string[]) {
 ipcMain.handle('dialog:attachFiles', async (evt) => {
   const win = BrowserWindow.fromWebContents(evt.sender);
   if (!win) return { ok: false as const, error: 'no window' };
-  const res = await dialog.showOpenDialog(win, {
+  const res = await pickPaths(win, {
     properties: ['openFile', 'multiSelections'],
     title: 'Attach files'
   });
@@ -7610,9 +7626,9 @@ ipcMain.handle('dialog:attachFiles', async (evt) => {
 // an error result when the clipboard holds no image (e.g. a normal text paste).
 ipcMain.handle('clipboard:saveImage', async () => {
   try {
-    const img = clipboard.readImage();
-    if (img.isEmpty()) return { ok: false as const, error: 'no image in clipboard' };
-    return { ok: true as const, file: savePaste(officeDataPath('pastes'), img.toPNG()) };
+    const png = await clipboardPng(clipboard, nativeImage);
+    if (!png) return { ok: false as const, error: 'no image in clipboard' };
+    return { ok: true as const, file: savePaste(officeDataPath('pastes'), png) };
   } catch (e) {
     return { ok: false as const, error: e instanceof Error ? e.message : String(e) };
   }
@@ -8019,7 +8035,7 @@ ipcMain.handle('foundations:seen', (_evt, id: unknown, seenId: unknown, action: 
 ipcMain.handle('foundations:pickFile', async (evt) => {
   const win = BrowserWindow.fromWebContents(evt.sender);
   if (!win) return { ok: false as const, error: 'no window' };
-  const res = await dialog.showOpenDialog(win, { properties: ['openFile'], title: 'Add a file' });
+  const res = await pickPaths(win, { properties: ['openFile'], title: 'Add a file' });
   if (res.canceled || res.filePaths.length === 0) return { ok: false as const, error: 'cancelled' };
   return { ok: true as const, path: res.filePaths[0], name: basename(res.filePaths[0]) };
 });
@@ -8029,7 +8045,7 @@ ipcMain.handle('foundations:addFile', (_evt, id: unknown, path: unknown) => foun
 ipcMain.handle('foundations:pickFolder', async (evt) => {
   const win = BrowserWindow.fromWebContents(evt.sender);
   if (!win) return { ok: false as const, error: 'no window' };
-  const res = await dialog.showOpenDialog(win, { properties: ['openDirectory'], title: 'Add a folder' });
+  const res = await pickPaths(win, { properties: ['openDirectory'], title: 'Add a folder' });
   if (res.canceled || res.filePaths.length === 0) return { ok: false as const, error: 'cancelled' };
   return { ok: true as const, path: res.filePaths[0], name: basename(res.filePaths[0]) };
 });
@@ -8162,7 +8178,7 @@ async function caseStudyPdf(html: string, paper: 'letter' | 'a4'): Promise<{ ok:
     await win.loadURL(`data:text/html;base64,${Buffer.from(html, 'utf8').toString('base64')}`);
     await win.webContents.executeJavaScript('document.fonts ? document.fonts.ready.then(() => true) : true', true);
     // The page may run past one (D27): it prints across as many pages as it needs.
-    const pdf = await win.webContents.printToPDF({ pageSize: paper === 'letter' ? 'Letter' : 'A4', printBackground: true, margins: { marginType: 'none' }, preferCSSPageSize: true });
+    const pdf = await win.webContents.printToPDF({ pageSize: paper === 'letter' ? 'Letter' : 'A4', printBackground: true, margins: { top: 0, bottom: 0, left: 0, right: 0 }, preferCSSPageSize: true });
     return { ok: true, pdf };
   } catch (e) {
     console.error('[case-study] pdf', e);

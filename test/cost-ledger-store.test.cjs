@@ -23,7 +23,7 @@ if (!process.env.COST_LEDGER_UNDER_ELECTRON) {
     const env = { ...process.env, ELECTRON_RUN_AS_NODE: '1', COST_LEDGER_UNDER_ELECTRON: '1' };
     // Without this the inner run reports to this one and its failures are hidden.
     delete env.NODE_TEST_CONTEXT;
-    const r = spawnSync(bin, ['--test', __filename], { env, encoding: 'utf8', timeout: 300_000 });
+    const r = spawnSync(bin, ['--test', '--test-reporter=tap', __filename], { env, encoding: 'utf8', timeout: 300_000 });
     assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
   });
   return;
@@ -190,7 +190,7 @@ test('the measures tool reads the copied ledger from harness.db, else the file',
   assert.equal(readLedgerTable(dbFile, OFFICE), null, 'not copied in yet: the tool reads the file');
   await store.importFile(OFFICE, file);
   store.append(OFFICE, row('pam', 's1', 2));
-  assert.deepEqual(readLedgerTable(dbFile, OFFICE), [row('pam', 's1', 1), row('pam', 's1', 2)]);
+  assert.deepEqual(readLedgerTable(dbFile, OFFICE).map((r) => ({ ...r })), [row('pam', 's1', 1), row('pam', 's1', 2)]);
   assert.equal(readLedgerTable(dbFile, '/other'), null);
   assert.equal(readLedgerTable(path.join(path.dirname(dbFile), 'missing.db'), OFFICE), null);
 });

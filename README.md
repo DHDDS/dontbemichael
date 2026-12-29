@@ -288,7 +288,7 @@ and signs you in where you can see it, or takes an Anthropic API key instead.
 
 ### What you need
 
-- A Mac with Apple Silicon or Intel, a Windows 11 PC (x64), or a Linux PC (x64) with Ubuntu 24.04,
+- A Mac with macOS 13 or later (Apple Silicon or Intel), a Windows 11 PC (x64), or a Linux PC (x64) with Ubuntu 24.04,
   Debian 13 or a system as new.
 - [Claude Code](https://claude.com/claude-code), signed in to your Claude plan. A Claude Max plan
   keeps the office running all day; smaller plans reach their usage limit during the day, and the
@@ -374,7 +374,7 @@ it.
 
 ### Build from source
 
-You need Node.js 20 or newer, npm, and a C/C++ toolchain for `node-pty` (on a Mac:
+You need Node.js 22.12 or newer, npm, and a C/C++ toolchain for `node-pty` (on a Mac:
 `xcode-select --install`; on Windows, [`node-pty`'s prerequisites](https://github.com/microsoft/node-pty#dependencies)).
 
 ```bash

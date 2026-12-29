@@ -7,7 +7,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { selectAssets, shipsLinux, filterSums, releaseNotes, windowsSection, linuxSection } = require('../tools/release-assets.cjs');
+const { withOldestMac, selectAssets, shipsLinux, filterSums, releaseNotes, windowsSection, linuxSection } = require('../tools/release-assets.cjs');
 
 const mac = ['Dont-Be-Michael-0.1.1-mac-universal.dmg', 'Dont-Be-Michael-0.1.1-mac-universal.zip', 'Dont-Be-Michael-0.1.1-mac-universal.zip.blockmap', 'latest-mac.yml'];
 const win = ['Dont-Be-Michael-0.1.1-win-x64-setup.exe', 'Dont-Be-Michael-0.1.1-win-x64-setup.exe.blockmap', 'latest.yml'];
@@ -109,6 +109,7 @@ test('the publish step copies only the gated files from both build legs, with on
   assert.equal(fs.readFileSync(path.join(base, 'clean', 'Dont-Be-Michael-0.1.1-mac-universal.dmg'), 'utf8'), 'content of Dont-Be-Michael-0.1.1-mac-universal.dmg');
   assert.equal(fs.readFileSync(path.join(base, 'clean', 'SHA256SUMS.txt'), 'utf8'), 'aaa  Dont-Be-Michael-0.1.1-mac-universal.dmg\nbbb  Dont-Be-Michael-0.1.1-mac-universal.zip\n');
   assert.equal(fs.readFileSync(path.join(base, 'clean-notes.md'), 'utf8'), 'Mac\nLinux will follow.\n');
+  assert.match(fs.readFileSync(path.join(base, 'clean', 'latest-mac.yml'), 'utf8'), /^content of latest-mac\.yml\nminimumSystemVersion: 22\.0\.0\n$/);
 
   fs.appendFileSync(notes, 'https://github.com/agentvivekkumar/dontbemichael/releases/latest/download/Dont-Be-Michael-0.1.1-mac-universal.dmg\n');
   const rc = run('v0.1.1-rc.1', 'rc', 'rc-notes.md');
@@ -164,4 +165,21 @@ test('an rc release page links to its own tag, never to latest, and both tools r
   assert.match(links, /const \{ windowsSection, linuxSection \} = require\('\.\/release-assets\.cjs'\);/);
   assert.doesNotMatch(links, /<!-- windows -->\[/, 'no second copy of the marker pattern');
   assert.match(links, /version\.includes\('-'\)\n\s+\? `https:\/\/github\.com\/agentvivekkumar\/dontbemichael\/releases\/download\/v\$\{version\}\/`/, 'the live check reads an rc from its tag');
+});
+
+test('an installed app on macOS 12 is not offered a version that cannot open there', () => {
+  // Value: protects=an old Mac keeps a working app; fails_when=the update file loses the oldest Mac or the updater stops reading it; why_new=Electron 45 needs macOS 13; seam=none (electron-updater's own check); no_claim=a real macOS 12 machine
+  const yaml = require('js-yaml');
+  const feed = 'version: 0.7.6\nfiles:\n  - url: a.zip\n    sha512: abc\nreleaseNotes: |\n  One line\n  Another\nreleaseDate: 2026-12-29T00:00:00.000Z\n';
+  const info = yaml.load(withOldestMac(feed));
+  assert.equal(info.releaseNotes, 'One line\nAnother\n', 'the rest of the file is as it was');
+  assert.equal(withOldestMac(withOldestMac(feed)), withOldestMac(feed));
+  const src = fs.readFileSync(require.resolve('electron-updater/out/AppUpdater.js'), 'utf8');
+  const body = /checkIfUpdateSupported\(updateInfo\) \{[\s\S]*?\n    \}\n/.exec(src)[0];
+  const check = new Function('os_1', 'semver_1', `return { _logger: { info() {}, warn(m) { throw new Error(m); } }, ${body} };`);
+  const on = (release) => check({ release: () => release }, require('semver')).checkIfUpdateSupported(info);
+  assert.equal(on('21.6.0'), false, 'macOS 12');
+  assert.equal(on('22.0.0'), true, 'macOS 13');
+  assert.equal(on('27.0.0'), true);
+  assert.match(fs.readFileSync(path.resolve(__dirname, '../src/main/updater.ts'), 'utf8'), /!result \|\| result\.isUpdateAvailable === false \|\|/, 'the badge does not wait forever');
 });

@@ -152,14 +152,14 @@ test('an answer with no parts says why in the report, in fixed words (issue 891)
     const logs = [];
     const { c } = checker({ ok: true, text: answer }, { log: (e) => logs.push(e) });
     await c.check(req({ path: 'card', reply: { text: 'Great. Which model are you using?' }, collected: { messages: [{ from: 'd@example.org', text }] } }));
-    assert.deepEqual(logs[0].context, { reply: 'json', noParts }, text);
-    assert.deepEqual(cleanContext('hidden-call-failed', logs[0].context), { reply: 'json', noParts });
+    assert.deepEqual(logs[0].context, { reply: 'json', answer: 'one-line', noParts }, text);
+    assert.deepEqual(cleanContext('hidden-call-failed', logs[0].context), { reply: 'json', answer: 'one-line', noParts });
   }
   for (const noParts of loadTs('src/shared/replyParts.ts').NO_PARTS_WHY) assert.deepEqual(cleanContext('hidden-call-failed', { noParts }), { noParts }, 'both lists hold the same words');
   assert.deepEqual(cleanContext('hidden-call-failed', { noParts: 'Questions? Call 555 0100' }), {}, 'never the sender\'s words');
   const logs = [];
   await checker({ ok: true, text: 'All answered.' }, { log: (e) => logs.push(e) }).c.check(req({ path: 'card' }));
-  assert.deepEqual(logs[0].context, { reply: 'no-json' }, 'only an answer with no parts has a reason');
+  assert.deepEqual(logs[0].context, { reply: 'no-json', answer: 'one-line' }, 'only an answer with no parts has a reason');
 });
 
 test("Michael's answer to the owner: delivered when the check cannot run, and on the third miss", async () => {
@@ -210,7 +210,7 @@ test('the check waits for its whole answer, and an unreadable one says how it wa
     const { c: c2 } = checker({ ok: true, text }, { log: (e) => l.push(e) });
     await c2.check(req({ path: 'card' }));
     assert.equal(l[0].kind, 'reply-check-unread');
-    assert.deepEqual(l[0].context, { reply, ...(noParts ? { noParts } : {}) }, text);
+    assert.deepEqual(l[0].context, { reply, answer: 'one-line', ...(noParts ? { noParts } : {}) }, text);
   }
   const l = [];
   const { c: c3 } = checker({ ok: false, error: 'hidden session timed out' }, { log: (e) => l.push(e) });

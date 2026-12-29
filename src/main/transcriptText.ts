@@ -9,6 +9,7 @@
  */
 import { closeSync, existsSync, fstatSync, openSync, readFileSync, readSync } from 'node:fs';
 import path from 'node:path';
+import type { AnsweredBy } from '../shared/failureReport';
 
 /** Where Claude Code writes the transcript of session `sessionId`. */
 export function transcriptFile(projectDirPath: string, sessionId: string): string {
@@ -25,12 +26,20 @@ export function lastAssistantText(file: string): string | null {
 }
 
 /** Who wrote that last text: the model it names, or the error Claude Code wrote
- *  in the answer's place ("model_not_found"; it names no real model then). */
-export function lastAnsweredBy(file: string): { model?: string; apiError?: string } | null {
+ *  in the answer's place ("model_not_found"; it names no real model then),
+ *  with its HTTP status and words. */
+export function lastAnsweredBy(file: string): AnsweredBy | null {
   try {
-    const rec = existsSync(file) ? lastTextIn(readFileSync(file, 'utf8').split('\n'))?.record : null;
-    if (!rec) return null;
-    if (rec.isApiErrorMessage) return { apiError: typeof rec.error === 'string' && rec.error ? rec.error : 'unknown' };
+    const last = existsSync(file) ? lastTextIn(readFileSync(file, 'utf8').split('\n')) : null;
+    if (!last) return null;
+    const rec = last.record;
+    if (rec.isApiErrorMessage) {
+      return {
+        apiError: typeof rec.error === 'string' && rec.error ? rec.error : 'unknown',
+        ...(typeof rec.apiErrorStatus === 'number' ? { status: rec.apiErrorStatus } : {}),
+        said: last.text.slice(0, 300)
+      };
+    }
     return typeof rec.message?.model === 'string' ? { model: rec.message.model } : null;
   } catch { return null; }
 }
@@ -89,6 +98,7 @@ interface AssistantRecord {
   timestamp?: unknown;
   isApiErrorMessage?: unknown;
   error?: unknown;
+  apiErrorStatus?: unknown;
   message?: { model?: unknown; content?: unknown[] };
 }
 

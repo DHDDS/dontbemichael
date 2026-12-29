@@ -59,5 +59,5 @@ test('the app takes the check\'s engine from Michael and fills the card when it 
   // Value: protects=the check follows Michael's engine and its answer reaches the card; fails_when=wiring drifts; why_new=new check; seam=source read; no_claim=runtime wiring (live check T9)
   const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'main', 'index.ts'), 'utf8');
   assert.match(src, /const askWords = plainWordsCheck\(\{[^]*?modelEngine: \(\) => \{\s*const cfg = readConfig\(\);\s*return \{ engine: cfg\.godProvider \?\? 'claude', engineModel: cfg\.godModel \};/);
-  assert.match(src, /\.then\(\(w\) => \{ if \(w\) memberAsks\.setWords\(ask\.id, w\); \}\)/);
+  assert.match(src, /\.then\(\(w\) => \{ if \(typeof w === 'string'\) memberAsks\.setWords\(ask\.id, w\); else if \(w\?\.later\) memberAsks\.wordsLater\(ask\.id\); \}\)/);
 });

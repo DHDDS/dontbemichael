@@ -16,11 +16,13 @@
  */
 import { execFile } from 'node:child_process';
 import { realpathSync, statSync } from 'node:fs';
+import { basename } from 'node:path';
 import { parseCliFlags, parseCliVersion } from '../shared/modelCliFloor';
 
 const cache = new Map<string, string | null>();
 const flagCache = new Map<string, Set<string>>();
-/** The last version a probe answered, from any binary. */
+/** The last version a Claude Code probe answered. Other engines are probed here
+ *  too, and theirs is never Claude's (issue 892). */
 let lastKnown: string | null = null;
 
 /** The installed Claude Code version as last probed, or null before any probe
@@ -84,7 +86,10 @@ export async function claudeCliVersion(binPath: string | null): Promise<string |
   const out = await probe(binPath, '--version');
   const version = out ? parseCliVersion(out) : null;
   // Only a real answer is cached: a timeout on a busy machine is worth retrying.
-  if (version) { cache.set(key, version); lastKnown = version; }
+  if (version) {
+    cache.set(key, version);
+    if (/\(Claude Code\)/.test(out ?? '') || /^claude/i.test(basename(binPath))) lastKnown = version;
+  }
   // Starts run side by side: a probe that timed out takes the answer another
   // start got for this same install, never one from a different install.
   return version ?? cache.get(key) ?? null;

@@ -34,6 +34,7 @@ import {
 } from '../shared/memoryIndex';
 import type { OwnerNote } from './ownerNotes';
 import { localDay } from '../shared/messageView';
+import { hiddenFailReason } from '../shared/failureReport';
 
 const TIDY_MODEL = 'claude-haiku-4-5';
 const TIMEOUT_MS = 180_000;
@@ -326,7 +327,7 @@ export class MemoryTidy {
       // takes the last text.
       answerReady: (text) => extractJson(text) !== undefined
     });
-    if (!result.ok || !result.text) throw new Error(result.error ?? 'no response');
+    if (!result.ok || !result.text) throw new Error(result.ok ? 'no response' : hiddenFailReason(result));
     const json = extractJson(result.text);
     // Keep the start of the reply: an expired sign-in or a refusal answers in
     // plain text, and the abort log should say which.

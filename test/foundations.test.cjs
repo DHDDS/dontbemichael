@@ -918,7 +918,7 @@ test('the file fit check fails closed and keeps nothing of the file: only FITS o
   ]) {
     reply = r;
     assert.equal(await check(file), null, JSON.stringify(r));
-    assert.deepEqual(logs.at(-1), { kind: 'foundation-file-check-unread', question: 'voice', reason });
+    assert.deepEqual(logs.at(-1), { kind: 'foundation-file-check-unread', question: 'voice', reason, ...(r.ok ? { context: { answer: r.text ? 'one-line' : 'empty' } } : {}) });
   }
   reply = new Error('session gone');
   assert.equal(await check(file), null, 'a throw is unchecked, never fits');

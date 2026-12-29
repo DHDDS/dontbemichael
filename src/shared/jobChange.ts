@@ -92,10 +92,15 @@ export function jobFingerprint(text: string | undefined): string {
   return (h >>> 0).toString(16).padStart(8, '0');
 }
 
+/** Claude Code's words for a service error, which 0.7.5 and earlier could save
+ *  as the plain words (issue 892). Only how they begin, so a job about errors
+ *  or credit is never taken for one. */
+const SERVICE_SAID = /^(API Error: |Please run \/login|Not logged in|Invalid API key|Credit balance is too low|There's an issue with the selected model|Prompt is too long|Request too large \(|You've hit your .*limit|Claude AI usage limit reached)/i;
+
 /** The saved plain words when they still describe these instructions. */
 export function plainFor(job: { goalPlain?: PlainWords }, instructions: string): string | null {
   const p = job.goalPlain;
-  return p?.text?.trim() && p.of === jobFingerprint(instructions) ? p.text : null;
+  return p?.text?.trim() && !SERVICE_SAID.test(p.text.trim()) && p.of === jobFingerprint(instructions) ? p.text : null;
 }
 
 const sameHandoff = (a: { toId: string; scope: string }, b: { toId: string; scope: string }): boolean =>

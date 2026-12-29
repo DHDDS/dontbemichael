@@ -62,7 +62,7 @@ test('the JSON checks wait past a sentence written first, and an unreadable answ
   const opts = await optsOf(() => K.checkDistinct(erin, [pam], { cwd: '/tmp', command: 'claude', log: (e) => logs.push(e) }), `${LEAD_IN}\n{"answer": 1}`);
   assert.equal(opts.answerReady(LEAD_IN), false);
   assert.equal(opts.answerReady('{"distinct": true, "overlapsWith": [], "why": ""}'), true);
-  assert.deepEqual(logs[0].context, { reply: 'prose-first' });
+  assert.deepEqual(logs[0].context, { reply: 'prose-first', answer: 'few-lines' });
 
   const runCompare = read('src/main/runCompare.ts');
   assert.match(runCompare, /this\.d\.runModel\(prompt, \(text\) => parseCompare\(extractJson\(text\)\) !== null\)/);

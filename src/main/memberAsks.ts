@@ -185,6 +185,12 @@ export class MemberAskStore {
     try { this.deps.filed?.({ ...a }); } catch { /* the card stands without plain words */ }
   }
 
+  /** The service was busy or out of use: that ask was not one of its tries. */
+  wordsLater(id: string): void {
+    const a = this.asks.find((x) => x.id === id);
+    if (a?.tries) a.tries--;
+  }
+
   /** Cards still without their plain line try again, a few times at most (called on a timer). */
   retryWords(): void {
     this.load();

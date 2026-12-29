@@ -1964,7 +1964,7 @@ const memberAsks = new MemberAskStore({
   filed: (ask) => {
     // The card stands on the app's own words until this answers, or if it never does.
     void askWords({ key: ask.key, tool: ask.tool, command: ask.command, says: ask.says, name: foundationsNameOf(ask.agentId) })
-      .then((w) => { if (w) memberAsks.setWords(ask.id, w); })
+      .then((w) => { if (typeof w === 'string') memberAsks.setWords(ask.id, w); else if (w?.later) memberAsks.wordsLater(ask.id); })
       .catch(() => { /* the card keeps the app's words */ });
   },
   count: (agentId, tool, outcome, losses) => {

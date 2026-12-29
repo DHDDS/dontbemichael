@@ -3428,6 +3428,8 @@
     "errorStopped": "Claude stopped before answering. Nothing has changed.",
     "errorNoName": "Type a name for them first, then try again.",
     "errorNotStarted": "Claude didn't start. Check that Claude is signed in under Settings, Prerequisites, then try again.",
+    "errorBusy": "Claude can't be reached right now. Nothing has changed. Try again in a few minutes.",
+    "errorLimit": "Your Claude account has reached its limit or is out of credit. Nothing has changed.",
     "errorSlow": "Claude took too long to answer. Try again in a moment.",
     "errorUnreadable": "Claude's answer couldn't be read. Try again, or say the change in other words.",
     "errorUnreadableCard": "Claude's answer came back with a part missing, so it wasn't used and nothing was changed. Try again.",

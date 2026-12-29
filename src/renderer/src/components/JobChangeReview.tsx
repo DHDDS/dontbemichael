@@ -116,7 +116,9 @@ const FAILURE_NOTE: Record<Exclude<Failure, 'failed'>, string> = {
   slow: 'jobChange.errorSlow',
   unreadable: 'jobChange.errorUnreadable',
   engine: 'jobChange.errorEngine',
-  stopped: 'jobChange.errorStopped'
+  stopped: 'jobChange.errorStopped',
+  busy: 'jobChange.errorBusy',
+  limit: 'jobChange.errorLimit'
 };
 
 /** The card has no box to say the change in other words, so its lines say

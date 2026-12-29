@@ -1,6 +1,6 @@
 # Don't Be Michael: features and changes
 
-Everything the app does today, and every release that got it here (0.0.1 to 0.7.5). Part 1 is
+Everything the app does today, and every release that got it here (0.0.1 to 0.7.6). Part 1 is
 written to be lifted onto the GitHub page and the website as it is; Part 2 is the full list, release
 by release.
 
@@ -556,6 +556,24 @@ moving, and brings you only the decisions that need you.
   as a picture, and a part you select pastes as clean as the whole, in light or dark mode.
 
 ## Part 2: Every change, release by release
+
+### 0.7.6 (2026-12-29)
+
+- Contracts & Compliance, a job every kind of business can hire: agreements explained before you sign,
+  website policies kept true, permit, license and insurance dates tracked. It is not a lawyer and signs
+  and publishes nothing. Michael suggests it first when legal paperwork comes up and nobody covers it.
+- Word files show tracked changes and comments, with who made them, to you and to every team member.
+- A new dictionary rule replaces the old one with one press. Old rules a newer one already replaces
+  come once, on one card, with Undo. Every approved rule always reaches the whole team.
+- The rest of your home folder, such as Downloads and the Desktop, is closed to every team member,
+  Michael included. A member can't write in a teammate's folder or send a message as Michael.
+- A Claude error is never saved as a job description or taken for an answer, and a job change says when
+  Claude can't be reached or your plan is at its limit (#892).
+- A good reply to a plain thank you is no longer held back for a question mark in a signature (#891).
+- The numbers on Michael's wall never overlap, and his clock is on the other wall.
+- Failure reports say which service error it was and how an unreadable answer was laid out, never its
+  words. Claude Code's version is read from its own line.
+- The app runs on Electron 45, which gets security fixes. The Mac app needs macOS 13 or later.
 
 ### 0.7.5 (2026-12-27)
 

@@ -43,8 +43,8 @@ runs on your computer.
 > brings you only the calls that need you.
 
 > [!TIP]
-> **New in 0.7.5: find words in any open file or email.** Press Cmd+F, or use the search box at the top.
-> Long files open fast too, and setup asks first before sharing business details in the EU and the UK.
+> **New in 0.7.6: hire Contracts & Compliance.** It explains an agreement before you sign, keeps your
+> website policies true to what you do, and warns you before a permit runs out. It is not a lawyer.
 
 ## Contents
 

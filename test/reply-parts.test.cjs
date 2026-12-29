@@ -201,6 +201,16 @@ test('the compare holds for accents, curly quotes and languages without spaces',
   assert.equal(ours('\u8bf7\u95ee\u60a8\u5728\u4f7f\u7528\u54ea\u4e2a\u6a21\u578b\uff1f', '\u60a8\u5728\u4f7f\u7528\u54ea\u4e2a\u6a21\u578b'), 1);
 });
 
+test('the check is told to list thanks and greetings, so its list is empty only for no text (issue 891)', () => {
+  // Value: protects=a good reply to "Thanks!" from someone whose signature says "Questions?" is not refused; fails_when=the prompt invites an empty list for thanks again; why_new=3 of 4 real runs gave an empty list there, which the question mark rule refuses; seam=none; no_claim=real model judgment (test/reply-thanks-eval.test.cjs)
+  for (const messages of [[brad], [brad, brad]]) {
+    const p = R.replyPartsPrompt(reply, messages);
+    assert.match(p, /Thanks, praise, a greeting, an automatic notice and a question that expects no answer are parts too, with wants_reply false\./);
+    assert.match(p, /answer \{"parts":\[\]\} only when there is no text at all\./);
+    assert.doesNotMatch(p, /nothing that could be a part/);
+  }
+});
+
 test('a message that asks nothing passes; blank text or a question mark does not (E1, O1)', () => {
   // Value: protects=a reply to "Thanks!" goes out, and an overlooked question never passes as nothing asked; fails_when=an empty list reads as a failed check again, or passes for any message; why_new=13 of 15 runs gave an empty list for such messages; seam=none; no_claim=a request with no question mark the model overlooks
   const read = (text, answer = '{"parts":[]}') => R.readReplyParts(answer, { reply: { text: 'Glad to hear it. Which model are you using?' }, messages: [].concat(text).map((t) => ({ from: 'D', text: t })) });

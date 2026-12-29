@@ -382,7 +382,9 @@ never took the question on a screen with no name, `screen` says which kind it
 was: `starting`, `empty-box` (ready, the question was lost), `typed` (there but
 not sent) or `unknown`, never its text (issue 873). `reply` says how an unreadable answer
 was laid out; a list with no object around it is `list` or `list-after-words`, where it used
-to report as `prose-first` (issue 883). Times are bands only (`under-1m`, `1-5m`, `5-15m`, `15-60m`,
+to report as `prose-first` (issue 883). `noParts` says why the reply check did not believe an
+answer that listed no parts: the message had no text of its own (`no-text`), only our own words
+were listed (`own-words`), or the message holds a question mark (`question-mark`) (issue 891). Times are bands only (`under-1m`, `1-5m`, `5-15m`, `15-60m`,
 `1-4h`, `over-4h`, `never`). Context is rendered as `context.<key>` rows, is
 not in the fingerprint (a failure groups the same whatever its context), and a
 bad entry is dropped by the app rather than losing the report; the validator

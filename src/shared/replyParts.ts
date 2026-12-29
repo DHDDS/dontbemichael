@@ -129,7 +129,7 @@ export function replyPartsPrompt(reply: CheckedReply, messages: readonly Answere
     `A small business's team member wrote the reply below to ${one ? 'the incoming message' : 'the incoming messages'} after it. People often ask several unrelated things at once, and a reply that answers only one of them reads as careless. List every separate part of ${one ? 'the message' : 'the messages'}: each question, request, offer, correction or piece of news.`,
     `For each part give: "words", the sender's own words for it, copied exactly from ${from}, never from the reply or the office's earlier reply (at most 15 words); "part", a few words naming it (at most 8 words, in the language of the message, no dashes); "wants_reply", true when the sender expects a response to it (a question, a request, an offer that needs a yes or no), false for thanks, news or a statement that needs none; "state", one of:`,
     states + '.',
-    `The parts come only from what the sender wrote in ${from}, the subject included. A question or request that the reply itself asks the sender is never a part, even when ${one ? 'the message says' : 'the messages say'} nothing about it. When ${one ? 'the message holds' : 'the messages hold'} nothing that could be a part, answer {"parts":[]}.`,
+    `The parts come only from what the sender wrote in ${from}, the subject included. A question or request that the reply itself asks the sender is never a part, even when ${one ? 'the message says' : 'the messages say'} nothing about it. Thanks, praise, a greeting, an automatic notice and a question that expects no answer are parts too, with wants_reply false. So when the sender asks for nothing, list what they did say: answer {"parts":[]} only when there is no text at all.`,
     'A part with wants_reply false still gets a state. When unsure whether the reply covers a part, use "no". Never invent a part the messages do not contain, and never merge two asks into one part.',
     ...(earlier ? [`For a part that is "answered", "acknowledged", "declined" or "answered-before", also give "covered_by": the words that cover it, copied exactly from where they stand, the reply or the office's earlier reply (at most 10 words). A part that only the earlier reply covers is "answered-before", never "answered".`] : []),
     `List at most ${REPLY_CHECK_MAX.parts} parts. When there are more, list every part that wants a reply first and leave out news and thanks.`,
@@ -238,6 +238,16 @@ function asksNothing(messages: readonly AnsweredMessage[]): boolean {
   const asks = (text: string): boolean => /[?\uff1f\u061f]/.test(text.replace(/https?:\/\/\S+/gi, ''));
   const repeated = (subject: string): boolean => /^\s*\p{L}{1,4}\s*[:\uff1a]/u.test(subject);
   return messages.length > 0 && messages.every((m) => m.text.trim() !== '' && !asks(m.text) && (!m.subject || repeated(m.subject) || !asks(m.subject)));
+}
+
+/** Why an answer with no parts was not believed, in fixed words for the
+ *  failure report (issue 891): a message with no text of its own, an answer
+ *  that listed only our own words, or an empty list for a message holding a
+ *  question mark. */
+export const NO_PARTS_WHY = ['no-text', 'own-words', 'question-mark'] as const;
+export function noPartsWhy(answer: string, texts: CheckedTexts): typeof NO_PARTS_WHY[number] {
+  if (texts.messages.some((m) => !m.text.trim())) return 'no-text';
+  return 'parts' in readReplyParts(answer) ? 'own-words' : 'question-mark';
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);

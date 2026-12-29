@@ -585,7 +585,9 @@ const CONTEXT: Partial<Record<FailureKind, Readonly<Record<string, (v: string) =
   // reply: how an unreadable answer was laid out (2026-12-17), fixed words
   // that jsonReply.ts replyShape gives (kept here as this file imports
   // nothing; a test fails when the two lists differ).
-  'hidden-call-failed': { launch: oneOf(...EXIT_LAUNCH), missing: oneOf(...EXIT_MISSING), drew: oneOf(...FIRST_DRAW), screen: oneOf(...WAITING_SCREEN), reply: oneOf('empty', 'no-json', 'prose-first', 'json', 'list', 'list-after-words') },
+  // noParts: why a reply check's answer with no parts was not believed (issue
+  // 891), the words of replyParts.ts NO_PARTS_WHY.
+  'hidden-call-failed': { launch: oneOf(...EXIT_LAUNCH), missing: oneOf(...EXIT_MISSING), drew: oneOf(...FIRST_DRAW), screen: oneOf(...WAITING_SCREEN), reply: oneOf('empty', 'no-json', 'prose-first', 'json', 'list', 'list-after-words'), noParts: oneOf('no-text', 'own-words', 'question-mark') },
   'main-uncaught': crashContext,
   'main-rejection': crashContext,
   // The component the screen crashed in (componentFromStack).

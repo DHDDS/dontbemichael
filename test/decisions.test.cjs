@@ -19,7 +19,7 @@ function office(t, over = {}) {
   const ipc = { handle: (c, f) => handlers.set(c, f) };
   const book = new DecisionBook({ home: () => home, on: () => over.on ?? true });
   book.watch(ipc, describeDecisions({
-    agentName: (id) => ({ mia: 'Mia', ty: 'Ty' })[id] ?? id, mail: (id) => (state.mail?.id === id ? state.mail : undefined), github: none, calendar: none, asks: none, research: none, areas: none, words: none, missions: none, allowed: none,
+    agentName: (id) => ({ mia: 'Mia', ty: 'Ty' })[id] ?? id, mail: (id) => (state.mail?.id === id ? state.mail : undefined), github: none, calendar: none, asks: none, research: none, areas: none, words: () => state.words ?? [], rules: () => state.rules ?? [], missions: none, allowed: none,
     people: () => [{ id: 'pa-1', at: 0, person: 'Dana', question: 'What do we charge?', because: 'hidden', advice: 'Fine for ads', answer: 'It is $240.', agent: null, from: [{ name: 'prices.md', area: 'Finance' }] }],
     cards: () => state.cards, org: () => state.org, capabilities: () => state.caps, connectorsOn: () => ({})
   }), () => ({ by: 'owner', name: '' }));
@@ -117,4 +117,18 @@ test('a hire is someone the office has never had, not a floor filling up', () =>
   assert.ok(!DECISION_CHANNELS.includes('roster:write'));
   assert.match(index, /const hired = !opts\.hive\.isGod && !isResearch && !hive\.registry\(\)\.agents\[opts\.hive\.id\];\s*const inj = await hive\.ensureAgent\(/);
   assert.match(index, /if \(hired\) decisionBook\.record\(/);
+});
+
+// Value: the record names each old rule the owner retired or kept, and the newer one it gave way to.
+test('retiring old dictionary rules is written down with their words', async (t) => {
+  const o = office(t);
+  o.state.rules = [{ id: 'a1', text: 'Quotes stay open thirty days' }, { id: 'a2', text: 'Quotes stay open two weeks' }];
+  o.state.words = [{ id: 'd1', op: 'retire', text: 'Quotes stay open thirty days', newer: 'a2' }, { id: 'd2', op: 'add', name: 'Quotes name a day', replaces: ['a1'] }];
+  o.ipc.handle('ontology:cleanup', () => ({ ok: true }));
+  o.ipc.handle('ontology:decide', () => ({ ok: true }));
+  await o.call('ontology:cleanup', [{ id: 'd1', version: 1 }], []);
+  await o.call('ontology:decide', 'd2', 'approve', undefined, undefined, [{ id: 'a1', version: 1 }]);
+  const [approved, cleaned] = o.book.recent();
+  assert.equal(cleaned.saw, 'Retired: Quotes stay open thirty days\nNewer: Quotes stay open two weeks');
+  assert.equal(approved.wrote, 'Retired: Quotes stay open thirty days');
 });

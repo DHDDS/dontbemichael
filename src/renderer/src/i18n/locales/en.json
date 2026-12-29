@@ -3629,6 +3629,27 @@
       "relation": "Relationship",
       "rule": "Rule"
     },
+    "old": {
+      "new": "New",
+      "follow": "You now follow",
+      "note": "Retired when you approve. Untick one to keep it.",
+      "replaces": "Replaces {{count}}",
+      "approveReplace": "Approve and replace {{count}}",
+      "approved": "Approved.",
+      "title_one": "An old rule to retire",
+      "title_other": "{{count}} old rules to retire",
+      "retire": "Retire {{count}}",
+      "keepAll_one": "Keep it",
+      "keepAll_other": "Keep all",
+      "retired_one": "{{count}} old rule retired.",
+      "retired_other": "{{count}} old rules retired.",
+      "kept_one": "{{count}} old rule kept.",
+      "kept_other": "{{count}} old rules kept.",
+      "undo": "Undo",
+      "undoLate": "Too late to undo: something here changed.",
+      "changed": "This changed meanwhile. It is up to date now.",
+      "took": "Took the place of this on {{date}}:"
+    },
     "card": {
       "op": {
         "change": "Change",
@@ -3667,7 +3688,9 @@
         "approved": "Approved: {{name}}",
         "rejected": "Rejected: {{name}}",
         "merged": "Merged {{name}} into {{into}}",
-        "elsewhere": "Already decided: {{name}}"
+        "elsewhere": "Already decided: {{name}}",
+        "retired": "Retired: {{name}}",
+        "kept": "Kept: {{name}}"
       },
       "needLabel": "Needed for:",
       "whyLabel": "Why not",
@@ -3710,7 +3733,9 @@
         "approved": "Approved",
         "rejected": "Rejected",
         "merged": "Merged into {{into}}",
-        "elsewhere": "Already decided"
+        "elsewhere": "Already decided",
+        "retired": "Done",
+        "kept": "Kept"
       },
       "terms": "Terms",
       "relations": "Relationships",

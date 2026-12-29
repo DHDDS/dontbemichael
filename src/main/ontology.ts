@@ -13,7 +13,9 @@
  *     ├─ a new candidate ─► Michael raises its card (three a day one by one, then one daily list)
  *     └─ approved stays in force; a member's different words become a change card (B4)
  *   Michael ─(plain)─► short lines: on a draft for its card, on an approved entry for the owner's one check
- *   owner ─► decide() | ownerAdd/Edit/Retire/Merge ─► approved ─► publish the read only copy
+ *   a new rule ─► Michael says what it replaces ─► the owner approves it and retires those, one write
+ *   an old rule with a newer one ─► gathered ─► one cleanup card (dictionary-replace-rules.md)
+ *   owner ─► decide() | cleanup() | undo() | ownerAdd/Edit/Retire/Merge ─► approved ─► publish the read only copy
  */
 import { copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -22,7 +24,7 @@ import { writeFileAtomic } from './atomicFile';
 import { FOUNDATION_QUESTIONS, FOUNDATION_TERMS, isFoundationId, type FoundationId } from '../shared/foundations';
 import {
   ALIASES_MAX, DEFINITION_MAX, NAME_MAX, NEED_MAX, ONTOLOGY_SINGLE_PER_DAY, WHY_MAX, ONTOLOGY_TAG, ONTOLOGY_TITLE, QUOTE_MAX, RULE_MAX, SEED_TYPES,
-  cleanOntology, emptyOntology, isOntologyDoc, itemKey, itemLine, keyOf, line, localDay, ontologyContext, renderOntology, sameContent, termNamed,
+  cleanOntology, closest, emptyOntology, isOntologyDoc, itemKey, itemLine, keyOf, line, localDay, ontologyContext, renderOntology, sameContent, termNamed,
   type ApprovedItem, type DraftItem, type DraftOp, type OntologyEvidence, type OntologyFields, type OntologyKind, type OntologyRecord, type OntologySource, type OntologyView, type PastItem
 } from '../shared/ontology';
 import { PLAIN_FIELDS, cleanPlain, readPlain, unwritten, type EntryPlain } from '../shared/ontologyPlain';
@@ -73,6 +75,10 @@ export interface OntologyPayload {
   need?: unknown;
   /** plain: short lines for entries already here, each with its "id". */
   entries?: unknown;
+  /** A new rule: the approved rules it takes the place of, by id or words. */
+  replaces?: unknown;
+  /** retire: the approved rule that takes the old one's place, by id or words. */
+  newer?: unknown;
 }
 
 /** What the owner may set when approving with edits or editing in Settings. */
@@ -92,6 +98,10 @@ export interface OwnerFields {
 
 export type DecideAction = 'approve' | 'reject' | 'merge';
 export type OntologyError = 'no-office' | 'unknown' | 'invalid' | 'gone';
+/** What the owner ticked, as it stood on the card: the entry and its version. */
+interface Seen { id: string; version: number }
+/** A decision that held. `undo` takes it back while nothing it touched moved on. */
+type Decided = { ok: true; undo?: string; retired?: number; kept?: number; left?: string[] } | { ok: false; error: OntologyError };
 
 const questionText = (id: string): string | undefined => (isFoundationId(id) ? FOUNDATION_QUESTIONS[id].text : undefined);
 const OWNER_REF = 'owner:dictionary';
@@ -127,6 +137,16 @@ const PLAIN_PER_MESSAGE = 25;
 const PLAIN_NEXT_MS = 60 * 60_000;
 const PLAIN_AGAIN_MS = 24 * 60 * 60_000;
 const PLAIN_ASKS_MAX = 3;
+/** Old rules with a newer one go on one card, once no more came for this long. */
+const CLEANUP_SETTLE_MS = 10 * 60_000;
+/** How many approved rules Michael is shown beside each new one, and how many
+ *  entries a member is shown when the app can't tell which one it means. */
+const LIKE_SHOWN = 8;
+const CLOSEST_SHOWN = 3;
+/** Words this few could be in any rule, so they never pick one. */
+const PART_MIN_WORDS = 3;
+/** Decisions that can still be taken back. */
+const UNDO_KEPT = 10;
 /** A relationship's joining words. */
 const VERB_MAX = 40;
 
@@ -140,6 +160,9 @@ const FORMAT_PER_DAY = 3;
 /** How Michael sends short lines, for new cards and for entries that lack them. */
 const plainAsk = (first: string): string => `${first} Send "ontology" one message with "to": "ontology", "act": "inform", a one line "subject" and "body", and "ontology": {"op": "plain", "entries": [{"id": "<its id>", "short": "<...>", "topic": "<...>", "stance": "<...>", "when": "<...>", "then": "<...>"}]}, with every entry in it. What each one is: ${PLAIN_FIELDS} The app answers only when one could not be kept.`;
 
+/** When a rule takes another's place, in what Michael is asked. */
+const REPLACES = 'A rule takes the place of an older one when the two say different things about the same case, so nobody could follow both, or when it says all the older one does. Two rules about the same subject that can both be followed are two rules: leave them. When you are not sure, leave them.';
+
 /** What an entry says to the team, to tell a new wording from new short lines. */
 const wordsOf = (i: OntologyFields): string => JSON.stringify([i.name, i.definition ?? '', i.aliases ?? [], i.type ?? '', i.text ?? '', i.verb ?? '', !!i.many]);
 
@@ -149,7 +172,22 @@ function withoutPlain(i: ApprovedItem): ApprovedItem {
   return rest;
 }
 
+/** A list with one decision taken back: what it changed as it was before, all
+ *  else as it is now. Null when anything it changed has moved on since. */
+function takenBack<T>(before: T[], after: T[], now: T[], key: (x: T) => string): T[] | null {
+  const [b, a, n] = [before, after, now].map((l) => new Map(l.map((x) => [key(x), x])));
+  const same = (x: T | undefined, y: T | undefined): boolean => JSON.stringify(x) === JSON.stringify(y);
+  const touched = new Set([...b.keys(), ...a.keys()].filter((k) => !same(b.get(k), a.get(k))));
+  for (const k of touched) if (!same(a.get(k), n.get(k))) return null;
+  return [
+    ...before.flatMap((x) => (touched.has(key(x)) ? [x] : n.has(key(x)) ? [n.get(key(x))!] : [])),
+    ...now.filter((x) => !b.has(key(x)) && !touched.has(key(x)))
+  ];
+}
+
 export class Ontology {
+  /** The last decisions, as the record was before and after each. */
+  private undos: Array<{ id: string; home: string; before: OntologyRecord; after: OntologyRecord }> = [];
   private cache: { home: string; rec: OntologyRecord } | null = null;
   /** Set while the file could not be read and no copy of it was kept: nothing
    *  is written over it until a read works again (ship review). */
@@ -262,15 +300,18 @@ export class Ontology {
    *  the first fill goes out once the hive runs, and once more after days of
    *  real work when the dictionary is still nearly empty, each stuck draft's sender is
    *  asked once for a second piece of work, the one ask about relationships
-   *  goes out once there are terms to relate, and Michael writes the short
-   *  lines that approved entries lack. */
+   *  goes out once there are terms to relate, old rules with a newer one go on
+   *  one card, Michael looks back once for more of those, and he writes the
+   *  short lines that approved entries lack. */
   tick(): void {
     if (!this.file() || (this.d.canTell && !this.d.canTell()) || this.unreadableNow()) return;
     this.flushHeld();
+    this.flushCleanup();
     this.firstFill();
     this.askAfterWork();
     this.askSecond();
     this.askRelations();
+    this.askTidy();
     this.askPlain();
   }
 
@@ -286,6 +327,7 @@ export class Ontology {
     const op = typeof p.op === 'string' ? p.op : 'add';
     if (!['add', 'refine', 'change', 'retire', 'plain'].includes(op)) return `Nothing saved: "op" is one of add, refine, change, retire or plain.`;
     if (op === 'plain') return this.isMichael(from) ? this.takePlain(p) : 'Nothing saved: short lines are written by the manager only.';
+    if (op === 'retire' && p.newer !== undefined) return this.retireFor(from, p);
     const quote = line(p.quote, QUOTE_MAX);
     const ref = line(p.ref, 200);
     if (!quote || !ref) return 'Nothing saved: every item needs "quote" (the words that showed it, under 200 characters) and "ref" (the message id, card id, file path or company knowledge document id it came from).';
@@ -307,21 +349,32 @@ export class Ontology {
     if (!rows.length) return 'Nothing saved: "op": "plain" needs "entries", a list with one object per entry, each with its "id" and its short lines.';
     const wrong: string[] = [];
     const kept = new Map<string, EntryPlain>();
+    const replaces = new Map<string, string[]>();
+    const late: Array<[old: ApprovedItem, newer: ApprovedItem]> = [];
     for (const e of rows) {
       const id = line(e.id, 60);
-      const item = rec.drafts.find((d) => d.id === id) ?? rec.approved.find((i) => i.id === id);
+      // One the owner approved meanwhile is found by the draft it was.
+      const item = rec.drafts.find((d) => d.id === id) ?? rec.approved.find((i) => i.id === id || i.draft === id);
       if (!item) { wrong.push(`${id || 'an entry with no "id"'}: no such entry`); continue; }
+      if (e.replaces !== undefined) {
+        const got = item.kind === 'rule' && !('target' in item) ? this.replacing(rec, e.replaces, item.id) : '"replaces" is only for a new rule';
+        if (typeof got === 'string') wrong.push(`${id}: ${got}`);
+        else if ('approvedAt' in item) late.push(...got.map((old): [ApprovedItem, ApprovedItem] => [old, item]));
+        else replaces.set(item.id, got.map((i) => i.id));
+        if (!e.plain && !['short', 'topic', 'stance', 'when', 'then'].some((k) => e[k] !== undefined)) continue;
+      }
       if ('approvedAt' in item && item.plain) { wrong.push(`${id}: the owner already approved its short lines`); continue; }
       const got = readPlain(item.kind, e.plain && typeof e.plain === 'object' ? e.plain : e);
-      if ('problem' in got) wrong.push(`${id}: ${got.problem}`); else kept.set(id, got.plain);
+      if ('problem' in got) wrong.push(`${id}: ${got.problem}`); else kept.set(item.id, got.plain);
     }
-    if (kept.size) {
+    if (kept.size || replaces.size) {
       this.save({
         ...rec,
-        drafts: rec.drafts.map((d) => (kept.has(d.id) ? { ...d, plain: kept.get(d.id) } : d)),
+        drafts: rec.drafts.map((d) => ({ ...d, ...(kept.has(d.id) ? { plain: kept.get(d.id) } : {}), ...(replaces.has(d.id) ? { replaces: replaces.get(d.id) } : {}) })),
         approved: rec.approved.map((i) => (kept.has(i.id) ? { ...i, plainDraft: kept.get(i.id) } : i))
       });
     }
+    for (const [old, newer] of late) this.gather(old, newer, this.newerEvidence(this.godId(), newer));
     return wrong.length ? `Short lines saved for ${kept.size} of ${rows.length}. Send these again with the fix: ${wrong.join('; ')}.` : null;
   }
 
@@ -396,6 +449,42 @@ export class Ontology {
     return rec.approved.find((i) => i.kind === 'term' && (i.id === v || termNamed(i, v)));
   }
 
+  /** The one entry these words mean: its id, its full words, its name, or words
+   *  only one of them has. Never a guess between two. */
+  private meant<T extends OntologyFields & { id: string }>(items: T[], v: unknown): T | undefined {
+    const t = typeof v === 'string' ? v.trim() : '';
+    const k = keyOf(t);
+    const byId = items.find((i) => i.id === t);
+    if (byId || !k) return byId;
+    const only = (fits: (i: T) => boolean): T | undefined => { const hit = items.filter(fits); return hit.length === 1 ? hit[0] : undefined; };
+    return only((i) => keyOf(i.text ?? '') === k) ?? only((i) => termNamed(i, t)) ?? only((i) => keyOf(i.name) === k)
+      ?? (k.split(' ').length < PART_MIN_WORDS ? undefined : only((i) => i.kind === 'rule' && ` ${keyOf(i.text ?? i.name)} `.includes(` ${k} `)));
+  }
+
+  /** What a sender hears when the app can't tell which entry it means. */
+  private whichOne(items: Array<ApprovedItem | DraftItem>, v: unknown, field: string, what: string): string {
+    const words = line(v, RULE_MAX);
+    const near = closest(items, words, CLOSEST_SHOWN);
+    // The count alone: what the office's rules say never goes in the app's own log.
+    console.warn(`[ontology] "${field}" matched no single entry; ${near.length} close`);
+    const said = `Nothing saved: the app can't tell which ${what} "${words.slice(0, 80)}" means.`;
+    if (!near.length) return `${said} Send it again with ${JSON.stringify(field)}: the entry's own words, as they stand in the copy you have.`;
+    return `${said} The closest are:\n${near.map((i) => `- ${i.id}: ${itemLine(i, this.read().approved)}`).join('\n')}\nIf it is one of these, send it again with ${JSON.stringify(field)}: its id.`;
+  }
+
+  /** The approved rules a new one takes the place of; a string is why not. */
+  private replacing(rec: OntologyRecord, v: unknown, self?: string): ApprovedItem[] | string {
+    if (!Array.isArray(v)) return '"replaces" is a list of approved rules, by id';
+    const rules = rec.approved.filter((i) => i.kind === 'rule' && i.id !== self);
+    const out = new Set<ApprovedItem>();
+    for (const x of v) {
+      const found = this.meant(rules, x);
+      if (!found) return `"replaces": ${this.whichOne(rules, x, 'replaces', 'approved rule')}`;
+      out.add(found);
+    }
+    return [...out];
+  }
+
   /** The approved item a payload means: by id, a term by name or alias, or a rule or relationship by its key. */
   private approvedMatch(rec: OntologyRecord, f: OntologyFields): ApprovedItem | undefined {
     if (f.kind === 'term') return rec.approved.find((i) => i.kind === 'term' && (termNamed(i, f.name) || (f.aliases ?? []).some((a) => termNamed(i, a))));
@@ -420,6 +509,12 @@ export class Ontology {
     }
     const f = this.fields(p, kind, rec);
     if (typeof f === 'string') return f;
+    let replaces: string[] = [];
+    if (kind === 'rule' && p.replaces !== undefined) {
+      const got = this.replacing(rec, p.replaces);
+      if (typeof got === 'string') return got.includes('Nothing saved') ? got : `Nothing saved: ${got}.`;
+      replaces = got.map((i) => i.id);
+    }
     const approved = this.approvedMatch(rec, f);
     if (approved) {
       if (sameContent(f, approved) || (f.kind === 'term' && !f.definition)) return `Already in the business dictionary: ${itemLine(approved, rec.approved)}.`;
@@ -427,13 +522,15 @@ export class Ontology {
       return this.proposeChange(rec, 'change', approved, f, ev, need);
     }
     const open = this.draftMatch(rec, f, 'add');
-    if (open) return this.mergeInto(rec, open, f, ev, false, need);
+    if (open) return this.mergeInto(rec, open, f, ev, false, need, replaces);
     const key = itemKey(f);
+    const instead = ev.source === 'owner' ? undefined : this.tookPlaceOf(rec, key);
+    if (instead) return `Not saved: the owner replaced this rule with "${itemLine(instead, rec.approved)}". Follow that one.`;
     const turned = rec.rejected.find((r) => r.key === key);
     if (turned && turned.by.includes(ev.by)) return `The owner turned "${turned.name}" down on ${turned.at.slice(0, 10)}. Send it again only with new evidence from someone else.`;
     // Gate 4: one piece of work is not enough; the owner's own words are.
     const quiet = ev.source !== 'owner';
-    const draft: DraftItem = { ...f, id: this.newId('o'), op: 'add', evidence: [ev], createdAt: this.iso(), need, ...(quiet ? { quiet: true } : {}) };
+    const draft: DraftItem = { ...f, id: this.newId('o'), op: 'add', evidence: [ev], createdAt: this.iso(), need, ...(replaces.length ? { replaces } : {}), ...(quiet ? { quiet: true } : {}) };
     // The turned down entry stays until the draft is raised to the owner.
     const next = { ...rec, drafts: [...rec.drafts, draft], rejected: turned && !quiet ? rec.rejected.filter((r) => r !== turned) : rec.rejected };
     this.save(next);
@@ -442,12 +539,27 @@ export class Ontology {
     return `Sent to the owner for approval: ${itemLine(draft, rec.approved)}. It is not in the business dictionary until the owner approves it; keep working from the approved copy.`;
   }
 
+  /** The approved rule that stands where one with these words was, if the owner replaced it. */
+  private tookPlaceOf(rec: OntologyRecord, key: string): ApprovedItem | undefined {
+    const past = (match: (h: PastItem) => boolean): PastItem | undefined => rec.history.filter(match).sort((a, b) => b.until.localeCompare(a.until))[0];
+    let by = past((h) => h.why === 'retired' && itemKey(h) === key)?.replacedBy;
+    for (let i = 0; by && i < rec.history.length + 1; i++) {
+      const now = rec.approved.find((x) => x.id === by);
+      if (now) return now;
+      by = past((h) => h.id === by && h.why === 'retired')?.replacedBy;
+    }
+    return undefined;
+  }
+
   /** Refine an open draft: better words, an alias, or more evidence. No new card. */
   private refine(p: OntologyPayload, ev: OntologyEvidence): string {
     const rec = this.read();
     const t = typeof p.target === 'string' ? p.target : typeof p.name === 'string' ? p.name : '';
-    const draft = rec.drafts.find((d) => d.id === t) ?? rec.drafts.find((d) => d.kind === 'term' && termNamed(d, t)) ?? rec.drafts.find((d) => keyOf(d.name) === keyOf(t));
-    if (!draft) return `No open draft "${t.slice(0, 60)}". Use "op": "add" for something new.`;
+    const draft = this.meant(rec.drafts, t);
+    if (!draft) {
+      const approved = this.meant(rec.approved, t);
+      return approved ? `Nothing saved: that is approved already, not a draft. To have the owner change it, send "op": "change" with "target": "${approved.id}" and the new words.` : this.whichOne(rec.drafts, t, 'target', 'open draft');
+    }
     const f: OntologyFields = { kind: draft.kind, name: draft.name };
     const definition = line(p.definition, DEFINITION_MAX);
     if (definition) f.definition = definition;
@@ -455,12 +567,14 @@ export class Ontology {
     if (text) f.text = text;
     const aliases = this.aliases(p.aliases, draft.name);
     if (aliases.length) f.aliases = aliases;
-    return this.mergeInto(rec, draft, f, ev, true, line(p.need, NEED_MAX));
+    const replaces = draft.kind === 'rule' && draft.op === 'add' && p.replaces !== undefined ? this.replacing(rec, p.replaces) : [];
+    if (typeof replaces === 'string') return replaces.includes('Nothing saved') ? replaces : `Nothing saved: ${replaces}.`;
+    return this.mergeInto(rec, draft, f, ev, true, line(p.need, NEED_MAX), replaces.map((i) => i.id));
   }
 
   /** More for a draft already waiting: its evidence grows, and newer words
    *  replace the older ones only when `replace` (an explicit refine). */
-  private mergeInto(rec: OntologyRecord, draft: DraftItem, f: OntologyFields, ev: OntologyEvidence, replace = false, need = ''): string {
+  private mergeInto(rec: OntologyRecord, draft: DraftItem, f: OntologyFields, ev: OntologyEvidence, replace = false, need = '', replaces: string[] = []): string {
     const aliases = this.aliases([...(draft.aliases ?? []), ...(f.aliases ?? []), ...(f.kind === 'term' && keyOf(f.name) !== keyOf(draft.name) ? [f.name] : [])], draft.name);
     const next: DraftItem = {
       ...draft,
@@ -468,6 +582,7 @@ export class Ontology {
       ...(f.text && (replace || !draft.text) ? { text: f.text } : {}),
       ...(aliases.length ? { aliases } : {}),
       ...(need && (replace || !draft.need) ? { need } : {}),
+      ...(replaces.length ? { replaces: [...new Set([...(draft.replaces ?? []), ...replaces])] } : {}),
       evidence: draft.evidence.some((e) => e.by === ev.by && e.quote === ev.quote) ? draft.evidence : [...draft.evidence, ev]
     };
     // Short lines written for words that were since replaced say the old thing.
@@ -484,13 +599,53 @@ export class Ontology {
   private changeApproved(op: 'change' | 'retire', p: OntologyPayload, ev: OntologyEvidence, need: string): string {
     const rec = this.read();
     const t = typeof p.target === 'string' ? p.target : typeof p.name === 'string' ? p.name : '';
-    const target = rec.approved.find((i) => i.id === t) ?? this.approvedTerm(rec, t) ?? rec.approved.find((i) => keyOf(i.name) === keyOf(t));
-    if (!target) return `No approved item "${t.slice(0, 60)}" in the business dictionary. Use "op": "add" for something new.`;
+    const target = this.meant(rec.approved, t);
+    if (!target) return this.whichOne(rec.approved, t, 'target', 'approved entry');
     if (op === 'retire') return this.proposeChange(rec, 'retire', target, { kind: target.kind, name: target.name }, ev, need);
-    const f = this.fields({ ...p, kind: target.kind, name: p.name ?? target.name, subject: p.subject ?? target.subject, object: p.object ?? target.object, verb: p.verb ?? target.verb, many: p.many ?? target.many }, target.kind, rec);
+    // A rule goes by its words, so a changed one goes by its new ones.
+    const f = this.fields({ ...p, kind: target.kind, name: target.kind === 'rule' ? undefined : p.name ?? target.name, subject: p.subject ?? target.subject, object: p.object ?? target.object, verb: p.verb ?? target.verb, many: p.many ?? target.many }, target.kind, rec);
     if (typeof f === 'string') return f;
     if (sameContent(f, target) && (f.kind !== 'term' || keyOf(f.definition ?? '') === keyOf(target.definition ?? ''))) return `The business dictionary already says this: ${itemLine(target, rec.approved)}.`;
     return this.proposeChange(rec, 'change', target, f, ev, need);
+  }
+
+  /** Retire an old rule a newer approved one takes the place of. The owner
+   *  approved the newer words already, so this needs no second piece of work:
+   *  it goes on the one cleanup card (dictionary-replace-rules.md). */
+  private retireFor(from: string, p: OntologyPayload): string {
+    const rec = this.read();
+    const rules = rec.approved.filter((i) => i.kind === 'rule');
+    const old = this.meant(rules, p.target ?? p.name);
+    if (!old) return this.whichOne(rules, p.target ?? p.name, 'target', 'approved rule');
+    const newer = this.meant(rules, p.newer);
+    if (!newer) {
+      const draft = this.meant(rec.drafts.filter((d) => d.op === 'add' && d.kind === 'rule'), p.newer);
+      return draft ? `Nothing saved: the owner has not approved the newer rule yet. Send "op": "refine" with "target": "${draft.id}", "replaces": ["${old.id}"], "quote" and "ref", and the owner decides both together.` : this.whichOne(rules, p.newer, 'newer', 'approved rule');
+    }
+    if (old === newer) return 'Nothing saved: "target" is the old rule and "newer" the one that takes its place; they are the same rule here.';
+    const ref = line(p.ref, 200);
+    const ev: OntologyEvidence = { ...this.newerEvidence(from, newer), ...(ref ? { ref, source: this.sourceOf(from, ref) } : {}), ...(line(p.quote, QUOTE_MAX) ? { quote: line(p.quote, QUOTE_MAX) } : {}) };
+    if (ev.source !== 'owner' && (rec.kept ?? []).some((k) => k.old === old.id && k.newer === newer.id)) {
+      return 'Not saved: the owner chose to keep both of these rules. Follow both, and ask again only when the owner says so.';
+    }
+    this.gather(old, newer, ev, line(p.need, NEED_MAX));
+    return `Sent to the owner: retire "${itemLine(old, rec.approved)}", now that "${itemLine(newer, rec.approved)}" takes its place. Keep following it until the owner decides.`;
+  }
+
+  private newerEvidence(from: string, newer: ApprovedItem): OntologyEvidence {
+    return { by: from, source: this.isMichael(from) ? 'michael' : 'member', ref: newer.id, quote: line(newer.text || newer.name, QUOTE_MAX), at: this.iso() };
+  }
+
+  /** Put an old rule on the next cleanup card, one draft for each. */
+  private gather(old: ApprovedItem, newer: ApprovedItem, ev: OntologyEvidence, need = ''): void {
+    const rec = this.read();
+    const open = rec.drafts.find((d) => d.op === 'retire' && d.target === old.id);
+    if (open?.newer && rec.approved.some((i) => i.id === open.newer)) return;
+    const { quiet: _q, conflict: _c, ...was } = open ?? { id: this.newId('o'), createdAt: this.iso(), evidence: [] as OntologyEvidence[], quiet: undefined, conflict: undefined };
+    const draft: DraftItem = { ...was, kind: 'rule', name: old.name, text: old.text || old.name, op: 'retire', target: old.id, newer: newer.id, evidence: [...was.evidence, ev], need: need || 'A newer approved rule takes its place.' };
+    // One already on a card of its own stays there; that card shows the newer rule too.
+    const told = !!open && !open.quiet;
+    this.save({ ...rec, drafts: open ? rec.drafts.map((d) => (d === open ? draft : d)) : [...rec.drafts, draft], ...(told ? {} : { cleanup: [...(rec.cleanup ?? []), draft.id], cleanupAt: this.iso() }) });
   }
 
   /** A change or retirement of an approved item: one draft per item, the
@@ -531,7 +686,7 @@ export class Ontology {
     const draft = rec.drafts.find((d) => d.id === id);
     if (!draft) return;
     this.save({ ...rec, toldDay: day, toldCount: count + 1, drafts: rec.drafts.map((d) => (d.id === id ? { ...d, toldAt: this.iso() } : d)) });
-    this.toMichael(draft.op === 'add' ? 'Business dictionary candidate' : 'Business dictionary change', `${this.describe(rec, draft)}\n\nRaise one card for it on Needs you: title it "${draft.op === 'add' ? 'New in the business dictionary' : 'Change to the business dictionary'}: ${draft.name.slice(0, 50)}", assign it to ${this.nameOf(draft.evidence[0]?.by ?? this.godId())}, and give it one humanQA entry {"kind": "ontology", "ontology": "${draft.id}", "q": "<one bold sentence on what it would add or change and why it matters to the work>", "askedAt": "<time>", "raisedBy": "${draft.evidence[0]?.by ?? this.godId()}"}. The card shows the owner the words, who said them and where; the app applies what the owner decides, so close the card as done when the answer comes.${this.plainWith([draft])}`);
+    this.toMichael(draft.op === 'add' ? 'Business dictionary candidate' : 'Business dictionary change', `${this.describe(rec, draft)}\n\nRaise one card for it on Needs you: title it "${draft.op === 'add' ? 'New in the business dictionary' : 'Change to the business dictionary'}: ${draft.name.slice(0, 50)}", assign it to ${this.nameOf(draft.evidence[0]?.by ?? this.godId())}, and give it one humanQA entry {"kind": "ontology", "ontology": "${draft.id}", "q": "<one bold sentence on what it would add or change and why it matters to the work>", "askedAt": "<time>", "raisedBy": "${draft.evidence[0]?.by ?? this.godId()}"}. The card shows the owner the words, who said them and where; the app applies what the owner decides, so close the card as done when the answer comes.${this.plainWith([draft])}${this.replacedBy(rec, [draft])}`);
   }
 
   /** The short lines Michael writes with a new card, so the owner approves them together. */
@@ -549,7 +704,44 @@ export class Ontology {
     this.save({ ...rec, held: [], toldDay: day, toldCount: 0, drafts: rec.drafts.map((d) => (ids.includes(d.id) ? { ...d, toldAt: this.iso() } : d)) });
     if (!ids.length) return;
     const rows = ids.map((id) => `- ${this.describe(rec, rec.drafts.find((d) => d.id === id)!)}`);
-    this.toMichael('Business dictionary candidates', `${ids.length} more items wait for the owner's approval:\n${rows.join('\n')}\n\nRaise one card for all of them on Needs you: title it "Business dictionary: ${ids.length} to approve", assign it to yourself, and give it one humanQA entry {"kind": "ontology", "ontology": ${JSON.stringify(ids)}, "q": "<one bold sentence naming what they cover>", "askedAt": "<time>", "raisedBy": "${this.godId()}"}. The app applies what the owner decides on each; close the card as done when the answer comes.${this.plainWith(ids.map((id) => rec.drafts.find((d) => d.id === id)!))}`);
+    this.toMichael('Business dictionary candidates', `${ids.length} more items wait for the owner's approval:\n${rows.join('\n')}\n\nRaise one card for all of them on Needs you: title it "Business dictionary: ${ids.length} to approve", assign it to yourself, and give it one humanQA entry {"kind": "ontology", "ontology": ${JSON.stringify(ids)}, "q": "<one bold sentence naming what they cover>", "askedAt": "<time>", "raisedBy": "${this.godId()}"}. The app applies what the owner decides on each; close the card as done when the answer comes.${this.plainWith(ids.map((id) => rec.drafts.find((d) => d.id === id)!))}${this.replacedBy(rec, ids.map((id) => rec.drafts.find((d) => d.id === id)!))}`);
+  }
+
+  /** The approved rules most like each new one, for Michael to say which of
+   *  them it takes the place of, so the owner decides both on one card. */
+  private replacedBy(rec: OntologyRecord, drafts: DraftItem[]): string {
+    const fresh = drafts.filter((d) => d.op === 'add' && d.kind === 'rule');
+    const rules = rec.approved.filter((i) => i.kind === 'rule');
+    const like = [...new Set(fresh.flatMap((d) => [...rules.filter((i) => d.replaces?.includes(i.id)), ...closest(rules, d.text || d.name, LIKE_SHOWN)]))];
+    if (!like.length) return '';
+    const said = fresh.filter((d) => d.replaces?.length).map((d) => ` Its sender says ${d.id} takes the place of ${d.replaces!.join(', ')}; check that too.`).join('');
+    return `\n\nBefore you raise the card, check whether ${fresh.map((d) => d.id).join(', ')} takes the place of a rule that is approved already. The approved rules most like it:\n${like.map((i) => `- ${i.id}: ${itemLine(i, rec.approved)}`).join('\n')}\n${REPLACES} When it takes the place of any, add "replaces": ["<the old rule's id>"] to its entry in that same "op": "plain" message (or send one with only "id" and "replaces"), and send it before you raise the card: the card then shows the old rule ticked, and the owner's one press approves the new one and retires the old. When it takes the place of none, leave "replaces" out.${said}`;
+  }
+
+  /** Retirements with a newer rule, as one card, once no more of them came for
+   *  a while. Apart from the day's single cards: it is one card for all. */
+  private flushCleanup(): void {
+    const rec = this.read();
+    if (!rec.cleanup?.length || this.now() - (Date.parse(rec.cleanupAt ?? '') || 0) < CLEANUP_SETTLE_MS) return;
+    const drafts = rec.cleanup.flatMap((id) => rec.drafts.filter((d) => d.id === id && d.newer));
+    const { cleanupAt: _at, ...rest } = rec;
+    this.save({ ...rest, cleanup: [], drafts: rec.drafts.map((d) => (drafts.includes(d) ? { ...d, toldAt: this.iso() } : d)) });
+    if (!drafts.length) return;
+    const words = (id?: string): string => { const i = rec.approved.find((x) => x.id === id); return i ? itemLine(i, rec.approved) : ''; };
+    const by = this.godId();
+    this.toMichael('Business dictionary: old rules to retire', `${drafts.length === 1 ? 'One approved rule has' : `${drafts.length} approved rules have`} a newer approved rule in their place:\n${drafts.map((d) => `- ${d.id}: retire "${words(d.target)}", now that "${words(d.newer)}" holds`).join('\n')}\n\nRaise one card for all of them on Needs you: title it "${drafts.length === 1 ? 'An old rule to retire' : `${drafts.length} old rules to retire`}", assign it to yourself, and give it one humanQA entry {"kind": "ontology", "ontology": ${JSON.stringify(drafts.map((d) => d.id))}, "q": "Each has a newer version you approved.", "askedAt": "<time>", "raisedBy": "${by}"}. The card shows the owner every old rule beside its newer one, with the buttons to retire or keep them, and the app does what the owner chooses, so close the card as done when the answer comes. If a card is open that asks the owner to change any of these rules by hand, such as with steps to follow in the Dictionary or Settings, withdraw it with "dismissedAt" and "dismissedReason": this card takes its place.`);
+  }
+
+  /** Once per business: rules approved before a new one could retire an old one
+   *  may still stand side by side (owner, 2026-12-28: four in one office). Only
+   *  Michael reads them against each other; the owner decides on one card. */
+  private askTidy(): void {
+    const rec = this.read();
+    if (rec.tidyAskedAt) return;
+    const rules = rec.approved.filter((i) => i.kind === 'rule');
+    if (rules.length < 2 || rules.some((i) => this.now() - (Date.parse(i.approvedAt) || 0) < PLAIN_SETTLE_MS)) return;
+    this.save({ ...rec, tidyAskedAt: this.iso() });
+    this.toMichael('Business dictionary: rules a newer one replaces', `Until now, approving a new rule left the older one it was meant to replace in force beside it. Read these ${rules.length} approved rules against each other once, yourself; ask nobody:\n${[...rules].sort((a, b) => a.approvedAt.localeCompare(b.approvedAt)).map((i) => `- ${i.id} (approved ${i.approvedAt.slice(0, 10)}): ${itemLine(i, rec.approved)}`).join('\n')}\n\n${REPLACES} For each old rule that a later one takes the place of, send "ontology" one message with "to": "ontology", "act": "inform", a one line "subject" and "body", and "ontology": {"op": "retire", "target": "<the old rule's id>", "newer": "<the newer rule's id>"}. The app gathers them and then tells you to raise one card for all, so raise none yourself. If there are none, there is nothing to do and no reply is needed. The app asks this once.`);
   }
 
   private describe(rec: OntologyRecord, d: DraftItem): string {
@@ -663,8 +855,9 @@ export class Ontology {
 
   // ─── The owner ───────────────────────────────────────────────────────────
 
-  /** The owner's decision on a card. `fields` are the owner's edits; `into` the term a merge joins. */
-  decide(draftId: unknown, action: unknown, fields?: OwnerFields, into?: unknown): { ok: true } | { ok: false; error: OntologyError } {
+  /** The owner's decision on a card. `fields` are the owner's edits; `into` the
+   *  term a merge joins; `replaces` the old rules still ticked on a new one. */
+  decide(draftId: unknown, action: unknown, fields?: OwnerFields, into?: unknown, replaces?: unknown): Decided {
     if (!this.file()) return { ok: false, error: 'no-office' };
     if (this.unreadableNow()) return { ok: false, error: 'unknown' };
     const rec = this.read();
@@ -697,18 +890,31 @@ export class Ontology {
     // Words the owner changed on the card leave the lines written for the old ones behind.
     if (!('plain' in edited) && wordsOf({ ...draft, ...edited }) !== wordsOf(draft)) edited.plain = undefined;
     let next: OntologyRecord = { ...rec, drafts, held };
+    let retired = 0;
     if (draft.op === 'add') {
       if (draft.kind === 'relation' && !(rec.approved.some((i) => i.id === draft.subject) && rec.approved.some((i) => i.id === draft.object))) return { ok: false, error: 'invalid' };
       // Never two approved items with one name: the owner merges instead (ship review).
       if (this.approvedMatch(rec, { ...draft, ...edited } as OntologyFields)) return { ok: false, error: 'invalid' };
-      const { op: _op, target: _t, createdAt: _c, toldAt: _told, conflict: _conf, quiet: _q, secondAskedAt: _s, ...item } = { ...draft, ...edited };
-      next = { ...next, approved: [...next.approved, { ...item, id: this.newId('a'), approvedAt: at, version: 1 }] };
+      const ticked = this.seen(replaces);
+      const shown = draft.replaces ?? [];
+      // Only an old rule its card showed can go with it; one retired since is skipped below.
+      if (ticked.some((x) => !shown.includes(x.id) && rec.approved.some((i) => i.id === x.id))) return { ok: false, error: 'invalid' };
+      const { op: _op, target: _t, createdAt: _c, toldAt: _told, conflict: _conf, quiet: _q, secondAskedAt: _s, replaces: _r, newer: _n, ...item } = { ...draft, ...edited };
+      const id = this.newId('a');
+      next = { ...next, approved: [...next.approved, { ...item, id, approvedAt: at, version: 1, draft: draft.id }] };
+      for (const x of ticked) {
+        // Changed or retired since the card was read: left as it is.
+        const old = next.approved.find((i) => i.id === x.id && i.version === x.version);
+        if (old) { next = this.retire(next, old, id); retired++; }
+      }
+      const kept = shown.filter((old) => !ticked.some((x) => x.id === old) && next.approved.some((i) => i.id === old)).map((old) => ({ old, newer: id }));
+      if (kept.length) next = { ...next, kept: [...(next.kept ?? []), ...kept] };
     } else {
       const target = rec.approved.find((i) => i.id === draft.target);
       if (!target) return { ok: false, error: 'gone' };
-      if (draft.op === 'retire') next = this.retire(next, target);
+      if (draft.op === 'retire') next = this.retire(next, target, draft.newer);
       else {
-        const { op: _op, target: _t, createdAt: _c, toldAt: _told, conflict: _conf, quiet: _q, secondAskedAt: _s, id: _id, ...all } = { ...draft, ...edited };
+        const { op: _op, target: _t, createdAt: _c, toldAt: _told, conflict: _conf, quiet: _q, secondAskedAt: _s, id: _id, replaces: _r, newer: _n, ...all } = { ...draft, ...edited };
         // Only what the change says: a field the card's form left empty keeps
         // the approved item's own (ship review, final round).
         const fresh = Object.fromEntries(Object.entries(all).filter(([, v]) => v !== undefined && v !== '' && !(Array.isArray(v) && !v.length))) as typeof all;
@@ -719,7 +925,68 @@ export class Ontology {
     }
     this.save(next);
     this.publishSoon();
+    return retired ? { ok: true, retired, undo: this.canUndo(rec, next) } : { ok: true };
+  }
+
+  /** The owner's one answer on the old rules of a cleanup card: `retire` the
+   *  drafts still ticked, each with its old rule's version as read, and `keep`
+   *  the rest. One write; a pair kept is not asked about again. */
+  cleanup(retire: unknown, keep: unknown): Decided {
+    if (!this.file()) return { ok: false, error: 'no-office' };
+    if (this.unreadableNow()) return { ok: false, error: 'unknown' };
+    const rec = this.read();
+    const open = (id: unknown): DraftItem | undefined => rec.drafts.find((d) => d.id === id && d.op === 'retire' && !!d.newer);
+    let next = rec;
+    let retired = 0;
+    const kept = [...new Set(Array.isArray(keep) ? keep : [])].map(open).filter((d): d is DraftItem => !!d);
+    for (const x of this.seen(retire)) {
+      const draft = open(x.id);
+      const old = next.approved.find((i) => i.id === draft?.target && i.version === x.version);
+      if (!draft || !old || kept.includes(draft) || !next.approved.some((i) => i.id === draft.newer)) continue;
+      next = this.retire(next, old, draft.newer);
+      retired++;
+    }
+    if (!retired && !kept.length) return { ok: false, error: 'gone' };
+    if (kept.length) next = { ...next, drafts: next.drafts.filter((d) => !kept.some((k) => k.id === d.id)), kept: [...(next.kept ?? []), ...kept.map((d) => ({ old: d.target!, newer: d.newer! }))] };
+    this.save(next);
+    this.publishSoon();
+    // Changed since the card was read: still waiting, with its words as they are now.
+    const left = this.seen(retire).map((x) => x.id).filter((id) => next.drafts.some((d) => d.id === id));
+    return { ok: true, retired, kept: kept.length, undo: this.canUndo(rec, next), ...(left.length ? { left } : {}) };
+  }
+
+  /** Take one decision back, whole, or not at all: once anything it changed has
+   *  moved on, putting the old words back would undo that too. Work the office
+   *  did meanwhile stays. */
+  undo(id: unknown): { ok: true } | { ok: false; error: OntologyError } {
+    if (!this.file()) return { ok: false, error: 'no-office' };
+    if (this.unreadableNow()) return { ok: false, error: 'unknown' };
+    const u = this.undos.find((x) => x.id === id && x.home === this.d.home());
+    if (!u) return { ok: false, error: 'gone' };
+    const { before: b, after: a } = u;
+    const rec = this.read();
+    const all = JSON.stringify;
+    const approved = takenBack(b.approved, a.approved, rec.approved, (i) => i.id);
+    const drafts = takenBack(b.drafts, a.drafts, rec.drafts, (d) => d.id);
+    const history = takenBack(b.history, a.history, rec.history, all);
+    const kept = takenBack(b.kept ?? [], a.kept ?? [], rec.kept ?? [], all);
+    const held = takenBack(b.held, a.held, rec.held, String);
+    this.undos = this.undos.filter((x) => x !== u);
+    if (!approved || !drafts || !history || !kept || !held) return { ok: false, error: 'gone' };
+    this.save({ ...rec, approved, drafts, history, kept, held });
+    this.publishSoon();
     return { ok: true };
+  }
+
+  private canUndo(before: OntologyRecord, after: OntologyRecord): string {
+    const id = this.newId('u');
+    this.undos = [...this.undos, { id, home: this.d.home()!, before, after }].slice(-UNDO_KEPT);
+    return id;
+  }
+
+  private seen(v: unknown): Seen[] {
+    const rows = (Array.isArray(v) ? v : []).filter((x): x is Seen => !!x && typeof x === 'object' && typeof (x as Seen).id === 'string' && typeof (x as Seen).version === 'number');
+    return rows.filter((x, i) => rows.findIndex((y) => y.id === x.id) === i);
   }
 
   /** The owner's edits, checked against the item's kind; a string is why not. */
@@ -750,8 +1017,10 @@ export class Ontology {
     return { ...rec, approved: rec.approved.map((i) => (i.id === target.id ? { ...next, id: target.id, approvedAt: this.iso(), version: target.version + 1 } : i)), history: [...rec.history, past] };
   }
 
-  /** Retire an item; relationships and rules that only stood on a retired term go with it. */
-  private retire(rec: OntologyRecord, target: ApprovedItem): OntologyRecord {
+  /** Retire an item; relationships and rules that only stood on a retired term
+   *  go with it. `newer` is the rule that takes its place: it then applies to
+   *  what the old one did, so Company foundations still finds it (rulesFor). */
+  private retire(rec: OntologyRecord, target: ApprovedItem, newer?: string): OntologyRecord {
     const until = this.iso();
     const gone = new Set([target.id]);
     if (target.kind === 'term') {
@@ -759,11 +1028,17 @@ export class Ontology {
     }
     const approved = rec.approved
       .filter((i) => !gone.has(i.id))
-      .map((i) => (i.kind === 'rule' && i.appliesTo?.includes(target.id) ? { ...i, appliesTo: i.appliesTo.filter((x) => x !== target.id) } : i));
-    const past = rec.approved.filter((i) => gone.has(i.id)).map((i): PastItem => ({ ...i, until, why: 'retired' }));
+      .map((i) => (i.kind === 'rule' && i.appliesTo?.includes(target.id) ? { ...i, appliesTo: i.appliesTo.filter((x) => x !== target.id) } : i))
+      .map((i) => (i.id === newer && target.appliesTo?.length ? { ...i, appliesTo: [...new Set([...(i.appliesTo ?? []), ...target.appliesTo])] } : i));
+    const past = rec.approved.filter((i) => gone.has(i.id)).map((i): PastItem => ({ ...i, until, why: 'retired', ...(newer ? { replacedBy: newer } : {}) }));
     // A draft about a retired item has nothing left to change.
-    const drafts = rec.drafts.filter((d) => !(d.target && gone.has(d.target)) && !(d.kind === 'relation' && (gone.has(d.subject ?? '') || gone.has(d.object ?? ''))));
-    return { ...rec, approved, drafts, history: [...rec.history, ...past] };
+    const drafts = rec.drafts.filter((d) => !(d.target && gone.has(d.target)) && !(d.kind === 'relation' && (gone.has(d.subject ?? '') || gone.has(d.object ?? ''))))
+      // One waiting to give way to this rule gives way to what took its place,
+      // or has no reason left.
+      .flatMap((d) => (!d.newer || !gone.has(d.newer) ? [d] : newer && d.target !== newer ? [{ ...d, newer }] : []))
+      .map((d) => (d.replaces?.some((x) => gone.has(x)) ? { ...d, replaces: d.replaces.filter((x) => !gone.has(x)) } : d));
+    const kept = rec.kept?.filter((k) => !gone.has(k.old) && !gone.has(k.newer));
+    return { ...rec, approved, drafts, history: [...rec.history, ...past], ...(kept ? { kept } : {}) };
   }
 
   /** The owner adds an item in Settings: approved at once (the owner is the approver). */

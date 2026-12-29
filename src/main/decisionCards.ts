@@ -8,7 +8,7 @@ import type { MemberAsk } from '../shared/memberAsks';
 import type { ScheduledMission } from '../shared/missions';
 import type { AreaHeld } from '../shared/areaCheck';
 import type { OfficePeople } from '../shared/officePeople';
-import type { DraftItem } from '../shared/ontology';
+import type { ApprovedItem, DraftItem } from '../shared/ontology';
 import type { PersonAskHeld } from '../shared/personAsk';
 import type { ResearchKept } from '../shared/researchKept';
 import { accessChanges, didOf, peopleChanges, type DecisionKind } from '../shared/decisions';
@@ -26,6 +26,7 @@ export interface DecisionSources {
   people: () => PersonAskHeld[];
   allowed: (personId: string) => Array<{ kind: string; ref: string; name: string }>;
   words: () => DraftItem[];
+  rules: () => ApprovedItem[];
   cards: () => unknown[];
   missions: () => ScheduledMission[];
   org: () => OfficePeople;
@@ -110,10 +111,20 @@ export function describeDecisions(s: DecisionSources): Record<DecisionChannel, D
       const name = s.org().people.find((p) => p.id === personId)?.name;
       return a ? { kind: 'standing', did: 'stopped', about: a.name, wrote: `${name ?? 'Someone'} no longer always has answers from ${a.kind === 'file' ? basename(a.ref) : a.name}` } : null;
     },
-    'ontology:decide': ([id, action, , into]) => {
+    'ontology:decide': ([id, action, , into, replaces]) => {
       const d = find(s.words(), id);
-      return d ? { kind: 'word', did: didOf(action), about: d.name, saw: JSON.stringify(d, null, 1), wrote: lines(typeof action === 'string' && didOf(action) === 'decided' && action, text(into) && `Into: ${into as string}`) } : null;
+      const old = (Array.isArray(replaces) ? replaces as Array<{ id?: unknown } | null> : []).flatMap((x) => find(s.rules(), x?.id)?.text ?? []);
+      return d ? { kind: 'word', did: didOf(action), about: d.name, saw: JSON.stringify(d, null, 1), wrote: lines(typeof action === 'string' && didOf(action) === 'decided' && action, text(into) && `Into: ${into as string}`, ...old.map((x) => `Retired: ${x}`)) } : null;
     },
+    'ontology:cleanup': ([retire, keep]) => {
+      const row = (did: string, v: unknown): string[] => (Array.isArray(v) ? v : []).flatMap((x: unknown) => {
+        const d = find(s.words(), typeof x === 'string' ? x : (x as { id?: unknown } | null)?.id);
+        return d ? [`${did}: ${d.text ?? d.name}`, `Newer: ${find(s.rules(), d.newer)?.text ?? 'gone'}`] : [];
+      });
+      const [gone, kept] = [row('Retired', retire), row('Kept', keep)];
+      return gone.length || kept.length ? { kind: 'word', did: gone.length ? 'approved' : 'declined', about: 'Old rules to retire', saw: lines(...gone, ...kept) } : null;
+    },
+    'ontology:undo': () => ({ kind: 'word', did: 'changed', about: 'Took back the last dictionary decision' }),
     'hive:patchTask': ([id, patch, index]) => {
       const qa = (patch as { humanQA?: Card['humanQA'] } | null)?.humanQA?.[index as number];
       const c = cardOf(s.cards(), id);

@@ -54,6 +54,9 @@ const change = (name: string, args: unknown[], apply: () => { id?: string } | vo
   setTimeout(() => listeners.forEach((l) => l()), 0);
   return Promise.resolve({ ok: true, ...r });
 };
+/** The dictionary as it was before a decision, for Undo. */
+const was = new Map<string, Partial<OntologyView>>();
+const remember = (): string => { const id = `u${was.size + calls.length}`; was.set(id, JSON.parse(JSON.stringify({ approved: view.approved, drafts: view.drafts }))); return id; };
 const drop = (id: string): void => { view.approved = view.approved.filter((i) => i.id !== id && i.subject !== id && i.object !== id); };
 const card = {
   id: 't1', title: 'Juniper Bakery wants $260 back', status: 'waiting', assignee: 'kelly', createdAt: ago(0),
@@ -81,13 +84,23 @@ const base: Record<string, unknown> = {
     view.approved = view.approved.map((i) => (i.id === into ? { ...i, aliases: [...(i.aliases ?? []), gone.name] } : i));
   }),
   ontologyMark: (id: string, on: boolean) => change('mark', [id, on], () => { view.unmarked = [...(view.unmarked ?? []).filter((x) => x !== id), ...(on ? [] : [id])]; }),
-  ontologyDecide: (id: string, action: string, f?: Record<string, unknown>, into?: string) => ([...view.drafts, ...view.once].some((d) => d.id === id)
-    ? change('decide', [id, action, f ?? null, into ?? null], () => {
+  ontologyDecide: (id: string, action: string, f?: Record<string, unknown>, into?: string, replaces?: Array<{ id: string; version: number }>) => ([...view.drafts, ...view.once].some((d) => d.id === id)
+    ? change('decide', [id, action, f ?? null, into ?? null, ...(replaces ? [replaces] : [])], () => {
+      const undo = replaces?.length ? remember() : undefined;
+      for (const r of replaces ?? []) drop(r.id);
       const d = [...view.drafts, ...view.once].find((x) => x.id === id)!;
       view.drafts = view.drafts.filter((x) => x !== d);
       view.once = view.once.filter((x) => x !== d);
       if (action === 'approve') view.approved.push(item(`a-${id}`, d.kind, 'kelly', 0, { name: d.name, text: d.text, definition: d.definition, ...f } as Partial<ApprovedItem>));
+      if (undo) return { undo, retired: replaces!.length } as never;
     }) : Promise.resolve({ ok: false, error: 'gone' })),
+  ontologyCleanup: (retire: Array<{ id: string; version: number }>, keep: string[]) => change('cleanup', [retire, keep], () => {
+    const undo = remember();
+    for (const r of retire) drop(view.drafts.find((d) => d.id === r.id)!.target!);
+    view.drafts = view.drafts.filter((d) => !keep.includes(d.id) && !retire.some((r) => r.id === d.id));
+    return { undo, retired: retire.length, kept: keep.length } as never;
+  }),
+  ontologyUndo: (undo: string) => (was.has(undo) ? change('undo', [undo], () => { Object.assign(view, was.get(undo)!); was.delete(undo); }) : Promise.resolve({ ok: false, error: 'gone' })),
   listCalendarHeld: () => Promise.resolve(held),
   hiveTasks: () => Promise.resolve({ tasks: JSON.parse(JSON.stringify([card, ...raised])) }),
   hivePatchTask: (id: string, p: { humanQA: Array<{ a?: string }> }) => {
@@ -141,6 +154,33 @@ const side = (): HTMLElement | null => document.querySelector('#tab aside, #tab 
     ];
     listeners.forEach((l) => l());
   },
+  /** A new rule that takes the place of two, and four old rules with a newer one. */
+  replace: (n = '') => {
+    view.approved = view.approved.filter((i) => !/^(q|p|w|a)-/.test(i.id));
+    view.approved.push(
+      item('q-old', 'rule', 'owner', 30, { text: 'Every quote we send to a new customer stays open for thirty days from the day it was written.' }),
+      item('q-old2', 'rule', 'kelly', 28, { text: 'A quote for a new customer names the day it runs out, which is thirty days after the first visit.' }),
+      item('p-new', 'rule', 'owner', 6, { text: 'The office dates each invoice, and changes the date when it goes out on another day.' }),
+      item('p-old', 'rule', 'ryan', 20, { text: 'The date on an invoice is filled in by itself. Nobody writes one.' }),
+      item('w-new', 'rule', 'owner', 7, { text: 'We work in the city and in the three towns to the north. None of them pays for the drive.' }),
+      item('w-old', 'rule', 'ryan', 22, { text: 'We work in the city only.' }),
+      item('w-old2', 'rule', 'ryan', 21, { text: 'A customer in a town to the north pays for the drive.' }));
+    const old = (id: string, target: string, newer: string): DraftItem => draft(id, 'rule', 'ryan', { op: 'retire', target, newer, text: view.approved.find((i) => i.id === target)!.text });
+    view.drafts = [
+      draft(`d-quote${n}`, 'rule', 'ryan', { text: 'Every quote we send to a new customer stays open for fourteen days from the day it was written.', replaces: ['q-old', 'q-old2'], plain: { short: 'Hold a quote open past two weeks', topic: 'money', stance: 'never', when: 'A new customer has a quote', then: 'It ends after 14 days' } }),
+      old(`o1${n}`, 'p-old', 'p-new'), old(`o2${n}`, 'w-old', 'w-new'), old(`o3${n}`, 'w-old2', 'w-new')
+    ];
+    listeners.forEach((l) => l());
+  },
+  untick: (words: string, where: string) => all<HTMLInputElement>(`${where} [data-old-rules] input`).find((x) => text(x.parentElement).startsWith(words))!.click(),
+  /** What the old rules look like: each with its tick, the buttons, and what Undo says. */
+  old: (where: string) => ({
+    rules: all(`${where} [data-old-rules] label`).map((l) => [text(l), l.querySelector('input')!.checked]),
+    follow: all(`${where} [data-old-rules-card] section > div:nth-child(2)`).map((x) => text(x)),
+    buttons: all(`${where} button`).map((b) => text(b)).filter((x) => /^(Approve|Retire|Keep|Undo)/.test(x)),
+    undo: text(document.querySelector(`${where} [data-undo-line]`)) || null,
+    waiting: view.drafts.map((d) => d.id), rulesLeft: view.approved.filter((i) => /^(q|p|w|a)-/.test(i.id)).map((i) => i.id)
+  }),
   /** An office with nothing approved, whose team has seen three entries once. */
   young: () => {
     view.approved = [];

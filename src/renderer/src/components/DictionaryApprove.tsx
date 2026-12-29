@@ -7,6 +7,7 @@ import { hint } from './fieldText';
 import { Icon } from './Icon';
 import { InfoTip } from './InfoTip';
 import { CandidateBlock } from './OntologyCard';
+import { OldRulesBlock, isOldRule, toDecide, undoLink, useUndo } from './OldRules';
 import { dictLink, entryLine, oneLine, useDictionary, useMemberName, useOnce, useWaiting } from './dictionaryParts';
 import { Unsaved, type useUnsaved } from './unsavedWords';
 
@@ -35,19 +36,25 @@ export function DictionaryApprove({ unsaved, once = false }: { unsaved: ReturnTy
   const [skipped, setSkipped] = useState<string[]>([]);
   const [done, setDone] = useState(0);
   /** What the last decision was, over the one being read. */
-  const [last, setLast] = useState<{ how: string; words: string } | null>(null);
+  const [last, setLast] = useState<{ how: string; words: string; undo?: string; id: string } | null>(null);
+  /** One just taken back: it is up next, as soon as it is a draft again. */
+  const [returning, setReturning] = useState<string | null>(null);
+  const { failed: undoFailed, undo } = useUndo();
   const decided = useStore((s) => s.ontologyDecided);
 
   // By kind, then by name, so two that say nearly the same follow each other.
-  const wait = [...drafts].sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || heading(a, named).localeCompare(heading(b, named)));
+  // Old rules with a newer one are one thing to decide, by the first of them.
+  const oldRules = drafts.filter((d) => isOldRule(d, view));
+  const heading = (d: DraftItem, n: ApprovedItem[]): string => (oldRules.includes(d) ? t('ontology.old.title', { count: oldRules.length }) : headingOf(d, n));
+  const wait = toDecide(drafts, view).sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || heading(a, named).localeCompare(heading(b, named)));
   const isSkipped = (d: DraftItem): boolean => skipped.includes(d.id);
   // The one on screen as it was read: decided, it is no longer a draft, and
   // stays on screen until the next takes its place.
-  const read = useRef<{ draft: DraftItem; title: string; view: OntologyView } | null>(null);
+  const read = useRef<{ draft: DraftItem; title: string; view: OntologyView; old: DraftItem[] } | null>(null);
   const outcome = at && read.current?.draft.id === at ? decided[at] : undefined;
   // One that a second piece of work raises while it is being read stays too.
-  const draft = outcome ? read.current!.draft : wait.find((d) => d.id === at) ?? (once ? waiting.find((d) => d.id === at) : undefined) ?? wait.find((d) => !isSkipped(d)) ?? wait[0];
-  if (draft && view && !outcome) read.current = { draft, title: heading(draft, named), view };
+  const draft = outcome ? read.current!.draft : wait.find((d) => d.id === returning) ?? wait.find((d) => d.id === at) ?? (once ? waiting.find((d) => d.id === at) : undefined) ?? wait.find((d) => !isSkipped(d)) ?? wait[0];
+  if (draft && view && !outcome) read.current = { draft, title: heading(draft, named), view, old: oldRules.includes(draft) ? oldRules : [] };
   const rest = wait.filter((d) => d !== draft);
   const next = rest.find((d) => !isSkipped(d)) ?? rest[0];
   const total = done + rest.length + 1;
@@ -65,19 +72,32 @@ export function DictionaryApprove({ unsaved, once = false }: { unsaved: ReturnTy
     const more = rest.some((d) => !isSkipped(d));
     setSkipped(!more ? [] : skip ? [...skipped, draft.id] : skipped);
     setAt(next?.id ?? null);
+    setReturning(null);
     moved.current = turned.current = true;
   };
-  const words = !outcome ? '' : outcome.how === 'merged' ? t('ontology.card.answer.merged', { name: read.current!.title, into: outcome.into }) : t(`ontology.card.answer.${outcome.how}`, { name: read.current!.title });
+  const words = !outcome ? '' : outcome.how === 'merged' ? t('ontology.card.answer.merged', { name: read.current!.title, into: outcome.into })
+    : read.current!.old.length && outcome.undo ? outcome.name : t(`ontology.card.answer.${outcome.how}`, { name: read.current!.title });
   const goOn = useRef(() => {});
-  goOn.current = () => { setLast({ how: outcome!.how, words }); setDone(done + 1); move(false); };
+  goOn.current = () => { setLast({ how: outcome!.how, id: at!, undo: outcome!.undo, words: outcome!.how === 'approved' && outcome!.retired ? `${t('ontology.old.approved')} ${t('ontology.old.retired', { count: outcome!.retired })}` : words }); setDone(done + 1); move(false); };
   useEffect(() => {
     if (!outcome) return;
     const timer = setTimeout(() => goOn.current(), SHOWN_MS);
     return () => clearTimeout(timer);
   }, [outcome]);
+  const takeBack = async (id: string, token: string): Promise<void> => {
+    if (!await undo(token)) return;
+    setLast(null);
+    setDone((n) => Math.max(0, n - 1));
+    setReturning(id);
+    moved.current = turned.current = true;
+    refreshOntology();
+  };
   const before = last && !outcome && (
     <div data-dict-last="" style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, fontSize: 13, lineHeight: '18px', fontWeight: 600, color: tone(last.how).ink }}>
       <Icon name={tone(last.how).icon} size={0.9} /><span dir="auto" style={{ minWidth: 0, ...oneLine }}>{last.words}</span>
+      {last.undo && (undoFailed === last.undo
+        ? <span role="alert" style={{ flexShrink: 0 }}>{t('ontology.old.undoLate')}</span>
+        : <button type="button" onClick={() => unsaved.leave(() => void takeBack(last.id, last.undo!))} style={undoLink}>{t('ontology.old.undo')}</button>)}
     </div>
   );
 
@@ -91,6 +111,11 @@ export function DictionaryApprove({ unsaved, once = false }: { unsaved: ReturnTy
   }
   const term = draft.kind === 'term';
   const look = outcome && tone(outcome.how);
+  const nod = look && (
+      <div role="status" className="cth-dict-nod" style={{ display: 'inline-flex', alignItems: 'center', gap: 8, height: 36, padding: '0 16px', borderRadius: 'var(--cth-r-lg)', background: look.soft, color: look.ink, fontSize: 15, fontWeight: 600 }}>
+        <Icon name={look.icon} size={1.1} />{outcome!.how === 'merged' ? t('ontology.list.approveNod.merged', { into: outcome!.into }) : t(`ontology.list.approveNod.${outcome!.how}`)}
+      </div>
+    );
   return (
     <section ref={page} data-dict-solo="" aria-label={t(once ? 'ontology.list.onceTab' : 'ontology.list.waitingTab')} style={{ flex: 1, minWidth: 0, boxSizing: 'border-box', overflowY: 'auto', padding: '34px 24px', background: 'var(--cth-bg)' }}>
       <div style={{ maxWidth: 640, margin: '0 auto' }}>
@@ -105,13 +130,10 @@ export function DictionaryApprove({ unsaved, once = false }: { unsaved: ReturnTy
         <div key={draft.id} className={turned.current ? 'cth-dict-next' : undefined} style={{ boxSizing: 'border-box', minHeight: 330, display: 'flex', flexDirection: 'column', padding: '28px 32px', borderRadius: 'var(--cth-r-2xl)', background: 'var(--cth-card)', boxShadow: look ? `0 0 0 2px ${look.line}, var(--cth-shadow-md)` : 'var(--cth-shadow-md)' }}>
           <h2 ref={top} tabIndex={-1} dir="auto" style={{ margin: '0 0 12px', outline: 'none', overflowWrap: 'anywhere', fontSize: term ? 26 : 19, lineHeight: term ? '33px' : '28px', fontWeight: 600, letterSpacing: '-0.02em', color: 'var(--cth-ink)' }}>{read.current!.title}</h2>
           <Unsaved.Provider value={unsaved}>
-            <CandidateBlock key={draft.id} page draft={draft} view={read.current!.view} memberName={memberName} isMichael={(id) => !!agents.find((a) => a.id === id)?.isGod}
+            {read.current!.old.length > 0 ? <OldRulesBlock key={draft.id} page drafts={read.current!.old} view={read.current!.view} onDecided={refreshOntology} result={nod} />
+            : <CandidateBlock key={draft.id} page draft={draft} view={read.current!.view} memberName={memberName} isMichael={(id) => !!agents.find((a) => a.id === id)?.isGod}
               onDecided={refreshOntology}
-              result={look && (
-                <div role="status" className="cth-dict-nod" style={{ display: 'inline-flex', alignItems: 'center', gap: 8, height: 36, padding: '0 16px', borderRadius: 'var(--cth-r-lg)', background: look.soft, color: look.ink, fontSize: 15, fontWeight: 600 }}>
-                  <Icon name={look.icon} size={1.1} />{outcome!.how === 'merged' ? t('ontology.list.approveNod.merged', { into: outcome!.into }) : t(`ontology.list.approveNod.${outcome!.how}`)}
-                </div>
-              )} />
+              result={nod} />}
           </Unsaved.Provider>
         </div>
         {next && (
@@ -126,12 +148,12 @@ export function DictionaryApprove({ unsaved, once = false }: { unsaved: ReturnTy
 }
 
 /** A draft in one line: the entry it would add, or the one it would change or retire. */
-const heading = (d: DraftItem, named: ApprovedItem[]): string => {
+const headingOf = (d: DraftItem, named: ApprovedItem[]): string => {
   const about = d.op === 'add' ? d : named.find((i) => i.id === d.target);
   return about ? entryLine(about, named) : shownName(d.name);
 };
 
 /** Green for what went in, plain for what did not. */
-const tone = (how: string): { icon: 'check' | 'x'; ink: string; soft: string; line: string } => (how === 'approved' || how === 'merged'
+const tone = (how: string): { icon: 'check' | 'x'; ink: string; soft: string; line: string } => (how === 'approved' || how === 'merged' || how === 'retired'
   ? { icon: 'check', ink: 'var(--cth-green-text)', soft: 'var(--cth-green-soft)', line: 'var(--cth-green)' }
   : { icon: how === 'rejected' ? 'x' : 'check', ink: 'var(--cth-ink-2)', soft: 'var(--cth-neutral-soft)', line: 'var(--cth-ink-3)' });

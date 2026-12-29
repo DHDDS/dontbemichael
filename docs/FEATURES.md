@@ -300,6 +300,10 @@ moving, and brings you only the decisions that need you.
   Once a few terms are approved, the team is asked once whether any of them are related.
 
 ### 6. You stay in charge
+- New rules replace old ones: when a new rule takes the place of one you approved before, its card
+  shows the old one ticked, and one press approves the new rule and retires the old. Old rules that a
+  newer one already replaces come to you together on one card with one button. Undo stays for ten
+  seconds, and your team always has every rule you approved.
 - Your team works without asking about commands, and stops for you only when work could be lost for
   good: throwing away unsaved changes, deleting a folder or many files, wiping a database or erasing
   saved history. The card on Needs you says in plain words what you would lose; the folder and the

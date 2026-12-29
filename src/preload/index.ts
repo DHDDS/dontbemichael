@@ -1334,9 +1334,14 @@ const api = {
   // ─── Business dictionary (docs/designs/office-ontology.md) ─────────────────
   /** Approved items, drafts waiting for the owner, and history. */
   ontologyGet: (): Promise<OntologyView | null> => ipcRenderer.invoke('ontology:get'),
-  /** The owner's decision on a draft: approve (with any edits), reject, or merge into an approved term. */
-  ontologyDecide: (draftId: string, action: 'approve' | 'reject' | 'merge', fields?: Record<string, unknown>, into?: string): Promise<{ ok: boolean; error?: string }> =>
-    ipcRenderer.invoke('ontology:decide', draftId, action, fields, into),
+  /** The owner's decision on a draft: approve (with any edits, and retiring the old rules still ticked), reject, or merge into an approved term. */
+  ontologyDecide: (draftId: string, action: 'approve' | 'reject' | 'merge', fields?: Record<string, unknown>, into?: string, replaces?: Array<{ id: string; version: number }>): Promise<{ ok: boolean; error?: string; retired?: number; undo?: string }> =>
+    ipcRenderer.invoke('ontology:decide', draftId, action, fields, into, replaces),
+  /** Old rules with a newer one: retire these drafts (each with its old rule's version as read), keep those. */
+  ontologyCleanup: (retire: Array<{ id: string; version: number }>, keep: string[]): Promise<{ ok: boolean; error?: string; retired?: number; kept?: number; left?: string[]; undo?: string }> =>
+    ipcRenderer.invoke('ontology:cleanup', retire, keep),
+  /** Take one of those decisions back; refused once anything it changed has moved on. */
+  ontologyUndo: (undo: string): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('ontology:undo', undo),
   /** The owner adds an item in the dictionary: approved at once. */
   ontologyAdd: (kind: 'term' | 'relation' | 'rule', fields: Record<string, unknown>): Promise<{ ok: boolean; id?: string; error?: string }> => ipcRenderer.invoke('ontology:add', kind, fields),
   /** The owner edits or renames an approved item. */

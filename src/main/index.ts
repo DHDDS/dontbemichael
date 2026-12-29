@@ -578,6 +578,7 @@ const decisionWords = describeDecisions({
   people: () => personDesk.held(),
   allowed: (id) => personDesk.allowedFor(id),
   words: () => ontology.view()?.drafts ?? [],
+  rules: () => ontology.view()?.approved ?? [],
   cards: () => hive.boardCards() ?? [],
   missions: () => readConfig().missions ?? [],
   org: () => officePeople.get(),
@@ -8027,7 +8028,10 @@ ipcMain.handle('foundations:snooze', (_evt, id: unknown) => foundations.snooze(i
 // The business dictionary (office-ontology.md): the ontology card and the
 // dictionary's own tab. Only the owner's decisions change the approved items.
 ipcMain.handle('ontology:get', () => ontology.view());
-ipcMain.handle('ontology:decide', (evt, draftId: unknown, action: unknown, fields: unknown, into: unknown) => !fromAppPage(evt) ? { ok: false, error: 'invalid' } : ontology.decide(draftId, action, (fields && typeof fields === 'object' ? fields : undefined) as never, into));
+ipcMain.handle('ontology:decide', (evt, draftId: unknown, action: unknown, fields: unknown, into: unknown, replaces: unknown) => !fromAppPage(evt) ? { ok: false, error: 'invalid' } : ontology.decide(draftId, action, (fields && typeof fields === 'object' ? fields : undefined) as never, into, replaces));
+// Old rules a newer one replaces, all on one card, and taking the last such decision back (dictionary-replace-rules.md).
+ipcMain.handle('ontology:cleanup', (evt, retire: unknown, keep: unknown) => !fromAppPage(evt) ? { ok: false, error: 'invalid' } : ontology.cleanup(retire, keep));
+ipcMain.handle('ontology:undo', (evt, id: unknown) => !fromAppPage(evt) ? { ok: false, error: 'invalid' } : ontology.undo(id));
 ipcMain.handle('ontology:add', (evt, kind: unknown, fields: unknown) => !fromAppPage(evt) ? { ok: false, error: 'invalid' } : ontology.ownerAdd(kind, (fields && typeof fields === 'object' ? fields : {}) as never));
 ipcMain.handle('ontology:edit', (evt, id: unknown, fields: unknown) => !fromAppPage(evt) ? { ok: false, error: 'invalid' } : ontology.ownerEdit(id, (fields && typeof fields === 'object' ? fields : {}) as never));
 ipcMain.handle('ontology:retire', (evt, id: unknown) => !fromAppPage(evt) ? { ok: false, error: 'invalid' } : ontology.ownerRetire(id));

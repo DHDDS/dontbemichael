@@ -273,6 +273,8 @@ interface State {
    *  decide can say what was chosen and close. */
   ontologyDecided: Record<string, OntologyDecision>;
   noteOntologyDecision: (id: string, d: OntologyDecision) => void;
+  /** One was taken back: its drafts wait on the owner again. */
+  forgetOntologyDecision: (undo: string) => void;
   closeDictionary: () => void;
   /** The dictionary word whose meaning shows beside it (WordPop), and which
    *  mark on the page asked, so only that one looks pressed. */
@@ -1120,6 +1122,7 @@ export const useStore = create<State>((set, get) => ({
   ontologyDecided: {},
   // "Decided elsewhere" never takes the place of what was really chosen.
   noteOntologyDecision: (id, d) => set((s) => (d.how === 'elsewhere' && s.ontologyDecided[id] ? {} : { ontologyDecided: { ...s.ontologyDecided, [id]: d } })),
+  forgetOntologyDecision: (undo) => set((s) => ({ ontologyDecided: Object.fromEntries(Object.entries(s.ontologyDecided).filter(([, d]) => d.undo !== undo)) })),
   // From a card's Task detail the tab would open behind that dialog, so it closes.
   openDictionary: (id, waiting) => set((s) => ({
     dictionaryOpen: true, floorView: 'dictionary', taskDetailId: null, wordPop: null,

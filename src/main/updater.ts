@@ -328,7 +328,9 @@ async function runCheck(): Promise<{ ok: boolean; error?: string }> {
       CHECK_TIMEOUT_MS,
       'update check'
     );
-    if (!result || !isNewerRelease(result.updateInfo.version, app.getVersion())) {
+    // isUpdateAvailable is false for a newer release this computer is too old
+    // for (minimumSystemVersion, tools/release-assets.cjs): nothing to offer.
+    if (!result || result.isUpdateAvailable === false || !isNewerRelease(result.updateInfo.version, app.getVersion())) {
       emit({ state: 'not-available' });
       // An rc build asks the native updater for prereleases, and GitHubProvider
       // then only takes releases in the SAME channel ('rc'), so the clean

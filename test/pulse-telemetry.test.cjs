@@ -25,7 +25,7 @@ if (!process.env.PULSE_UNDER_ELECTRON) {
     // whatever fails, so it is taken out of the child's environment.
     const env = { ...process.env, ELECTRON_RUN_AS_NODE: '1', PULSE_UNDER_ELECTRON: '1' };
     delete env.NODE_TEST_CONTEXT;
-    const r = spawnSync(bin, ['--test', __filename], { env, encoding: 'utf8', timeout: 300_000 });
+    const r = spawnSync(bin, ['--test', '--test-reporter=tap', __filename], { env, encoding: 'utf8', timeout: 300_000 });
     assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
     assert.match(r.stdout, /# fail 0/, 'the nested run reported its own results');
   });

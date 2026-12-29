@@ -23,7 +23,7 @@ if (!process.env.WA_SEEN_UNDER_ELECTRON) {
   test('the WhatsApp seen record in harness.db (run under Electron\'s Node)', { skip: ok ? false : 'no Electron binary' }, () => {
     const env = { ...process.env, ELECTRON_RUN_AS_NODE: '1', WA_SEEN_UNDER_ELECTRON: '1' };
     delete env.NODE_TEST_CONTEXT;
-    const r = spawnSync(bin, ['--test', __filename], { env, encoding: 'utf8', timeout: 300_000 });
+    const r = spawnSync(bin, ['--test', '--test-reporter=tap', __filename], { env, encoding: 'utf8', timeout: 300_000 });
     assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
   });
   return;

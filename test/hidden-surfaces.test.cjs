@@ -145,8 +145,8 @@ test('voice is gone everywhere', () => {
   assert.doesNotMatch(settings, /'Voice'/);
   const main = read('src/main/index.ts');
   assert.doesNotMatch(main, /ipcMain\.handle\('(realtime|freeflow):/);
-  assert.match(main, /ses\.setPermissionRequestHandler\(\(_wc, permission, callback\) => \{\s*callback\(permission !== 'media'\);/);
-  assert.match(main, /ses\.setPermissionCheckHandler\(\(_wc, permission\) => permission !== 'media'\);/);
+  assert.match(main, /ses\.setPermissionRequestHandler\(\(_wc, permission, callback\) => \{\s*callback\(!CAPTURES\.has\(permission\)\);/);
+  assert.match(main, /ses\.setPermissionCheckHandler\(\(_wc, permission\) => !CAPTURES\.has\(permission\)\);/);
   assert.doesNotMatch(read('src/preload/index.ts'), /realtime|freeflow/i);
 });
 

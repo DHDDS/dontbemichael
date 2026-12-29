@@ -89,7 +89,7 @@ test('a release without this platform\'s update file means no update, not an err
   const src = fs.readFileSync(path.resolve(__dirname, '../src/main/updater.ts'), 'utf8');
   assert.match(src, /if \(isMissingChannelFile\(err\)\) \{[\s\S]*?emit\(\{ state: 'not-available' \}\);[\s\S]*?return;/);
   assert.match(src, /const downloadUrl = pickDownloadAsset\(rel\.assets\);\n\s+if \(tag && downloadUrl && isNewerRelease\(tag, app\.getVersion\(\)\)\)/);
-  assert.match(src, /if \(!result \|\| !isNewerRelease\(result\.updateInfo\.version, app\.getVersion\(\)\)\)/);
+  assert.match(src, /if \(!result \|\| result\.isUpdateAvailable === false \|\| !isNewerRelease\(result\.updateInfo\.version, app\.getVersion\(\)\)\)/);
 });
 
 test('prerelease order follows semver for every suffix the release tools accept', () => {

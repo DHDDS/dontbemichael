@@ -21,8 +21,9 @@ test('main opens the Mac system Dictation for the app page only, and the app nev
   assert.ok(handler, 'the dictation handler exists');
   assert.match(handler[1], /process\.platform !== 'darwin' \|\| !fromAppPage\(evt\)\) return false;/);
   assert.match(handler[1], /Menu\.sendActionToFirstResponder\('startDictation:'\)/);
-  assert.match(main, /callback\(permission !== 'media'\)/, 'the media gate stays closed');
-  assert.match(main, /setPermissionCheckHandler\(\(_wc, permission\) => permission !== 'media'\)/);
+  assert.match(main, /const CAPTURES = new Set<string>\(\['media', 'display-capture'\]\);/);
+  assert.match(main, /callback\(!CAPTURES\.has\(permission\)\)/, 'the media gate stays closed');
+  assert.match(main, /setPermissionCheckHandler\(\(_wc, permission\) => !CAPTURES\.has\(permission\)\)/);
   assert.match(read('src/preload/index.ts'), /startDictation: \(\): Promise<boolean> => ipcRenderer\.invoke\('dictation:start'\)/);
 });
 

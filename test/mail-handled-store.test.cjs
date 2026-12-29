@@ -23,7 +23,7 @@ if (!process.env.MAIL_HANDLED_UNDER_ELECTRON) {
     const env = { ...process.env, ELECTRON_RUN_AS_NODE: '1', MAIL_HANDLED_UNDER_ELECTRON: '1' };
     // Without this the inner run reports to this one and its failures are hidden.
     delete env.NODE_TEST_CONTEXT;
-    const r = spawnSync(bin, ['--test', __filename], { env, encoding: 'utf8', timeout: 300_000 });
+    const r = spawnSync(bin, ['--test', '--test-reporter=tap', __filename], { env, encoding: 'utf8', timeout: 300_000 });
     assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
   });
   return;

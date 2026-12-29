@@ -34,7 +34,11 @@ export interface DoorServerDeps {
   keepPort: (port: number) => void;
   log: (e: Record<string, unknown>) => void;
 }
-interface Line { conn: Conn; key: string; personId: string | null; wake: () => void }
+interface Line {
+  conn: Conn; key: string; personId: string | null; wake: () => void;
+  /** The stream it hears changes on, once it watches. */
+  watching?: Duplex;
+}
 
 export class DoorServer {
   private server: Http2SecureServer | null = null;
@@ -47,6 +51,7 @@ export class DoorServer {
   private sockets = new Set<NetSocket>();
   private starting: Promise<boolean> | null = null;
   private stopped = false;
+  private closing: Promise<void> | null = null;
   constructor(private readonly deps: DoorServerDeps) {}
 
   /** The office's id: what a computer checks it is talking to. */
@@ -61,6 +66,8 @@ export class DoorServer {
     return (this.starting ??= this.start().catch((e) => { console.error('[door] open', e); return false; }).finally(() => { this.starting = null; }));
   }
   private async start(): Promise<boolean> {
+    // The last one still has its port.
+    if (this.closing) await this.closing;
     const key = await this.deps.secret();
     if (!key) return false;
     const me = identity(key);
@@ -81,17 +88,36 @@ export class DoorServer {
     this.deps.log({ kind: 'door-open' });
     return true;
   }
-  async close(): Promise<void> {
+  close(): Promise<void> {
     this.stopped = true;
     const server = this.server;
+    if (!server) return this.closing ?? Promise.resolve();
     this.server = null;
     this.finder?.close();
     this.finder = null;
-    for (const c of this.sockets) c.destroy();
-    for (const l of [...this.lines]) this.hangUp(l);
-    if (server) { await new Promise<void>((r) => server.close(() => r())); this.deps.log({ kind: 'door-closed' }); }
+    return (this.closing = (async () => {
+      const done = new Promise<void>((r) => server.close(() => r()));
+      // Often it closes because the last person was signed out: they hear it.
+      await Promise.all([...this.lines].map((l) => this.endLine(l)));
+      for (const c of this.sockets) c.destroy();
+      await done;
+      this.deps.log({ kind: 'door-closed' });
+    })().finally(() => { this.closing = null; }));
   }
   private hangUp(l: Line): void { this.lines.delete(l); l.conn.destroy(); l.wake(); }
+  /** Hangs up, and first says so to someone who may not be here any more:
+   *  their app then clears its screen instead of waiting for the office. */
+  private async endLine(l: Line): Promise<void> {
+    let out = false;
+    try { out = !!l.personId && this.deps.desk.personOf(l.key)?.id !== l.personId; } catch { /* can't be read now: only closed */ }
+    // Nothing more is taken from it from here on.
+    this.lines.delete(l);
+    if (out && l.watching) {
+      const st = l.watching;
+      await within((async () => { await writeHead(st, { ok: false, why: 'unknown' }); st.end(); await new Promise<void>((r) => { l.conn.once('close', () => r()); }); })(), 1000).catch(() => undefined);
+    }
+    this.hangUp(l);
+  }
 
   /** Who may be here changed: whoever may not is cut off now. */
   recheck(): void {
@@ -99,7 +125,7 @@ export class DoorServer {
       if (!l.personId) continue;
       let now: string | null = null;
       try { now = this.deps.desk.personOf(l.key)?.id ?? null; } catch { /* can't be read now: closed */ }
-      if (now !== l.personId) this.hangUp(l); else l.wake();
+      if (now !== l.personId) void this.endLine(l); else l.wake();
     }
   }
   /** Something they see may have changed. */
@@ -170,12 +196,13 @@ export class DoorServer {
     // Their app came back: the line it had is gone. Not before it asks, so a
     // connection it gave up on never ends the one it uses.
     for (const l of [...this.lines]) if (l !== line && l.personId === line.personId) this.hangUp(l);
+    line.watching = send;
     const sent = new Map<OfficePart, string>();
     let last = 0;
     while (this.lines.has(line)) {
       const woken = new Promise<void>((r) => onWake(r));
       const me = this.deps.desk.personOf(line.key);
-      if (me?.id !== line.personId) break;
+      if (me?.id !== line.personId) { void this.endLine(line); return; }
       const view: OfficeView | null = this.deps.desk.view(me.id);
       if (!view) break;
       const parts: Partial<OfficeView> = {};
@@ -193,7 +220,8 @@ export class DoorServer {
       }
       await Promise.race([woken, sleep(LOOK_MS)]);
     }
-    this.hangUp(line);
+    // Being told goodbye: endLine hangs up.
+    if (this.lines.has(line)) this.hangUp(line);
   }
 
   /** Answers "is my office here?" from an app that knows the office's id, and

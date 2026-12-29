@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { OfficeCard, OfficeView } from '@shared/officeDoor';
+import { fieldLabel } from '@/components/fieldText';
 import { Empty, Face, Words, card, hint, plainButton, useWhen } from './parts';
 
 /** The task cards of the areas this person runs or can view, by where they stand. */
@@ -21,7 +22,7 @@ export function WorkPane({ view }: { view: OfficeView }) {
           const shown = g.id === 'done' && !all ? g.cards.slice(0, DONE_SHOWN) : g.cards;
           return (
             <section key={g.id} aria-label={t(`staff.status.${g.id}`)}>
-              <h2 style={{ margin: '0 0 8px', fontFamily: 'var(--cth-font-ui)', fontSize: 13, lineHeight: '18px', fontWeight: 600, color: 'var(--cth-ink-2)' }}>{t(`staff.status.${g.id}`)} <span style={{ color: 'var(--cth-ink-3)', fontWeight: 400 }}>{g.cards.length}</span></h2>
+              <h2 style={{ margin: '0 0 8px', ...fieldLabel, fontFamily: 'var(--cth-font-ui)', color: 'var(--cth-ink-2)' }}>{t(`staff.status.${g.id}`)} <span style={{ color: 'var(--cth-ink-3)', fontWeight: 400 }}>{g.cards.length}</span></h2>
               <div style={{ ...card, overflow: 'clip' }}>{shown.map((c, i) => <Card key={c.id} card={c} view={view} first={!i} />)}</div>
               {shown.length < g.cards.length && <button type="button" className="cth-link" onClick={() => setAll(true)} style={{ ...plainButton, ...hint, marginTop: 8, textDecoration: 'underline' }}>{t('staff.showAll', { count: g.cards.length })}</button>}
             </section>

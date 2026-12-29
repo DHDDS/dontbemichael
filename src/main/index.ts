@@ -279,7 +279,9 @@ const isDev = !!process.env.ELECTRON_RENDERER_URL;
 // The name in the menu bar (and About / Hide / Quit) is the app's name. Pin the
 // data folder FIRST: Electron derives userData from the app name, so renaming
 // without the pin would open on an empty folder, as if freshly installed.
-app.setPath('userData', !app.isPackaged && process.env.DBM_DEV_USER_DATA ? process.env.DBM_DEV_USER_DATA : join(app.getPath('appData'), APP_DATA_DIR));
+app.setPath('userData', join(app.getPath('appData'), APP_DATA_DIR));
+// Development only: a second copy on one computer, to play an employee's.
+if (!app.isPackaged && process.env.DBM_DEV_USER_DATA) app.setPath('userData', process.env.DBM_DEV_USER_DATA);
 app.setName(APP_NAME);
 
 // Started from inside a Claude Code session (a dev run): that session's own

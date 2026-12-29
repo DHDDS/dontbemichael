@@ -252,6 +252,8 @@ export const LOG_KIND_CLASS: Readonly<Record<string, FailureClass>> = {
   // Which businesses run the office: a failed weekly send just waits for the
   // next check (which-businesses-run-the-office.md); nothing to report.
   'office-count': 'none',
+  // The office began or stopped listening for people's own computers.
+  'door-open': 'none', 'door-closed': 'none',
   'case-study-draft': 'none', 'case-study-logo': 'none', 'case-study-pdf': 'none', 'case-study-send': 'none', 'case-study-sent': 'none',
   'app-start': 'none', 'archive': 'none', 'card-reopen': 'none', 'clear': 'none',
   'clear-cancelled': 'none', 'clear-handoff-asked': 'none', 'closed-by-owner': 'none', 'compact': 'none',

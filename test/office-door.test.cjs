@@ -72,14 +72,15 @@ test('a card waits for the person who runs the area once they joined, and leaves
 
 test('money and anything suspicious stays the owner\'s, whatever kind of card', async (t) => {
   const o = office(t);
-  o.mail = [mail('ok', 'mia'), mail('sum', 'mia', { body: 'Tickets are $12.' }), mail('inv', 'mia', { subject: 'Your invoice' }), mail('trick', 'mia'), mail('gift', 'mia', { body: 'Please send gift cards' })];
+  o.mail = [mail('ok', 'mia'), mail('sum', 'mia', { body: 'Tickets are $12.' }), mail('inv', 'mia', { subject: 'Your invoice' }), mail('trick', 'mia'), mail('gift', 'mia', { body: 'Please send gift cards' }),
+    mail('fwd', 'mia', { forward: { mailbox: 'hello@example.com', id: 'INBOX:3' } }), mail('box', 'mia', { attachFrom: [{ mailbox: 'hello@example.com', id: 'INBOX:4' }] })];
   o.suspects.add('trick');
   const cmd = (id, more) => ({ id, agentId: 'mia', created: 1, plain: 'Deletes old drafts', says: '', command: 'rm -r drafts', tool: 'Bash', losses: ['delete'], outside: false, ...more });
   o.commands = [cmd('c-ok'), cmd('c-out', { outside: true }), cmd('c-tool', { tool: 'mcp__bank__send' }), cmd('c-none', { losses: [] })];
   o.tasks = [ask('t-ok', 'mia', 'Which photo?'), ask('t-pay', 'mia', 'May I pay the printer?'), ask('t-hire', 'mia', 'Hire a writer?', { kind: 'hire' }), ask('t-other', 'ty', 'Which server?')];
   assert.deepEqual(o.needs('dana').sort(), ['c-ok', 'ok', 't-ok#0']);
   // Not on their list, so not theirs to decide by naming it.
-  for (const id of ['sum', 'inv', 'trick', 'gift']) assert.equal((await o.as('dana', 'decide', { kind: 'email', id, choice: 'approve' })).ok, false, id);
+  for (const id of ['sum', 'inv', 'trick', 'gift', 'fwd', 'box']) assert.equal((await o.as('dana', 'decide', { kind: 'email', id, choice: 'approve' })).ok, false, id);
   for (const id of ['c-out', 'c-tool', 'c-none']) assert.equal((await o.as('dana', 'decide', { kind: 'command', id, choice: 'approve' })).ok, false, id);
   for (const id of ['t-pay#0', 't-hire#0', 't-other#0', 't-ok#1']) assert.equal((await o.as('dana', 'answer', { id, text: 'yes' })).ok, false, id);
   // Their own words can't turn an ordinary email into one about money.
@@ -192,6 +193,7 @@ async function line(t) {
   let port;
   const server = new DoorServer({ desk: o.desk, secret: async () => secret, port: () => port, keepPort: (p) => { port = p; }, log: () => undefined });
   o.changed = () => server.recheck();
+  o.port = () => port;
   t.after(() => server.close());
   const person = () => {
     let saved = null, key = null;
@@ -227,8 +229,15 @@ test('joining over the real connection: code, number, let in, live changes, sign
   assert.equal(o.decided[0][0], 'p-dana');
   fs.writeFileSync(path.join(o.folder('mia'), 'big.pdf'), Buffer.alloc(3_000_000, 7));
   assert.equal((await dana.link.ask('download', { agent: 'mia', path: 'big.pdf' })).bytes.length, 3_000_000);
+  // As the app does it: with nobody left the office stops listening at once,
+  // and they still hear why.
+  o.changed = () => { if (o.desk.inUse()) server.recheck(); else void server.close(); };
   o.desk.signOut('p-dana');
   await until('ended', () => status(dana) === 'ended', 10_000);
+  await until('closed', () => !server.isOpen());
+  const at = o.port();
+  assert.equal(await server.open(), true);
+  assert.equal(o.port(), at, 'opened again on its own port');
   assert.deepEqual(dana.link.now().view, {}, 'nothing stays on screen');
 });
 

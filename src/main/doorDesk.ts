@@ -13,7 +13,7 @@
  *  - Everything refused is refused the same way, whatever the reason.
  */
 import { createHash, randomBytes } from 'node:crypto';
-import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, realpathSync } from 'node:fs';
+import { closeSync, constants, fstatSync, lstatSync, mkdirSync, readFileSync, readSync, readdirSync, realpathSync } from 'node:fs';
 import { basename, extname, isAbsolute, join, relative, sep } from 'node:path';
 import { privateRoot } from '../shared/agentPrivatePaths';
 import { closestFolders } from '../shared/areaCheck';
@@ -32,6 +32,7 @@ import { suspectOf } from '../shared/suspect';
 import type { PersonTurn } from '../shared/personAsk';
 import type { DeskAgent } from './areaDesk';
 import { writeFileAtomic } from './atomicFile';
+import { openNoFollow } from './noFollow';
 import { FILE_MAX, checkNumber, newCode, writeInvite } from './doorWire';
 
 const DOOR_FILE = 'door.json';
@@ -233,8 +234,10 @@ export class DoorDesk {
     for (const p of this.deps.mail()) {
       const files = p.files?.items.map((f) => f.name) ?? [];
       const people = (p.people ?? []).flatMap((x) => [x.name, x.line ?? '']);
-      const says = [p.subject, p.body, p.to, p.cc, ...files, ...people];
-      add(p.agentId, aboutMoney(...says) || looksSuspicious(...says) || this.deps.suspectMail(p), () => mailNeed(p, files));
+      const says = [p.subject, p.body, p.to, p.cc, ...files, ...people, ...(p.promises ?? [])];
+      // An email it passes on, or files it takes from the mailbox, hold words
+      // nobody here has read.
+      add(p.agentId, !!p.forward || !!p.attachFrom?.length || aboutMoney(...says) || looksSuspicious(...says) || this.deps.suspectMail(p), () => mailNeed(p, files));
     }
     for (const h of this.deps.github()) {
       const input = JSON.stringify(h.input);
@@ -374,7 +377,7 @@ export class DoorDesk {
   private readFile(path: string, max: number): Buffer | null {
     let fd: number | null = null;
     try {
-      fd = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+      fd = openNoFollow(path, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
       const s = fstatSync(fd);
       if (!s.isFile() || s.size > max) return null;
       const bytes = Buffer.alloc(s.size);
@@ -466,7 +469,7 @@ function mailNeed(p: MailProposal, files: string[]): OfficeNeed {
   return {
     id: p.id, kind: chat ? 'whatsapp' : 'email', agent: p.agentId, at: p.createdAt, about: line(p.subject, 200),
     to: isGroup(p) ? (p.people ?? []).map((x) => `${x.name} <${x.email}>${x.line ? `: ${x.line}` : ''}`) : [p.contact?.name ? `${p.contact.name} (${p.contact.phone ?? p.to})` : p.to],
-    ...(p.cc ? { cc: p.cc } : {}), body: p.approved?.body ?? p.body, facts: chat ? [] : [p.mailbox], ...(files.length ? { files } : {}), choices: ['approve', 'changes', 'decline']
+    ...(p.cc ? { cc: p.cc } : {}), body: p.approved?.body ?? p.body, facts: chat ? [] : [p.mailbox, ...(p.promises ?? []).map((x) => `Promises: ${line(x, 300)}`)], ...(files.length ? { files } : {}), choices: ['approve', 'changes', 'decline']
   };
 }
 function calendarNeed(h: HeldCalendarChange): OfficeNeed {

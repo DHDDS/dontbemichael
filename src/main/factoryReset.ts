@@ -142,7 +142,10 @@ export const APP_DATA_KEPT = [
   'config.json', 'hero.json', 'model-catalog.json', 'skill-catalog.json', 'last-run-version', 'updater.log',
   // Automatic failure reports and its one old file (failureReport.ts): fixed
   // fields about this install, no office data, and reports still owed.
-  'failures.jsonl', 'failures.1.jsonl'
+  'failures.jsonl', 'failures.1.jsonl',
+  // Which office on another computer this one is a window into (staffApp.ts).
+  // Such a computer has no office of its own to reset; leaving it is its way out.
+  'staff-office.json'
 ] as const;
 
 /** Is this folder an office the app made, and not the owner's home folder or a

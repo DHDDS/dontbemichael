@@ -9,7 +9,7 @@ import { PersonAvatar } from '@/scene/office/props';
 /** Small pieces the employee's window shares (StaffApp.tsx). */
 
 /** A word the department is read from, since only its id comes over. */
-const DEPT_WORD: Record<OfficeDepartment, string> = { 'front-desk': 'front desk', support: 'support', sales: 'sales', finance: 'finance', marketing: 'marketing', people: 'HR', it: 'IT', operations: 'supply', team: '' };
+const DEPT_WORD: Record<OfficeDepartment, string> = { 'front-desk': 'front desk', support: 'support', sales: 'sales', finance: 'finance', marketing: 'marketing', people: 'HR', it: 'IT', operations: 'supply', contracts: 'contracts', team: '' };
 export function Face({ agent, size }: { agent: Pick<OfficeAgent, 'id' | 'name' | 'character' | 'dept'>; size: number }) {
   return <PersonAvatar size={size} who={{ id: agent.id, name: agent.name, sourceCard: 'none', character: agent.character, description: DEPT_WORD[agent.dept as OfficeDepartment] ?? '' }} />;
 }

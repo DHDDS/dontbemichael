@@ -23,6 +23,8 @@ function Need({ need: n, view, here }: { need: OfficeNeed; view: OfficeView; her
   const when = useWhen();
   const agent = view.agents.find((a) => a.id === n.agent) ?? { id: n.agent, name: n.agent };
   const [body, setBody] = useState(n.body ?? '');
+  // An email's first fact is the mailbox it leaves from, shown as From.
+  const facts = (n.facts ?? []).slice(n.kind === 'email' ? 1 : 0);
   const [note, setNote] = useState('');
   const [noting, setNoting] = useState(false);
   const [picked, setPicked] = useState<number | null>(null);
@@ -55,7 +57,7 @@ function Need({ need: n, view, here }: { need: OfficeNeed; view: OfficeView; her
           {n.about && <Row name={t(n.kind === 'email' ? 'staff.subject' : n.kind === 'question' ? 'staff.card' : 'staff.about')}>{n.about}</Row>}
         </dl>
       )}
-      {n.kind !== 'email' && !!n.facts?.length && <ul style={{ margin: 0, paddingInlineStart: 18, fontSize: 13, lineHeight: '20px', color: 'var(--cth-ink-2)' }}>{n.facts.map((f) => <li key={f} dir="auto" style={{ overflowWrap: 'anywhere' }}>{f}</li>)}</ul>}
+      {!!facts.length && <ul style={{ margin: 0, paddingInlineStart: 18, fontSize: 13, lineHeight: '20px', color: 'var(--cth-ink-2)' }}>{facts.map((f) => <li key={f} dir="auto" style={{ overflowWrap: 'anywhere' }}>{f}</li>)}</ul>}
       {n.body !== undefined && <textarea className="cth-input" dir="auto" aria-label={t('staff.message')} value={body} disabled={off} onChange={(e) => setBody(e.target.value)} rows={Math.min(14, Math.max(4, body.split('\n').length + Math.ceil(body.length / 90)))} style={box} />}
       {!!n.files?.length && (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>

@@ -1,7 +1,7 @@
 # An office for several people
 
-Status: plan (2026-12-24, revised 2026-12-28). The first piece of step 1 is built and hidden in
-releases (see step 1). The owner's direction so far is below;
+Status: built up to people joining on the office's own network (2026-12-28), and hidden in releases. Joining from outside
+the office is not built (see step 2). The owner's direction so far is below;
 the open decisions are near the end.
 
 The ask (owner, 2026-12-24): the app is made for one person who installs, runs and manages it. Explore how it could
@@ -498,7 +498,7 @@ A curious employee has been played against it once: [Trying to break it](#trying
 
 ## How it works across computers
 
-Nothing in this section is built, except where it says "today". The examples use Priya, who runs marketing, and Sam, who
+Built 2026-12-28 for the office's own network. Connecting from home is not. The examples use Priya, who runs marketing, and Sam, who
 runs finance.
 
 ```
@@ -525,13 +525,15 @@ passwords.
 
 1. The owner adds Priya, gives her the marketing area, and the app makes an invite code.
 2. She installs the same app, chooses **Join an office** and pastes the code.
-3. The owner confirms her on their own screen. From then on her app opens straight into marketing.
+3. A card on the owner's Needs you shows a six digit number, and her screen shows the same one. If they match, the owner
+   chooses **Let in**. From then on her app opens straight into marketing.
 
-To end it, the owner removes the person and their access stops.
+The code works once, for a day. Each person has one computer: a new one signs out the old one. To end it, the owner chooses
+**Sign out** in Settings, People, or removes the person. Her app then clears its screen.
 
 ### What the app window is
 
-It is a small window with about five screens: the message box, my cards, approvals, files and my agents. It only shows the
+It is a small window with four screens: Michael (the message box), Needs you, Work and Files, with her agents beside them. It only shows the
 office; the office computer runs it. This is not screen sharing: each person has their own window.
 
 | | Office computer | Priya's laptop |
@@ -560,7 +562,9 @@ Her app opens one private, encrypted connection and keeps it open while she work
 expires. Her app makes its own secret key, which never leaves her laptop. Once the owner confirms her, the office
 computer remembers her key, so no password is needed.
 
-**Finding each other.**
+**Finding each other.** On the same network her app remembers the office's address, and asks the network when that changes.
+Only an app that knows the office gets an answer. The office listens only while someone has joined or is invited.
+From home is step 3 of the order below.
 
 ```
  Same network:   Priya's app ◄──────────────────► Office computer
@@ -684,7 +688,8 @@ behavior.
 
 1. **A short test of the connection** between two computers on different networks. **Done 2026-12-28:** it works, see
    [The connection test](#the-connection-test).
-2. **The same office network:** pairing, the window, and a check on every request.
+2. **The same office network:** pairing, the window, and a check on every request. **Built 2026-12-28,** see
+   [The window and joining](#the-window-and-joining).
 3. **From outside the office**, after the security review below.
 
 This is the largest piece of the work. About 280 calls link the app's screens to its engine, and part of the engine is in
@@ -704,6 +709,7 @@ Ways to connect from outside the office:
 | Cloudflare Tunnel with Access | Free up to 50 people. Can sign people in with an emailed code | Hard to set up; probably needs a web address of their own | Read once: [plans](https://www.cloudflare.com/plans/zero-trust-services/), [codes](https://developers.cloudflare.com/cloudflare-one/integrations/identity-providers/one-time-pin/) |
 | Built into the app, encrypted end to end (for example iroh) | Free shared relays for testing only. Paid ones from $19 a month for all customers together, or our own ([pricing](https://www.iroh.computer/pricing), read once) | Easiest: just the invite code | Tested 2026-12-28 with iroh, see below |
 
+The iroh row needs care: it opens a port on the router by itself (see [The window and joining](#the-window-and-joining)).
 The built in connection is the one to try first, and Tailscale is the fallback. If we use a relay for real work, someone
 has to run or pay for it. It would be the one part that isn't on the customer's computers.
 
@@ -732,7 +738,7 @@ using iroh (`@number0/iroh` 2.0.0).
 - **On the office's own network without internet** it works when the employee's app remembers the office's address. With only
   the code it can't find it. This was tried between two programs on one Mac.
 
-**What it means for the build.**
+**What it means for the build** (written before the router finding below).
 
 1. Use the built in connection. Tailscale stays the fallback.
 2. The free relay moves about 45 KB a second and its makers offer it for testing only. Messages and cards are fine on it,
@@ -741,11 +747,51 @@ using iroh (`@number0/iroh` 2.0.0).
 4. Retries can leave extra connections open, so the office keeps one for each person and closes the rest.
 5. It adds 12 to 19 MB to the app.
 
-**Not explained:** the office logged 20 refused connections in the second round marked "authentication failed". Every real
-connection worked. Find the cause before release. **Not tried:** a home or hotel network, a sleeping laptop, an Intel Mac, a
+**Probably explained since:** the office logged 20 refused connections in the second round marked "authentication failed".
+iroh also opened a second, public address and moved connections to it by itself, where the office didn't expect them. **Not tried:** a home or hotel network, a sleeping laptop, an Intel Mac, a
 packaged and signed app, or the owner's confirmation step.
 
-**Security bar for this step.** Exposed agent servers were attacked in 2026:
+### The window and joining
+
+Built 2026-12-28. Hidden in releases like the rest of People.
+
+**The connection.** TLS 1.3 from the app's own runtime, with nothing added to the app. Each computer has one key and is known
+by it alone. The employee's app checks the office's key before it sends anything, the invite code included.
+
+The owner had agreed to iroh, but building with it showed that it asks the network's router to open a port to the internet as
+soon as it starts. The version for our runtime (2.0.0) has no switch to turn that off. During a test it did so on a real
+router; nothing was reachable behind it and it lapsed with the test. An office must not do that unasked, so iroh is out for the
+office network. **Joining from outside needs a new choice:** iroh with that turned off, another relay, or Tailscale.
+
+**Whose card is it.** Once a person has joined, cards from their agents (emails, WhatsApp, calendar, website, commands and
+questions) wait for them. The owner sees one line, such as "3 waiting for Priya, Marketing", and can open them and answer
+instead. These stay the owner's:
+
+- anything about money, or that looks suspicious
+- an email that passes on another email or takes files from the mailbox, since nobody has read what is inside
+- hiring, job changes, company answers and settings of a repository
+- a command outside the agent's own limits
+- standing "always" approvals
+- everything in an area whose person hasn't joined
+
+**People who can only view** read cards and files and may ask Michael questions. They can't approve, answer, download or give
+work.
+
+**Tried:** the real app twice on one Mac, as owner and as employee, from the invite to the sign out. Coming back after a break takes about a second, a
+sign out shows in under a second. Refused: a stranger, a wrong or used code, another office's key, a caller who says
+nothing, another area's files, links and paths out of a folder, someone removed, and oversized requests.
+
+**Not tried:** two real computers, Windows, an Intel Mac, a sleeping laptop, or the packaged and signed app.
+
+**Limits.**
+
+- The money check reads the words on the card, not what is inside an attached file.
+- A laptop that is off when its person is signed out only learns of it if the office is listening when it returns. It
+  can do nothing in the meantime.
+- From the window a person can't yet attach a file, set a schedule or connect a tool.
+- Their app has to be updated by them, and an office and an app too far apart say so.
+
+**Security bar for joining from outside.** Exposed agent servers were attacked in 2026:
 
 - Paperclip had a top severity flaw where a self registered account could run commands on the host
   ([SecurityWeek](https://www.securityweek.com/critical-paperclip-flaw-allowed-admin-access-code-execution/)), and it is
@@ -774,14 +820,19 @@ someone asks.
 | Every agent can read every card on the board | An agent in someone's area reads only what that person may see | Agents in other people's areas | Nothing |
 | Agents can write in the shared office folder and read most of the computer | Only their own folders, and what they were given | Every agent, in every office | An agent may say it can't open a folder it used to |
 | Anyone's work can go to the admin agent | Only the owner's | Shared agents | "Ask the owner" |
-| Every card waits for the owner | A card waits for the person whose area it is in, else the owner | Michael, the app | The owner's board gets shorter; a line says who has what |
-| Emails, posts and campaigns need the owner | They need the area's person. The owner can step in | Every agent | "Approved by Priya, marketing" |
+| Every card waits for the owner | A card waits for the person whose area it is in once they have joined, else the owner. **Built 2026-12-28** | Michael, the app | The owner's board gets shorter; a line says who has what |
+| Emails, posts and campaigns need the owner | They need the area's person. The owner can step in. Money and anything suspicious stay the owner's. **Built 2026-12-28** | Every agent | "Approved by Priya, marketing" |
+| Only the owner answers an agent's question | The area's person does. Michael gets the answer with their name, and it counts only for that area's work. **Built 2026-12-28** | Michael, every agent | The person's name on the answer |
+| Only people who run an area can write to Michael | People who can only view may ask him questions, not give work. **Built 2026-12-28** | Michael | An answer, or that they can't give work |
 | Only the owner connects tools and sets schedules | The person does too, inside their area. Hiring still needs the owner | The app | The same screens, showing one area |
 | "The owner said so" outranks every source | The owner still does. A person's word counts only in their area | Every agent | The person's name on a decision |
 
 ## Decisions for the owner
 
-Settled: no cards by email, full control of each function, no special screens for any role, one Michael and one team with no copies of either, and Can
+Settled 2026-12-28: a joined person's cards go to them alone, with one line for the owner; people who can only view may ask
+Michael questions; and the owner can read what employees write to Michael, which their window says in one line.
+
+Settled before: no cards by email, full control of each function, no special screens for any role, one Michael and one team with no copies of either, and Can
 view includes reading files.
 
 | # | Decision | I recommend |
@@ -791,8 +842,6 @@ view includes reading files.
 | 3 | Can a person publish and send campaigns alone? | Yes. The owner sees it afterwards |
 | 4 | Do payments always need the owner as well? | Yes |
 | 5 | Do files open inside the app, with downloading as a separate choice? | Yes |
-| 6 | Can someone with only Can view ask questions about what they can view? | Yes. They still can't give work |
-| 7 | Can the owner open and read what employees write to Michael? | Yes, and their window says so in one line |
 
 ## Still unknown
 

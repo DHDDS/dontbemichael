@@ -615,11 +615,11 @@ export function AskMeTab({ onNewAbove }: {
       ) : (<>
       {/* The owner's day (docs/designs/today-calendar.md): never counted, first above the feed, outside the lock. */}
       <TodayCard hidden={boardHidden} mail={proposals} holds={calendarHeld} locked={!!askLock} onWaiting={openWaiting} />
-      <OthersLine others={door.others} refresh={refreshNeedsYou} />
       <SilentEngineCards />
       <UpdateCard update={update} later={updateLater} />
       <CaseStudyCard waiting={caseStudyWaiting} />
       <CliUpdateCard status={cliUpdate} later={cliUpdateLater} />
+      <OthersLine others={door.others} refresh={refreshNeedsYou} />
       {/* While the office opens or closes, the asks below can be read but not
           answered (owner, 2026-11-19): a reply then reaches a team that is not
           there to act on it. The cards above stay usable, since signing Claude

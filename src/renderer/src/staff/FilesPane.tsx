@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { OfficeFile, OfficeFileView, OfficeView } from '@shared/officeDoor';
 import { PixelButton } from '@/components/PixelButton';
+import { fieldLabel } from '@/components/fieldText';
 import { Empty, Face, Words, card, hint, problem, useWhen } from './parts';
 
 /** Each agent's own folder: open a file here, or save a copy where this
@@ -17,7 +18,7 @@ export function FilesPane({ view, here, agent, setAgent }: { view: OfficeView; h
           const team = view.agents.filter((a) => a.areaId === area.id);
           return (
             <div key={area.id} style={{ marginBottom: 16 }}>
-              <h2 dir="auto" style={{ margin: '4px 10px 4px', fontFamily: 'var(--cth-font-ui)', fontSize: 12.5, lineHeight: '18px', fontWeight: 600, color: 'var(--cth-ink-3)', overflowWrap: 'anywhere' }}>{area.runs ? area.name : t('staff.viewOnly', { area: area.name })}</h2>
+              <h2 dir="auto" style={{ margin: '4px 10px 4px', ...fieldLabel, fontFamily: 'var(--cth-font-ui)', color: 'var(--cth-ink-3)', overflowWrap: 'anywhere' }}>{area.runs ? area.name : t('staff.viewOnly', { area: area.name })}</h2>
               {team.map((a) => (
                 <button key={a.id} type="button" className="cth-staff-tab" aria-current={a.id === now.id || undefined} onClick={() => setAgent(a.id)} style={{ height: 'auto', minHeight: 44 }}>
                   <Face agent={a} size={28} />

@@ -6,7 +6,7 @@
 
 - **Hire Contracts & Compliance.** It explains an agreement before you sign, keeps your terms, privacy and refund policies true to what you do, and warns you before a license, permit or insurance runs out. It is not a lawyer, and says so.
 - **A new dictionary rule replaces the old one.** One press approves the new rule and retires the rules it takes the place of, with Undo.
-- **More of your computer is closed to the team.** The Desktop and the rest of your home folder are closed to every team member. Attach a file to give it to them.
+- **More of your computer is closed to the team.** The Desktop and the rest of your home folder are closed to every team member. Attach a file to give it to them. On Windows, commands a team member runs are not held by this yet.
 - **Word files show tracked changes and comments.** You and the team see what was added, removed and commented, and by whom.
 - **A Claude error is never taken for an answer.** It could be saved as a team member's job description while Claude was busy or your plan had reached its limit.
 - **The Mac app needs macOS 13 or later.** An older Mac keeps 0.7.5.

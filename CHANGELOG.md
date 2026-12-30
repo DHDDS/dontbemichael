@@ -16,7 +16,7 @@ Don't Be Michael keeps its own version line, starting at 0.0.1.
 
 ### Changed
 - **A new dictionary rule replaces the old one.** Its card shows the approved rules it takes the place of, already ticked, and one press approves the new rule and retires those. Old rules a newer one already replaces come to you once, on one card. Undo stays for ten seconds, and the team always gets every rule you approved.
-- **More of your computer is closed to the team.** Downloads, the Desktop and the rest of your home folder are closed to every team member, Michael included. They keep their own folders, folders you named and your company knowledge. Attach a file to give it to them. A team member can also no longer write in a teammate's folder or send a message as Michael.
+- **More of your computer is closed to the team.** Downloads, the Desktop and the rest of your home folder are closed to every team member, Michael included. They keep their own folders, folders you named and your company knowledge. Attach a file to give it to them. A team member can also no longer write in a teammate's folder or send a message as Michael. On Windows this holds for the tools that open files, not yet for the commands a team member runs.
 - **The Mac app needs macOS 13 or later.** The app moved to a current version of Electron, which gets security fixes again. An older Mac is not offered this update.
 
 ### Fixed

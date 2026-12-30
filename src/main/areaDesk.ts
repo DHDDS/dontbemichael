@@ -45,7 +45,8 @@ const AT_ONCE = 2;
  *  for one agent, however he threads it. */
 const REWORD_WINDOW_MS = 60 * 60_000;
 
-interface SentFile { path: string; size: number; mtimeMs: number }
+/** `mark` is what it held when it was put before the owner. */
+interface SentFile { path: string; mark: string | null }
 interface HeldRow { key: string; at: number; msg: HiveMessage; to: string[]; personId: string; because: HeldBecause; hidden: string | null; note: string | null; file?: unknown; files: SentFile[]; closed?: boolean }
 interface WaitingRow { key: string; msg: HiveMessage; to: string[]; personId: string; file?: unknown; firstAt: number; tries: number; nextAt: number }
 /** `to` and `act` say which agents share a job; `files` are the marks of what an
@@ -106,6 +107,11 @@ function fileMark(p: string): string | null {
     const s = lstatSync(p);
     return s.isFile() && s.size <= MARK_MAX ? createHash('sha256').update(readFileSync(p)).digest('hex') : null;
   } catch { return null; }
+}
+/** The same for a file the owner is asked about. One too big to read through
+ *  goes by when it was last touched, which no program can set back. */
+function heldMark(p: string): string | null {
+  try { return fileMark(p) ?? `touched ${lstatSync(p).ctimeMs}`; } catch { return null; }
 }
 const pathsOf = (file: unknown): string[] => (Array.isArray(file) ? file : [file]).filter((p): p is string => typeof p === 'string' && !!p);
 
@@ -312,7 +318,7 @@ export class AreaDesk {
     this.deps.log({ kind: 'area-held', from: msg.from, to: to.join(','), id: msg.id, because });
     if (same?.closed) { this.deps.tell(msg.from, areaWords.refusedFrom(this.names(to)), msg); return; }
     if (same) return;
-    const files = pathsOf(file).flatMap((path): SentFile[] => { try { const s = lstatSync(path); return [{ path, size: s.size, mtimeMs: s.mtimeMs }]; } catch { return [{ path, size: -1, mtimeMs: -1 }]; } });
+    const files = pathsOf(file).map((path): SentFile => ({ path, mark: heldMark(path) }));
     const next = [...rows, { key: sha(msg.id, personId), at: this.now(), msg, to, personId, because, hidden, note, ...(file === undefined ? {} : { file }), files }];
     const open = next.filter((r) => !r.closed);
     const dropped = open.slice(0, Math.max(0, open.length - HELD_OPEN_MAX));
@@ -350,9 +356,7 @@ export class AreaDesk {
       return { ok: true };
     }
     if (!to.length) return { ok: false, why: 'gone' };
-    for (const f of r.files) {
-      try { const s = lstatSync(f.path); if (s.size !== f.size || s.mtimeMs !== f.mtimeMs) return { ok: false, why: 'changed' }; } catch { return { ok: false, why: 'changed' }; }
-    }
+    if (r.files.some((f) => !f.mark || heldMark(f.path) !== f.mark)) return { ok: false, why: 'changed' };
     // Off the list first: two presses, or a stop in between, never send twice.
     this.write(HELD_FILE, rows.filter((x) => x !== r));
     try { for (const t of to) this.deps.deliver({ ...r.msg, to: t }, r.file); } catch (e) {

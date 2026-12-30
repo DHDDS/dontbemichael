@@ -566,7 +566,8 @@ moving, and brings you only the decisions that need you.
 - A new dictionary rule replaces the old one with one press. Old rules a newer one already replaces
   come once, on one card, with Undo. Every approved rule always reaches the whole team.
 - The rest of your home folder, such as Downloads and the Desktop, is closed to every team member,
-  Michael included. A member can't write in a teammate's folder or send a message as Michael.
+  Michael included. A member can't write in a teammate's folder or send a message as Michael. On
+  Windows, commands a member runs are not held by this yet.
 - A Claude error is never saved as a job description or taken for an answer, and a job change says when
   Claude can't be reached or your plan is at its limit (#892).
 - A good reply to a plain thank you is no longer held back for a question mark in a signature (#891).

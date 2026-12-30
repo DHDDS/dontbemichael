@@ -13,7 +13,7 @@ import type { HomeWall } from '../shared/folderAccess';
  *  keys (`~/.config`, `~/.docker`, `~/.aws`) or shell startup files, which
  *  often hold them. */
 const PROGRAMS = [
-  '.local/bin', '.local/lib', '.local/pipx', '.local/share/claude', '.local/share/mise', '.local/share/pipx', '.local/share/uv',
+  '.local/bin', '.local/lib', '.local/pipx', '.local/share/claude/versions', '.local/share/mise', '.local/share/pipx', '.local/share/uv',
   '.cache/chroma', '.cache/fontconfig', '.cache/huggingface', '.cache/torch', '.cache/uv',
   '.mempalace/config.json', '.mempalace/locks',
   '.asdf', '.bun', '.cargo/bin', '.deno', '.fnm', '.npm-global', '.nvm', '.pyenv', '.rbenv', '.rustup', '.sdkman', '.volta',

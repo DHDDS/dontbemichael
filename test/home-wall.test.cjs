@@ -80,6 +80,16 @@ test('what stays open never holds something closed: keys, startup files or anyon
   assert.equal(wall.home, home);
 });
 
+// Value: the owner's Claude sign in must stay closed wherever a version of Claude Code keeps it.
+test('Claude\'s programs are open and its sign in is not', posix, (t) => {
+  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'md-home-claude-')));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const put = (p) => { const f = path.join(home, p); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, 'x'); return f; };
+  const open = (f) => W.homeWallFor(undefined, [], home, '').open.some((d) => f === d || f.startsWith(d + path.sep));
+  const [program, ...signIns] = ['.local/share/claude/versions/2.1.0/claude', '.local/share/claude/.credentials.json', '.claude/.credentials.json'].map(put);
+  assert.deepEqual([open(program), ...signIns.map(open)], [true, false, false]);
+});
+
 test('git works in a folder that is part of a bigger repository, but never by opening the business folder or a teammate\'s', posix, (t) => {
   // Value: protects=an IT member's git keeps working, and a member can't read teammates' files out of a shared history; fails_when=the repository above a work folder stays closed, or one holding other people's folders opens; why_new=owner 2026-12-27; seam=repoOf on real folders
   const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'md-home-git-')));

@@ -97,6 +97,24 @@ test('words from an area the person can\'t see wait for the owner; those from on
   assert.match(o.prompts[0], /Sol, Sol work wrote the message/);
 });
 
+// Value: a yes to one file must never send another; size and date can both be set back.
+test('a file swapped for one of the same size and date does not go out on the owner\'s yes', async (t) => {
+  const o = await office(t);
+  const file = path.join(o.folder('hal'), 'policy.pdf');
+  fs.writeFileSync(file, 'open to all');
+  const day = new Date('2026-12-01T10:00:00Z');
+  fs.utimesSync(file, day, day);
+  o.send('hal', { to: 'mia', act: 'inform', subject: 'Policy', body: 'Here it is', file });
+  await o.route();
+  const [h] = o.desk.held();
+  fs.writeFileSync(file, 'Sam: 61,000');
+  fs.utimesSync(file, day, day);
+  assert.deepEqual(o.desk.decide(h.id, true), { ok: false, why: 'changed' });
+  assert.deepEqual(o.handed, []);
+  fs.writeFileSync(file, 'open to all');
+  assert.deepEqual(o.desk.decide(h.id, true), { ok: true }, 'what they agreed to goes, whatever its date');
+});
+
 test('the owner\'s yes sends those words once; a no is remembered', async (t) => {
   const o = await office(t);
   const file = path.join(o.folder('hal'), 'policy.pdf');

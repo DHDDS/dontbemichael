@@ -11,6 +11,7 @@ const fs = require('node:fs');
 const net = require('node:net');
 const path = require('node:path');
 const { randomBytes } = require('node:crypto');
+const { Duplex } = require('node:stream');
 const loadTs = require('./load-ts.cjs');
 const D = loadTs('src/shared/officeDoor.ts');
 const W = loadTs('src/main/doorWire.ts');
@@ -163,9 +164,18 @@ test('strangers can\'t crowd anyone out, near or far', { timeout: 60_000 }, asyn
   await crowd;
   // On the network: many silent callers from one address hold four places at most.
   const quiet = Array.from({ length: 25 }, () => { const s = net.connect(k.o.port(), '127.0.0.1'); s.on('error', () => undefined); return s; });
-  await W.sleep(300);
-  assert.ok(quiet.filter((s) => !s.closed).length <= 4, 'the oldest ones are let go');
+  await k.until('the oldest ones are let go', () => quiet.filter((s) => !s.closed).length <= 4, 3000);
   quiet.forEach((s) => s.destroy());
+});
+
+// Value: the limit counted callers already hung up on, so a burst kept every place.
+test('callers from one place who come at the same moment still hold four places at most', async (t) => {
+  const k = await far(t);
+  k.o.desk.setOutside('p-dana', true);
+  const burst = Array.from({ length: 12 }, () => new Duplex({ read() {}, write(_b, _e, done) { done(); } }));
+  for (const c of burst) k.server.outside(c, 'p-dana');
+  assert.deepEqual(burst.map((c) => c.destroyed), burst.map((_, i) => i < 8), 'the newest four stay');
+  burst.forEach((c) => c.destroy());
 });
 
 test('someone known can\'t hold the office up', { timeout: 60_000 }, async (t) => {

@@ -25,7 +25,8 @@ const mail = (id, agentId, more = {}) => ({ id, agentId, mailbox: 'hello@example
 const joinedAs = (n) => ({ personId: `p-${n}`, key: KEY[n], computer: 'Laptop', since: 1 });
 
 function office(t, joined = ['dana']) {
-  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'md-door-')));
+  // The full name, as the app has it: Windows can give the short one (RUNNER~1).
+  const home = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'md-door-')));
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
   const folder = (id) => { const d = path.join(home, 'work', id); fs.mkdirSync(d, { recursive: true }); return d; };
   const o = { home, folder, org: ORG(), mail: [], github: [], calendar: [], commands: [], tasks: [], suspects: new Set(), decided: [], answered: [], records: [], read: [], money: false, now: 1_000_000_000_000 };

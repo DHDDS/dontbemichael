@@ -189,7 +189,7 @@ export class DoorServer {
     if (this.lately.size > 500) for (const [k, v] of this.lately) if (v[v.length - 1] <= now - RATE_MS) this.lately.delete(k);
     // Full: the one that waited longest goes, so nobody can hold every place.
     // First among those from the same address, then, on the network, among all.
-    const same = [...this.strangers].filter((x) => x.from === c.from);
+    const same = [...this.strangers].filter((x) => x.from === c.from && !x.raw.destroyed);
     if (same.length >= FROM_ONE_MAX) same[0].raw.destroy();
     const near = [...this.strangers].filter((x) => !x.outsideOf && !x.raw.destroyed);
     if (!c.outsideOf && near.length >= STRANGERS_MAX) near[0].raw.destroy();

@@ -30,7 +30,8 @@ const ORG = {
 const OWNER_ONLY = { ...ORG, people: [], areas: ORG.areas.map(({ personId: _p, ...a }) => a) };
 
 async function office(t, { org = ORG, verdict = { ok: true } } = {}) {
-  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'md-area-')));
+  // The full name, as the app has it: Windows can give the short one (RUNNER~1).
+  const home = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'md-area-')));
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
   const hive = new HiveManager(() => home);
   const folder = (id) => { const d = path.join(home, 'work', id); fs.mkdirSync(d, { recursive: true }); return d; };

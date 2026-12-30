@@ -9,13 +9,15 @@
 import { randomBytes } from 'node:crypto';
 import { runHiddenModel, type HiddenModelEngine } from './hiddenModel';
 import { parsePlainWords, plainWordsPrompt } from '../shared/memberAsks';
-import { hiddenFailLog, hiddenFailReason } from '../shared/failureReport';
+import { hiddenFailLog, hiddenFailReason, SERVICE_ERROR, SERVICE_PASSES, textSizeBucket } from '../shared/failureReport';
 
 const MODEL = 'claude-haiku-4-5';
 const TIMEOUT_MS = 20_000;
 const CACHE_MAX = 200;
 
-export type PlainWordsCheck = (ask: { key: string; tool: string; command: string; says: string; name: string }) => Promise<string | null>;
+/** The line, null when there is none, or `later` when only the service was in
+ *  the way (busy, a limit, no network), which is not one of the card's tries. */
+export type PlainWordsCheck = (ask: { key: string; tool: string; command: string; says: string; name: string }) => Promise<string | null | { later: true }>;
 
 export function plainWordsCheck(deps: { cwd: () => string; command: () => string; modelEngine?: () => HiddenModelEngine; env?: () => Record<string, string> | undefined; log?: (e: Record<string, unknown>) => void }): PlainWordsCheck {
   // One check per distinct ask: the same command asked again reads the same.
@@ -42,8 +44,9 @@ export function plainWordsCheck(deps: { cwd: () => string; command: () => string
       });
       const words = result.ok && result.text ? parsePlainWords(result.text) : null;
       if (!words) {
-        deps.log?.({ kind: 'member-ask-words-unread', reason: result.ok ? 'unreadable' : hiddenFailReason(result), ...hiddenFailLog(result) });
-        return null;
+        const context = { ...hiddenFailLog(result).context, ask: ask.command.trim() ? textSizeBucket(ask.command.length) : 'empty' };
+        deps.log?.({ kind: 'member-ask-words-unread', reason: result.ok ? 'unreadable' : hiddenFailReason(result), context });
+        return result.error === SERVICE_ERROR && SERVICE_PASSES.includes(result.exitCause ?? '') ? { later: true } : null;
       }
       if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value as string);
       cache.set(ask.key, words);

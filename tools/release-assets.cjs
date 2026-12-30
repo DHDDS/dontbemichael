@@ -26,6 +26,11 @@
  * Only Windows and Linux files are ever dropped. `latest-mac.yml` feeds every
  * Mac auto update and is always kept; a `latest*.yml` filter would stop them all.
  *
+ * latest-mac.yml also says which Macs the app still runs on: Electron 44 and
+ * later need macOS 13, and an older Mac that took the update could not open the
+ * app again. electron-builder has no option for it, so it is added here; every
+ * version we shipped reads it and stays where it is.
+ *
  * Usage: node tools/release-assets.cjs <artifactsDir> <releaseDir> <notesIn> <notesOut>
  *   env TAG (e.g. v0.1.1 or v0.1.1-rc.1), WINDOWS_RELEASE ("on" to ship Windows on clean tags)
  */
@@ -38,6 +43,14 @@ const WINDOWS = /\.exe$|\.exe\.blockmap$|^latest\.yml$/;
 const LINUX = /-linux-[^/]*\.(AppImage|deb)(\.blockmap)?$|^latest-linux\.yml$/;
 const WINDOWS_BLOCK = /<!-- windows -->[\s\S]*?<!-- \/windows -->\n?/g;
 const LINUX_BLOCK = /<!-- linux -->[\s\S]*?<!-- \/linux -->\n?/g;
+
+/** macOS 13 as electron-updater compares it: by Darwin's number, not macOS's. */
+const OLDEST_MAC = '22.0.0';
+
+/** latest-mac.yml with the oldest Mac this release runs on. */
+function withOldestMac(yml) {
+  return `${String(yml).replace(/^minimumSystemVersion:.*\n?/m, '').replace(/\n*$/, '\n')}minimumSystemVersion: ${OLDEST_MAC}\n`;
+}
 
 /** True when this tag publishes Windows files, given the files that were built. */
 function shipsWindows(names, tag, windowsSwitch) {
@@ -109,10 +122,12 @@ if (require.main === module) {
   const { windows, linux, files } = selectAssets([...byName.keys()], process.env.TAG || '', process.env.WINDOWS_RELEASE || '');
   fs.mkdirSync(out, { recursive: true });
   for (const f of files) fs.copyFileSync(byName.get(f), path.join(out, f));
+  const macFeed = path.join(out, 'latest-mac.yml');
+  if (fs.existsSync(macFeed)) fs.writeFileSync(macFeed, withOldestMac(fs.readFileSync(macFeed, 'utf8')));
   const sums = all.filter((p) => /SHA256SUMS-.*\.txt$/.test(p)).map((p) => fs.readFileSync(p, 'utf8')).join('\n');
   fs.writeFileSync(path.join(out, 'SHA256SUMS.txt'), filterSums(sums, files));
   fs.writeFileSync(notesOut, releaseNotes(fs.readFileSync(notesIn, 'utf8'), windows, process.env.TAG || '', linux));
   console.log(`Windows ${windows ? 'included' : 'not included'}; Linux ${linux ? 'included' : 'not included'}; publishing ${files.length} files:\n  ${files.join('\n  ')}`);
 }
 
-module.exports = { selectAssets, shipsWindows, shipsLinux, filterSums, releaseNotes, windowsSection, linuxSection };
+module.exports = { withOldestMac, selectAssets, shipsWindows, shipsLinux, filterSums, releaseNotes, windowsSection, linuxSection };

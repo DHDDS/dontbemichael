@@ -11,9 +11,10 @@ import { refreshNeedsYou } from '@/shell/useNeedsYou';
 import { QUESTIONS_PER_PAGE } from './AskAnswerFields';
 import { useKeep } from './unsavedWords';
 import { DeptTag, useMemberDept } from './MemberDept';
+import { OldRuleTicks, OldRulesBlock, UndoLine, isOldRule, oldLabel, undoable, useUndo } from './OldRules';
 import { PlainFields, PlainPreview, plainForm, plainReady, plainSent, type PlainForm } from './plainParts';
 import {
-  DEFINITION_MAX, NAME_MAX, RULE_MAX, SEED_TYPES, cardPage, itemLine, skipAheadPage, relationSentence, shownName, termNamed,
+  DEFINITION_MAX, NAME_MAX, RULE_MAX, SEED_TYPES, UNDO_MS, cardPage, itemLine, skipAheadPage, relationSentence, shownName, termNamed,
   type ApprovedItem, type DraftItem, type OntologyDecision, type OntologyEvidence, type OntologyFields, type OntologyKind, type OntologyView
 } from '@shared/ontology';
 
@@ -63,16 +64,35 @@ export function OntologyCard({ ids, rowKey, taskId, title, q, askedAt, raiserId,
   const loaded = !!ontology;
   const open = (id: string): DraftItem | undefined => ontology?.drafts.find((d) => d.id === id);
   // A candidate no longer among the drafts was decided: here, or elsewhere.
-  const outcome = (id: string): OntologyDecision | null => decided[id] ?? (loaded && !open(id) ? { how: 'elsewhere', name: '' } : null);
+  // One just taken back is on its way to being a draft again.
+  const [back, setBack] = useState<string[]>([]);
+  const outcome = (id: string): OntologyDecision | null => decided[id] ?? (loaded && !open(id) && !back.includes(id) ? { how: 'elsewhere', name: '' } : null);
   const allDone = loaded && ids.every((id) => outcome(id) !== null);
   const known = ids.some((id) => decided[id] && decided[id].how !== 'elsewhere');
+  // Old rules retired or kept can be taken back for a moment; Michael hears after it.
+  const { failed: undoFailed, undo } = useUndo();
+  const until = Math.max(0, ...ids.map((id) => decided[id]?.until ?? 0));
+  const [, setPassed] = useState(0);
+  const canUndo = until > Date.now();
+  useEffect(() => {
+    if (until <= Date.now()) return;
+    const timer = setTimeout(() => setPassed(until), until - Date.now() + 20);
+    return () => clearTimeout(timer);
+  }, [until]);
+  const takeBack = async (token: string): Promise<void> => {
+    const mine = ids.filter((id) => decided[id]?.undo === token);
+    if (await undo(token)) { setBack(mine); refreshNeedsYou(); }
+  };
 
   // Three to decide at a time, as a card's questions (owner, 2026-12-08: a
   // daily list of 15 was a lot to face). A decided item leaves the card at
   // once, since nothing more can be done with it, and the next one takes its
   // place; the count says how many are decided. Next skips ahead and comes
   // back round to the ones skipped.
-  const pending = loaded ? ids.filter((id) => outcome(id) === null && !!open(id)) : [];
+  const waiting = loaded ? ids.filter((id) => outcome(id) === null && !!open(id)) : [];
+  // Old rules with a newer one are one block with one answer, never paged.
+  const old = waiting.filter((id) => isOldRule(open(id), ontology));
+  const pending = waiting.filter((id) => !old.includes(id));
   const [page, setPage] = useState<string[]>([]);
   const held = page.filter((id) => ids.includes(id));
   const shown = cardPage(ids, held, pending, QUESTIONS_PER_PAGE);
@@ -83,13 +103,13 @@ export function OntologyCard({ ids, rowKey, taskId, title, q, askedAt, raiserId,
   }, [shownKey]);
   const later = pending.filter((id) => !shown.includes(id));
   const skipAhead = (): void => setPage(skipAheadPage(ids, shown, pending, QUESTIONS_PER_PAGE));
-  const doneCount = loaded ? ids.length - pending.length : 0;
+  const doneCount = loaded ? ids.length - waiting.length : 0;
 
   const nameOf = (id: string): string => shownName(names.current[id] ?? (decided[id]?.name || t('ontology.card.unnamed')));
   const summary = (): string => ids.map((id) => {
     const o = outcome(id) ?? { how: 'elsewhere' as const, name: '' };
     const name = nameOf(id);
-    return o.how === 'merged' ? t('ontology.card.answer.merged', { name, into: o.into }) : t(`ontology.card.answer.${o.how}`, { name });
+    return o.how === 'merged' ? t('ontology.card.answer.merged', { name, into: o.into }) : `${t(`ontology.card.answer.${o.how}`, { name })}${o.how === 'approved' && o.retired ? `. ${t('ontology.old.retired', { count: o.retired })}` : ''}`;
   }).join('\n');
 
   const send = async (): Promise<void> => {
@@ -106,9 +126,9 @@ export function OntologyCard({ ids, rowKey, taskId, title, q, askedAt, raiserId,
   // nothing says what was chosen (an id that is not a draft, or a decision
   // from before the app was reopened) it waits for the owner's Tell button.
   useEffect(() => {
-    if (allDone && known && !busy && !sent.current && sendState === 'idle') void send();
+    if (allDone && known && !canUndo && !busy && !sent.current && sendState === 'idle') void send();
     // send reads the latest state; only these decide when it runs.
-  }, [allDone, known, busy, sendState]);
+  }, [allDone, known, canUndo, busy, sendState]);
 
   const memberDept = useMemberDept();
   const ago = askedAgo(askedAt, Date.now(), i18n.language, t('askMe.justNow'));
@@ -139,7 +159,12 @@ export function OntologyCard({ ids, rowKey, taskId, title, q, askedAt, raiserId,
             onDecided={refreshNeedsYou} />
         );
       })}
-      {loaded && ids.length > 1 && !allDone && (
+      {loaded && old.length > 0 && <OldRulesBlock drafts={old.map((id) => open(id)!)} view={ontology} onDecided={refreshNeedsYou} />}
+      {canUndo && undoable(ids, decided).filter((d) => (d.until ?? 0) > Date.now()).map((d) => (
+        <UndoLine key={d.undo} failed={undoFailed === d.undo} onUndo={() => void takeBack(d.undo)}
+          words={d.how === 'approved' ? `${t('ontology.old.approved')} ${t('ontology.old.retired', { count: d.retired })}` : d.name} />
+      ))}
+      {loaded && ids.length > 1 && !allDone && (pending.length > 0 || doneCount > 0) && (
         <div data-ontology-pages style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10 }}>
           <span aria-live="polite" style={{ flex: 1, fontSize: 12, color: 'var(--cth-ink-3)' }}>
             {t('ontology.card.progress', { done: doneCount, total: ids.length })}
@@ -151,7 +176,7 @@ export function OntologyCard({ ids, rowKey, taskId, title, q, askedAt, raiserId,
           )}
         </div>
       )}
-      {allDone && (
+      {allDone && !canUndo && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginTop: 10 }}>
           <span role="status" style={{ fontSize: 12, color: 'var(--cth-ink-3)' }}>
             {sendState === 'sending' ? t('askMe.sending') : t('ontology.card.allDone')}
@@ -201,6 +226,10 @@ export function CandidateBlock({ draft, view, memberName, isMichael, onDecided, 
   const note = useStore((s) => s.noteOntologyDecision);
   const target = draft.target ? approved.find((i) => i.id === draft.target) : undefined;
   const terms = approved.filter((i) => i.kind === 'term');
+  // The approved rules this one takes the place of; unticked ones stay.
+  const old = draft.op === 'add' ? approved.filter((i) => draft.replaces?.includes(i.id)) : [];
+  const [off, setOff] = useState<string[]>([]);
+  const goes = old.filter((i) => !off.includes(i.id));
   // "You said this" for the owner's words as you or Michael passed them on; a
   // teammate quoting a message of yours says it cites it, since the quote is in
   // the teammate's words (ship review).
@@ -216,10 +245,10 @@ export function CandidateBlock({ draft, view, memberName, isMichael, onDecided, 
     if (busy) return;
     setBusy(true);
     setError(null);
-    const r = await window.cth.ontologyDecide(draft.id, action, fields, mergeInto).catch(() => null);
+    const r = await window.cth.ontologyDecide(draft.id, action, fields, mergeInto, action === 'approve' && old.length ? goes.map((i) => ({ id: i.id, version: i.version })) : undefined).catch(() => null);
     setBusy(false);
     if (r?.ok) {
-      note(draft.id, { name: draft.name, ...(action === 'merge' ? { how: 'merged' as const, into: shownName(terms.find((x) => x.id === mergeInto)?.name ?? '') } : { how: action === 'approve' ? 'approved' as const : 'rejected' as const }) });
+      note(draft.id, { name: draft.name, ...(action === 'merge' ? { how: 'merged' as const, into: shownName(terms.find((x) => x.id === mergeInto)?.name ?? '') } : { how: action === 'approve' ? 'approved' as const : 'rejected' as const, ...(r.retired && r.undo ? { retired: r.retired, undo: r.undo, until: Date.now() + UNDO_MS } : {}) }) });
       onDecided();
       return;
     }
@@ -232,10 +261,18 @@ export function CandidateBlock({ draft, view, memberName, isMichael, onDecided, 
       <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
         <span style={tag}>{t(`ontology.kind.${draft.kind}`)}</span>
         {draft.op !== 'add' && <span style={tag}>{t(`ontology.card.op.${draft.op}`)}</span>}
+        {old.length > 0 && <span style={tag}>{t('ontology.old.replaces', { count: old.length })}</span>}
         {(ownerSaid || citesOwner) && <span style={{ ...tag, background: 'var(--cth-indigo-soft)', color: 'var(--cth-indigo-text)' }}>{t(ownerSaid ? 'ontology.card.youSaid' : 'ontology.card.citesYou')}</span>}
         {draft.conflict && <span style={{ ...tag, background: 'var(--cth-amber-soft)', color: 'var(--cth-amber-text)' }}>{t('ontology.card.conflict')}</span>}
       </div>
+      {old.length > 0 && !page && <div style={{ ...oldLabel, marginTop: 6, marginBottom: -4 }}>{t('ontology.old.new')}</div>}
       <ItemWords draft={draft} target={target} approved={approved} page={page} />
+      {old.length > 0 && (
+        <div role="group" aria-label={t('ontology.old.note')} style={{ marginTop: 10 }}>
+          <div style={oldLabel}>{t('ontology.old.note')}</div>
+          <OldRuleTicks rules={old} off={off} page={page} disabled={busy || !!result} onToggle={(id) => setOff((x) => (x.includes(id) ? x.filter((y) => y !== id) : [...x, id]))} />
+        </div>
+      )}
       {mode !== 'edit' && draft.op !== 'retire' && <PlainPreview item={draft} />}
       {draft.need && (
         <div style={{ marginTop: page ? 14 : 6, fontSize: page ? 12.5 : 12, lineHeight: page ? '19px' : '17px', color: 'var(--cth-ink-2)' }}>
@@ -272,7 +309,7 @@ export function CandidateBlock({ draft, view, memberName, isMichael, onDecided, 
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: page ? 'auto' : 10, paddingTop: page ? 24 : 0 }}>
         {result ?? <>
         {mode === 'view' && <>
-          <PixelButton variant={page ? 'primary' : 'secondary'} size={page ? 'lg' : 'sm'} disabled={busy} onClick={() => void decide('approve')}>{t('ontology.card.approve')}</PixelButton>
+          <PixelButton variant={page || goes.length ? 'primary' : 'secondary'} size={page ? 'lg' : 'sm'} disabled={busy} onClick={() => void decide('approve')}>{goes.length ? t('ontology.old.approveReplace', { count: goes.length }) : t('ontology.card.approve')}</PixelButton>
           {draft.op !== 'retire' && <PixelButton variant="secondary" size={page ? 'lg' : 'sm'} disabled={busy} onClick={() => { setValues(formFrom(draft)); setMode('edit'); }}>{t('ontology.card.edit')}</PixelButton>}
           {canMerge && <PixelButton variant="secondary" size={page ? 'lg' : 'sm'} disabled={busy} onClick={() => { setInto(match?.id ?? ''); setMode('merge'); }}>{t('ontology.card.mergeInto')}</PixelButton>}
           <PixelButton variant="secondary" size={page ? 'lg' : 'sm'} disabled={busy} onClick={() => { setWhy(''); setMode('reject'); }}>{t('ontology.card.reject')}</PixelButton>

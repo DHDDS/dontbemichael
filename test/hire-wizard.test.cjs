@@ -267,7 +267,7 @@ test('a binding sentence never runs into the owner\'s text', () => {
 test('people on the team are greyed with Clone, and a clone goes to a free person in the same job family', () => {
   // Value: protects=nobody hires a second Dwight, and cloning a teammate's job picks a sensible free person; fails_when=a teammate's tile can be picked, Michael can be cloned, a clone picks someone on the team or outside the family while the family has room, or the wizard opens on a teammate; why_new=owner 2026-10-03; seam=source pin for the tiles
   const H = loadTs('src/shared/hireTemplates.ts');
-  const groups = [['michael', 'pam', 'erin'], ['dwight', 'jim', 'stanley', 'phyllis', 'andy', 'ryan'], ['oscar', 'angela', 'kevin'], ['toby', 'kelly'], ['nick', 'sadiq'], ['creed', 'meredith', 'darryl']];
+  const groups = [['michael', 'pam', 'erin', 'gabe'], ['dwight', 'jim', 'stanley', 'phyllis', 'andy', 'ryan'], ['oscar', 'angela', 'kevin'], ['toby', 'kelly'], ['nick', 'sadiq'], ['creed', 'meredith', 'darryl']];
   const taken = new Set(['michael', 'dwight', 'jim', 'pam', 'kelly', 'toby', 'oscar']);
   assert.equal(H.cloneCharacter('dwight', taken, groups), 'stanley', 'same family, first free');
   assert.equal(H.cloneCharacter('pam', taken, groups), 'erin');

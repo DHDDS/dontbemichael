@@ -22,11 +22,12 @@ export const OFFICE_ROLES = {
   nick: { role: 'IT Engineer', folder: 'IT' },
   creed: { role: 'Quality Control', folder: 'Quality' },
   meredith: { role: 'Supply Chain', folder: 'Supply Chain' },
-  darryl: { role: 'Inventory & Shipping', folder: 'Inventory' }
+  darryl: { role: 'Inventory & Shipping', folder: 'Inventory' },
+  gabe: { role: 'Contracts & Compliance', folder: 'Contracts' }
 } as const;
 
 /** The departments the studio seats people in; `team` is the general pod. */
-export type OfficeDepartment = 'front-desk' | 'support' | 'sales' | 'finance' | 'marketing' | 'people' | 'it' | 'operations' | 'team';
+export type OfficeDepartment = 'front-desk' | 'support' | 'sales' | 'finance' | 'marketing' | 'people' | 'it' | 'operations' | 'contracts' | 'team';
 
 /** The fields a department is read from. */
 export interface DepartmentSource { id: string; character?: string; description?: string; sourceCard?: string }
@@ -41,7 +42,9 @@ const KEYWORDS: [RegExp, OfficeDepartment][] = [
   // "IT" only in capitals: the word "it" in a role line is not a department.
   [/\bIT\b/, 'it'],
   [/\b(engineer|security|developer|devops|systems)/i, 'it'],
-  [/\b(supply|inventory|shipping|logistic|quality|warehouse|procure|purchas)/i, 'operations']
+  [/\b(supply|inventory|shipping|logistic|quality|warehouse|procure|purchas)/i, 'operations'],
+  // Last, so "Sales contracts" stays in Sales.
+  [/\b(contracts?|compliance)\b/i, 'contracts']
 ];
 
 const ROLES = OFFICE_ROLES as Record<string, { role: string }>;

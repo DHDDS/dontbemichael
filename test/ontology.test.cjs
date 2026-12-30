@@ -745,6 +745,10 @@ test('instructions: members propose with a quote and ref and follow the approved
   assert.match(src, /'## Business dictionary'/);
   assert.match(src, /never replace it: the app makes a change card/);
   assert.match(src, /Approved rules guide the work; they block nothing by themselves/);
+  // Owner 2026-12-28: a card sent the owner to Settings to retire four rules one by one.
+  assert.match(src, /never raise a card, or let a team member raise one, that gives the owner steps to do by hand in the Dictionary or Settings/);
+  assert.match(src, /so never ask the owner, on a card or through the manager, to change the dictionary by hand/);
+  assert.match(src, /"op": "retire" with "target": the old rule's full words and "newer": the newer rule's full words/);
   // Delivered beside the foundations, through the same hook.
   const index = read('src/main/index.ts');
   assert.match(index, /dictionary = ontology\.context\(\)/);
@@ -942,4 +946,233 @@ test('a name shows with a capital first letter, and what the team reads keeps it
   const copy = O.renderOntology({ approved: items });
   assert.match(copy, /urgent mail/);
   assert.doesNotMatch(copy, /Urgent mail/);
+});
+
+// ─── A newer rule replaces the old one (dictionary-replace-rules.md) ─────────
+
+const RULE_OLD = 'Every quote we send to a new customer stays open for thirty days from the day it was written, whatever the size of the job';
+const RULE_OLD2 = 'A quote for a new customer names the day it runs out, which is thirty days after the first visit to the place';
+const RULE_NEW = 'Every quote we send to a new customer stays open for fourteen days from the day it was written, whatever the size of the job';
+const RULE_OTHER = 'A crew that finds damage takes a photo of it before any work starts, and sends it to the office on the same day';
+const rule = (text, extra = {}) => ({ op: 'add', kind: 'rule', text, need: 'quoting a job', quote: 'as we told the customer', ref: 'card-1', ...extra });
+const idOf = (w, text) => w.read().approved.find((i) => i.text === text)?.id;
+/** An office with these rules approved by the owner. */
+const ruled = (t, ...texts) => { const o = writer(t); for (const text of texts) assert.ok(o.w.ownerAdd('rule', { text }).ok); return o; };
+/** A new rule waiting on the owner, with the old ones it takes the place of. */
+const proposed = (w, text, replaces) => { twice(w, 'ryan', rule(text, replaces ? { replaces } : {})); return w.read().drafts.find((d) => d.op === 'add' && d.text === text); };
+const rowsOf = (w, ids) => ids.map((id) => ({ id, version: w.read().approved.find((i) => i.id === id).version }));
+const MINUTE = 60_000;
+
+test('a rule is found by its full words, whatever its length; with no single match the closest are named, never "add"', (t) => {
+  // Value: protects=a member can always say which rule it means; fails_when=a rule over 80 letters is refused by its own words, a guess is made between two, or the answer says to add it as new; why_new=18 requests refused in one office (owner, 2026-12-28); seam=none
+  const { w } = ruled(t, RULE_OLD, RULE_OLD2, RULE_OTHER);
+  const change = (target, extra = {}) => w.handle('ryan', { op: 'retire', target, need: 'quoting', quote: 'no longer', ref: 'card-2', ...extra });
+  assert.match(change(RULE_OLD), /Kept as a draft: retire/);
+  assert.match(change(`“${RULE_OLD2.toUpperCase()}.”`), /Kept as a draft: retire/, 'case and marks do not matter');
+  assert.match(change('takes a photo of it before any work'), /Kept as a draft: retire/, 'words only one rule has');
+  assert.equal(w.read().drafts.length, 3);
+  const unsure = change('how long a quote for a new customer stays good');
+  assert.match(unsure, /Nothing saved/);
+  assert.ok(unsure.includes(idOf(w, RULE_OLD)) && unsure.includes(idOf(w, RULE_OLD2)), unsure);
+  for (const answer of [unsure, change('zebra crossing'), w.handle('ryan', { op: 'refine', target: 'zebra', quote: 'q', ref: 'r' })]) assert.doesNotMatch(answer, /"add"/);
+  assert.equal(w.read().drafts.length, 3);
+});
+
+test('a changed rule goes by its new words', (t) => {
+  // Value: protects=cards and answers name the rule as it is now; fails_when=the first 80 letters of the old words stay as its name; why_new=found 2026-12-28; seam=none
+  const { w } = ruled(t, RULE_OLD);
+  twice(w, 'ryan', { op: 'change', target: RULE_OLD, text: 'Quotes are good for fourteen days', need: 'quoting', quote: 'two weeks', ref: 'card-2' });
+  approveAll(w);
+  assert.equal(w.read().approved[0].name, 'Quotes are good for fourteen days');
+});
+
+test('approving a new rule retires the old ones still ticked, in one write; an unticked one stays and is not asked about again', (t) => {
+  // Value: protects=the owner's choice (option B, 2026-12-28); fails_when=an old rule stays in force beside the new one, an unticked one is retired, its history does not say what took its place, or the company foundations lose the rule they check against; why_new=new feature; seam=none
+  const { w } = writer(t);
+  const term1 = w.ownerAdd('term', { name: 'Quote', definition: 'A price we offer for a job' });
+  w.ownerAdd('rule', { text: RULE_OLD, appliesTo: ['Quote'] });
+  w.ownerAdd('rule', { text: RULE_OLD2 });
+  w.ownerAdd('rule', { text: RULE_OTHER });
+  const [a, b] = [idOf(w, RULE_OLD), idOf(w, RULE_OLD2)];
+  const d = proposed(w, RULE_NEW, [RULE_OLD, b]);
+  assert.deepEqual(d.replaces, [a, b]);
+  assert.deepEqual(w.decide(d.id, 'approve', undefined, undefined, rowsOf(w, [idOf(w, RULE_OTHER)])), { ok: false, error: 'invalid' }, 'only one its card shows');
+  assert.equal(w.read().approved.length, 4, 'nothing saved');
+  const r = w.decide(d.id, 'approve', undefined, undefined, rowsOf(w, [a]));
+  assert.equal(r.ok, true);
+  assert.equal(r.retired, 1);
+  const rec = w.read();
+  assert.deepEqual(rec.approved.map((i) => i.text ?? i.name), ['Quote', RULE_OLD2, RULE_OTHER, RULE_NEW]);
+  const now = rec.approved.at(-1);
+  assert.deepEqual(now.appliesTo, [term1.id], 'it applies to what the old one did');
+  assert.equal('replaces' in now, false);
+  assert.deepEqual(rec.history.map((h) => [h.text, h.why, h.replacedBy]), [[RULE_OLD, 'retired', now.id]]);
+  assert.match(w.handle('oscar', { op: 'retire', target: b, newer: now.id, quote: 'q', ref: 'card-5' }), /the owner chose to keep/);
+  assert.match(w.handle('oscar', rule(RULE_OLD, { ref: 'card-6' })), /the owner replaced this rule with/);
+  assert.equal(w.read().drafts.length, 0, 'neither comes back as a question');
+  w.handle('ryan', rule(RULE_OLD, { ref: 'msg-owner' }));
+  assert.equal(w.read().drafts.length, 1, 'the owner\'s own words do bring it back');
+});
+
+test('an old rule changed or retired while its card was open is left alone, and the rest goes through', (t) => {
+  // Value: protects=an entry the owner did not see is never retired; fails_when=a newer version is retired by an older card, or one stale row refuses the whole decision; why_new=new feature; seam=none
+  const { w } = ruled(t, RULE_OLD, RULE_OLD2, RULE_OTHER);
+  const ids = [RULE_OLD, RULE_OLD2, RULE_OTHER].map((x) => idOf(w, x));
+  const d = proposed(w, RULE_NEW, ids);
+  const seen = rowsOf(w, ids);
+  w.ownerEdit(ids[0], { text: 'Quotes for small jobs stay open for thirty days' });
+  w.ownerRetire(ids[1]);
+  assert.equal(w.decide(d.id, 'approve', undefined, undefined, seen).retired, 1);
+  assert.deepEqual(w.read().approved.map((i) => i.text), ['Quotes for small jobs stay open for thirty days', RULE_NEW]);
+});
+
+test('Michael is told which approved rules are like a new one, and his answer ticks them; one that comes too late becomes a cleanup', (t) => {
+  // Value: protects=the old rule is on the card before the owner decides, and a late answer is not lost; fails_when=Michael is not given the rules and their ids, a wrong id is taken without a word, or an answer after the approval is dropped; why_new=new feature; seam=none
+  const { w, told } = ruled(t, RULE_OLD, RULE_OTHER);
+  const a = idOf(w, RULE_OLD);
+  const d = proposed(w, RULE_NEW);
+  const note = told.at(-1).body;
+  assert.ok(note.includes(`${a}: ${RULE_OLD}`), note);
+  assert.match(note, /"replaces"/);
+  assert.match(note, /before you raise the card/i);
+  assert.equal(w.handle('god', { op: 'plain', entries: [{ id: d.id, short: 'Keep a quote open past two weeks', topic: 'money', stance: 'never', replaces: [a] }] }), null);
+  assert.deepEqual(w.read().drafts[0].replaces, [a]);
+  assert.match(w.handle('god', { op: 'plain', entries: [{ id: d.id, replaces: ['nope'] }] }), /"replaces"/);
+  assert.deepEqual(w.read().drafts[0].replaces, [a], 'a wrong one changes nothing');
+  assert.match(w.handle('ryan', { op: 'plain', entries: [{ id: d.id, replaces: [a] }] }), /by the manager only/);
+
+  const late = ruled(t, RULE_OLD, RULE_OTHER);
+  const e = proposed(late.w, RULE_NEW);
+  assert.equal(late.w.decide(e.id, 'approve').ok, true);
+  assert.equal(late.w.handle('god', { op: 'plain', entries: [{ id: e.id, replaces: [idOf(late.w, RULE_OLD)] }] }), null);
+  const [cleanup] = late.w.view().drafts;
+  assert.deepEqual([cleanup.op, cleanup.target, cleanup.newer], ['retire', idOf(late.w, RULE_OLD), idOf(late.w, RULE_NEW)]);
+});
+
+test('old rules with a newer one go to the owner on one card, ten minutes after the last, outside the three a day', (t) => {
+  // Value: protects=one cleanup card for all of them; fails_when=each raises its own card, one waits for a second piece of work, or they use up the day's single cards; why_new=new feature; seam=none
+  const { w, told, advance } = ruled(t, RULE_OLD, RULE_OLD2, RULE_NEW, RULE_OTHER);
+  const n = idOf(w, RULE_NEW);
+  assert.match(w.handle('ryan', { op: 'retire', target: RULE_OLD, need: 'q', quote: 'q', ref: 'card-1' }), /Kept as a draft/, 'without a newer rule it waits as before');
+  assert.match(w.handle('ryan', { op: 'retire', target: RULE_OLD, newer: RULE_NEW }), /Sent to the owner/, 'naming it is enough');
+  assert.equal(w.read().drafts.length, 1, 'the one that waited goes up');
+  advance(6 * MINUTE); w.tick();
+  w.handle('oscar', { op: 'retire', target: RULE_OLD2, newer: n });
+  assert.match(w.handle('oscar', { op: 'retire', target: n, newer: n }), /Nothing saved/);
+  advance(6 * MINUTE); w.tick();
+  const cards = () => told.filter((x) => x.subject === 'Business dictionary: old rules to retire');
+  assert.equal(cards().length, 0, 'not while more may come');
+  assert.equal(w.view().drafts.length, 2, 'the dictionary shows them already');
+  advance(5 * MINUTE); w.tick(); w.tick();
+  assert.equal(cards().length, 1);
+  for (const d of w.read().drafts) assert.ok(cards()[0].body.includes(d.id));
+  assert.match(cards()[0].body, /by hand/, 'and an old card with steps to do is withdrawn');
+  assert.equal(w.read().toldCount ?? 0, 0);
+});
+
+test('the cleanup card retires the ticked, keeps the rest for good, and leaves a rule whose newer one is gone', (t) => {
+  // Value: protects=each old rule ends as the owner chose, once; fails_when=a kept one is asked again, a rule is retired for one that no longer holds, or a second press does something; why_new=new feature; seam=none
+  const { w } = ruled(t, RULE_OLD, RULE_OLD2, RULE_NEW, RULE_OTHER);
+  const ask = (old, by) => w.handle('ryan', { op: 'retire', target: old, newer: by });
+  ask(RULE_OLD, RULE_NEW); ask(RULE_OLD2, RULE_NEW); ask(RULE_OTHER, RULE_NEW);
+  const [a, b, c] = w.read().drafts;
+  const row = (d) => ({ id: d.id, version: w.read().approved.find((i) => i.id === d.target)?.version ?? 1 });
+  const r = w.cleanup([row(a)], [b.id]);
+  assert.deepEqual([r.ok, r.retired, r.kept], [true, 1, 1]);
+  assert.deepEqual(w.read().approved.map((i) => i.text), [RULE_OLD2, RULE_NEW, RULE_OTHER]);
+  assert.equal(w.read().history.at(-1).replacedBy, idOf(w, RULE_NEW));
+  assert.match(ask(RULE_OLD2, RULE_NEW), /the owner chose to keep/);
+  assert.deepEqual(w.cleanup([row(a)], [b.id]), { ok: false, error: 'gone' }, 'a second press');
+  w.ownerRetire(idOf(w, RULE_NEW));
+  assert.deepEqual(w.cleanup([row(c)], []), { ok: false, error: 'gone' });
+  assert.ok(idOf(w, RULE_OTHER), 'it stays');
+  assert.equal(w.read().drafts.length, 0, 'and nothing asks about it');
+  assert.deepEqual(w.cleanup('x', undefined), { ok: false, error: 'gone' });
+});
+
+test('an old rule waiting for one that is itself replaced follows the newest', (t) => {
+  // Value: protects=a chain of rewrites leaves one rule in force; fails_when=retiring the middle one drops the question about the oldest; why_new=new feature; seam=none
+  const { w } = ruled(t, RULE_OLD, RULE_OLD2);
+  w.handle('ryan', { op: 'retire', target: RULE_OLD, newer: RULE_OLD2 });
+  const d = proposed(w, RULE_NEW, [RULE_OLD2]);
+  w.decide(d.id, 'approve', undefined, undefined, rowsOf(w, [idOf(w, RULE_OLD2)]));
+  assert.deepEqual(w.read().drafts.map((x) => [x.target, x.newer]), [[idOf(w, RULE_OLD), idOf(w, RULE_NEW)]]);
+});
+
+test('undo puts back exactly what the last decision changed, and nothing once one of those entries moved on', (t) => {
+  // Value: protects=a wrong press is taken back whole; fails_when=undo leaves the new rule in force, loses the draft, throws away work done since, or overwrites a later edit; why_new=new feature; seam=none
+  const { w } = ruled(t, RULE_OLD, RULE_OLD2, RULE_OTHER);
+  const d = proposed(w, RULE_NEW, [RULE_OLD, RULE_OLD2]);
+  const was = JSON.parse(JSON.stringify(w.read()));
+  const r = w.decide(d.id, 'approve', undefined, undefined, rowsOf(w, [idOf(w, RULE_OLD)]));
+  w.handle('oscar', term('Site visit', 'A first look at the place')); // The office goes on meanwhile.
+  assert.deepEqual(w.undo(r.undo), { ok: true });
+  const now = w.read();
+  assert.deepEqual(now.approved, was.approved);
+  assert.deepEqual(now.history, was.history);
+  assert.deepEqual(now.kept ?? [], []);
+  assert.deepEqual(now.drafts.map((x) => x.name.slice(0, 20)), [RULE_NEW.slice(0, 20), 'Site visit']);
+  assert.deepEqual(w.undo(r.undo), { ok: false, error: 'gone' }, 'once');
+
+  const again = w.decide(d.id, 'approve', undefined, undefined, rowsOf(w, [idOf(w, RULE_OLD)]));
+  w.ownerEdit(idOf(w, RULE_NEW), { text: 'Quotes stay open for two weeks' });
+  assert.deepEqual(w.undo(again.undo), { ok: false, error: 'gone' });
+  assert.equal(idOf(w, RULE_OLD), undefined, 'nothing changed');
+  assert.deepEqual(w.undo('nope'), { ok: false, error: 'gone' });
+
+  w.handle('ryan', { op: 'retire', target: RULE_OLD2, newer: RULE_OTHER });
+  const c = w.read().drafts.find((x) => x.newer);
+  const kept = w.cleanup([], [c.id]);
+  assert.deepEqual(w.undo(kept.undo), { ok: true });
+  assert.deepEqual(w.read().drafts.find((x) => x.id === c.id), c);
+  assert.equal(w.read().kept.some((k) => k.newer === c.newer), false);
+});
+
+test('Michael looks back once over the rules a business already has', (t) => {
+  // Value: protects=offices whose old rules piled up before this get one cleanup; fails_when=it is asked twice, of the whole team, with one rule, or while the owner is still approving; why_new=new feature; seam=none
+  const asks = (o) => o.told.filter((x) => x.subject === 'Business dictionary: rules a newer one replaces');
+  const o = ruled(t, RULE_OLD);
+  o.advance(20 * MINUTE); o.w.tick();
+  assert.equal(asks(o).length, 0, 'one rule has nothing to replace');
+  o.w.ownerAdd('rule', { text: RULE_NEW });
+  o.w.tick();
+  assert.equal(asks(o).length, 0, 'not while the owner is at it');
+  o.advance(20 * MINUTE); o.w.tick(); o.advance(48 * 60 * MINUTE); o.w.tick();
+  assert.equal(asks(o).length, 1);
+  assert.equal(asks(o)[0].to, 'god');
+  for (const x of [RULE_OLD, RULE_NEW]) assert.ok(asks(o)[0].body.includes(`${idOf(o.w, x)}`) && asks(o)[0].body.includes(x));
+});
+
+test('every approved rule reaches every member in full, however long the dictionary; meanings give way first', (t) => {
+  // Value: protects=an approved rule is followed (owner, 2026-12-28: past 4,000 letters nobody was given any); fails_when=a long dictionary hands out a count in place of its rules; why_new=new behavior; seam=none
+  const long = (i) => `Rule number ${i} says that ${'the crew checks the work twice and '.repeat(5)}signs it`;
+  const { w } = writer(t);
+  for (let i = 0; i < 60; i++) w.ownerAdd('rule', { text: long(i) });
+  for (let i = 0; i < 40; i++) w.ownerAdd('term', { name: `Term ${i}`, definition: 'x'.repeat(200) });
+  w.publishNow();
+  const ctx = w.context();
+  for (let i = 0; i < 60; i++) assert.ok(ctx.includes(long(i)), `rule ${i}`);
+  assert.match(ctx, /Term 0, Term 1/);
+  assert.doesNotMatch(ctx, /xxxx/, 'the meanings are in the copy');
+  assert.match(ctx, /get doc1/);
+  // Short on terms: the whole copy, also when the rules alone are past the budget.
+  const { w: few } = writer(t);
+  for (let i = 0; i < 60; i++) few.ownerAdd('rule', { text: long(i) });
+  few.ownerAdd('term', { name: 'Quote', definition: 'A price we offer' });
+  assert.match(few.context(), /\*\*Quote\*\* \(other\)\. A price we offer\./);
+});
+
+test('a restart keeps what replaces what, what the owner kept, and what waits for the cleanup card', (t) => {
+  // Value: protects=a decision or a question is not lost when the app closes; fails_when=the file read drops one of the new fields; why_new=new fields; seam=none
+  const { w, home, advance } = ruled(t, RULE_OLD, RULE_OLD2, RULE_OTHER);
+  const d = proposed(w, RULE_NEW, [RULE_OLD, RULE_OLD2]);
+  w.decide(d.id, 'approve', undefined, undefined, rowsOf(w, [idOf(w, RULE_OLD)]));
+  w.handle('ryan', { op: 'retire', target: RULE_OTHER, newer: RULE_NEW });
+  advance(6 * MINUTE); w.tick();
+  proposed(w, 'A quote names who wrote it', [RULE_NEW]);
+  const before = w.read();
+  assert.ok(before.kept.length && before.cleanup.length && before.cleanupAt && before.tidyAskedAt);
+  const again = new Ontology({ home: () => home, now: () => 0, tell: () => {}, canTell: () => true, members: () => [] });
+  const held = (r) => JSON.parse(JSON.stringify([r.drafts, r.history, r.kept, r.cleanup, r.cleanupAt, r.tidyAskedAt, r.approved.map((i) => i.draft)]));
+  assert.deepEqual(held(again.read()), held(before));
 });

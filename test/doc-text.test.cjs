@@ -18,7 +18,7 @@ const path = require('node:path');
 const { zipSync, strToU8 } = require('fflate');
 const loadTs = require('./load-ts.cjs');
 
-const { extractDocumentText, MAX_PDF_PAGES } = loadTs('src/main/docText.ts');
+const { extractDocumentText, withoutEditNote, MAX_PDF_PAGES } = loadTs('src/main/docText.ts');
 const kg = require('../src/main/kg-core.cjs');
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'doc-text-'));
@@ -162,11 +162,93 @@ test('Word: a tab STOP definition is not mistaken for a tab character', async ()
   assert.equal(r.text, 'No tab here');
 });
 
-test('Word: tracked deletions are not indexed as if they were still there', async () => {
-  const r = await extractDocumentText(docx('tracked.docx', [
-    para(run('Kept'), '<w:del><w:r><w:delText>Deleted words</w:delText></w:r></w:del>')
+const by = (tag, who, inner, n = 1) => `<w:${tag} w:id="${n}" w:author="${who}" w:date="2026-12-01T10:00:00Z">${inner}</w:${tag}>`;
+const cut = (t) => `<w:r><w:delText xml:space="preserve">${t}</w:delText></w:r>`;
+const edited = (what) => `This Word file has ${what}, marked in [brackets] where they were made. Tracked changes are proposals until someone accepts them.`;
+
+test('Word: a tracked change shows what was removed, what was added and who did it', async () => {
+  // Value: protects=an edited contract never reads as if nothing changed (owner, 2026-12-27: "capped at fees paid" changed to "unlimited" read as plain "Liability is unlimited."); fails_when=deleted words vanish, added words read as the original, or the top line is missing; why_new=owner 2026-12-27; seam=real docx parts
+  const src = docx('redline.docx', [
+    para(run('Liability is '), by('del', 'Dana Lee', cut('capped at fees paid')), by('ins', 'Dana Lee', run('unlimited')), run('.')),
+    para(run('Unchanged.'))
+  ]);
+  const r = await extractDocumentText(src);
+  assert.equal(r.text, [
+    edited('2 tracked changes'),
+    'Liability is [deleted by Dana Lee: capped at fees paid][added by Dana Lee: unlimited].',
+    'Unchanged.'
+  ].join('\n\n'));
+  // The knowledge store titles a file by its first line, which must stay the document's own.
+  assert.match(withoutEditNote(r.text), /^Liability is \[deleted/);
+  // In a file tab the marks are plain words too: "[added]" before "(https://...)" must not become a link.
+  assert.match((await extractDocumentText(src, { display: true })).text, /\\\[added by Dana Lee: unlimited\\\]\./);
+});
+
+test('Word: one edit Word saved in pieces is one mark, and an edit across paragraphs is marked in each', async () => {
+  const r = await extractDocumentText(docx('pieces.docx', [
+    para(run('Pay '), by('ins', 'A &amp; B', run('within ')), by('ins', 'A &amp; B', run('90'), 2), by('ins', 'A &amp; B', '<w:r><w:tab/></w:r>' + run('days'), 3)),
+    `<w:p><w:pPr><w:rPr><w:ins w:id="4" w:author="A &amp; B"/></w:rPr></w:pPr>${by('ins', 'A &amp; B', run('New clause.'), 5)}</w:p>`,
+    // Added by one side, struck by the other.
+    para(by('ins', 'A &amp; B', by('del', 'Sam', cut('Late fee 5%'), 7), 6)),
+    para(run('End'))
   ]));
-  assert.equal(r.text, 'Kept');
+  assert.equal(r.text, [
+    edited('3 tracked changes'),
+    'Pay [added by A & B: within 90\tdays]',
+    '[added by A & B: New clause.]',
+    '[added by A & B, then deleted by Sam: Late fee 5%]',
+    'End'
+  ].join('\n\n'));
+});
+
+test('Word: moved text is marked at both ends, and a deleted or added table row is marked in its cells', async () => {
+  const cell = (t) => `<w:tc><w:tcPr/>${para(run(t))}</w:tc>`;
+  const r = await extractDocumentText(docx('moved.docx', [
+    para('<w:moveFromRangeStart w:id="1" w:author="Dana" w:name="move1"/>', by('moveFrom', 'Dana', run('Clause 9'))),
+    para(run('Middle')),
+    para(by('moveTo', 'Dana', run('Clause 9'))),
+    `<w:tbl><w:tblPr/><w:tr><w:trPr/>${cell('Item')}${cell('Price')}</w:tr>`
+      + `<w:tr><w:trPr><w:del w:id="2" w:author="Dana"/></w:trPr>${cell('Setup')}${cell('$100')}</w:tr>`
+      + `<w:tr>${cell('Support')}${cell('$50')}</w:tr></w:tbl>`,
+    para(run('After'))
+  ]));
+  assert.equal(r.text, [
+    edited('4 tracked changes'),
+    '[moved away from here by Dana: Clause 9]',
+    'Middle',
+    '[moved to here by Dana: Clause 9]',
+    '| Item | Price |\n| --- | --- |\n| [deleted by Dana: Setup] | [deleted by Dana: $100] |\n| Support | $50 |',
+    'After'
+  ].join('\n\n'));
+});
+
+test('Word: comments show where they were made, once each, and none is dropped', async () => {
+  const comment = (id, who, ...paras) => `<w:comment w:id="${id}" w:author="${who}" w:date="2026-12-01T10:00:00Z">${paras.join('')}</w:comment>`;
+  const ref = (id) => `<w:r><w:commentReference w:id="${id}"/></w:r>`;
+  const r = await extractDocumentText(docx('comments.docx', [
+    para('<w:commentRangeStart w:id="0"/>', run('Net 60'), '<w:commentRangeEnd w:id="0"/>', ref(0), ref(0), run(' applies.'))
+  ], {
+    'word/comments.xml': `<w:comments ${W}>${comment(0, 'Dana Lee', para(run('We need &lt; 30.')), para(run('Please confirm.')))}${comment(1, 'Sam', para(run('Left with no place')))}</w:comments>`
+  }));
+  assert.equal(r.text, [
+    edited('2 comments'),
+    'Net 60[comment by Dana Lee: We need < 30. Please confirm.] applies.',
+    '[comment by Sam: Left with no place]'
+  ].join('\n\n'));
+});
+
+test('Word: a file nobody edited reads exactly as before, and a style tracked as changed is not taken for the current one', async () => {
+  const r = await extractDocumentText(docx('plain.docx', [
+    `<w:p><w:pPr><w:pPrChange w:id="1" w:author="Dana"><w:pPr><w:pStyle w:val="Heading1"/></w:pPr></w:pPrChange></w:pPr>${run('Body')}</w:p>`
+  ]));
+  assert.equal(r.text, 'Body');
+});
+
+test('old Word formats say when tracked changes cannot be shown', { skip: process.platform !== 'darwin' && 'textutil is on a Mac only' }, async () => {
+  // textutil prints an RTF's deleted words as if they were still there.
+  const rtf = (name, body) => extractDocumentText(write(name, `{\\rtf1\\ansi ${body}\\par}`));
+  assert.match((await rtf('edited.rtf', 'Liability is {\\deleted capped}{\\revised unlimited}.')).text, /^This file has tracked changes that can't be marked here\. Deleted words may read as if they were still there\. Save it as Word \(\.docx\) and read that instead\.\n\nLiability is /);
+  assert.equal((await rtf('clean.rtf', 'Liability is capped.{\\deleted0  Fine.}')).text, 'Liability is capped. Fine.');
 });
 
 test('Word: footnotes and letterhead headers are searchable too, after the body', async () => {

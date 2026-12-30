@@ -80,6 +80,7 @@ const BY_CHARACTER: Record<OfficeCharacterName, readonly string[]> = {
   darryl:   ['forklift parked. break is sacred.', 'the warehouse fridge is cleaner', 'working on a new song at home', 'dream job: a cereal shack', 'Michael asked me for slang again', 'upstairs coffee. fancy.'],
   erin:     ['is there cake? I love when there’s cake', 'I made a new friend at the coffee machine', 'everyone here is basically family', 'Kelly was taken, so I’m Erin', 'today feels like a party day', 'is a vending snack a meal?'],
   nick:     ['it’s Nick. the IT guy. hi.', 'tried turning it off and on?', 'I can see your browser history', 'nobody remembers my name', 'stop clicking the free cruise emails'],
+  gabe:     ['SHUT UP about the sun!', 'corporate has a policy on breaks', 'do you like horror films? like, really?', 'I made a soundscape of this room', 'technically, I report to Florida', 'they call me the Skeleton Man'],
   sadiq:    ['your password isn’t “password”, right?', 'removed another virus. kids game site.', 'I set up security, not spying. mostly.', 'the phishing test results… wow', 'every day is patch day'],
 };
 
@@ -435,6 +436,12 @@ const RUNNING_GAGS: readonly Line[] = [
   bit(['did you restart it?', 'it’s a stapler.', 'did you restart it?'], { a: ['nick'] }),
   bit(['someone clicked a free cruise link.', 'it said I’d won.', 'you didn’t.'], { a: ['sadiq'] }),
   bit(['your password is your cat’s name.', 'how do you know?', 'it’s on a sticky note.'], { a: ['sadiq'], b: ['angela'] }),
+  // Gabe, the liaison from corporate in seasons 6 to 9: the policies, the horror
+  // films, the soundscapes, and the sun.
+  bit(['corporate sent a new policy.', 'did anyone read the last one?', 'I read it to you. twice.'], { a: ['gabe'] }),
+  bit(['want to see a horror film?', 'is it scary?', 'it’s more... unsettling.'], { a: ['gabe'] }),
+  bit(['the sun is a big ball of gas.', 'SHUT UP about the sun!', '...okay.'], { b: ['gabe'], not: ['michael'] }),
+  bit(['who do you work for, exactly?', 'corporate.', 'so nobody here.', 'correct.'], { b: ['gabe'] }),
   bit(['please update your computer.', 'later.', 'that’s what the virus said.'], { a: ['sadiq'] }),
   ['who drank my yogurt?', 'yogurt is a food.', 'not the point.'],
   ['is it Friday yet?', 'Tuesday.', 'ugh.'],

@@ -71,6 +71,8 @@ export interface ApprovedItem extends OntologyItem {
   /** When Michael was last asked to write them, and how often. */
   plainAskedAt?: string;
   plainAsks?: number;
+  /** The draft it was, so what Michael sends about that one still finds it. */
+  draft?: string;
 }
 
 export interface DraftItem extends OntologyItem {
@@ -89,16 +91,28 @@ export interface DraftItem extends OntologyItem {
   quiet?: boolean;
   /** When its sender was asked, once, to look through past work for a second piece. */
   secondAskedAt?: string;
+  /** A new rule: the approved rules it takes the place of, retired with its
+   *  approval unless the owner unticks them (dictionary-replace-rules.md). */
+  replaces?: string[];
+  /** A retirement: the approved rule that takes this one's place. */
+  newer?: string;
 }
 
-/** What the owner chose for a draft; "elsewhere" when only that it is gone is known. */
-export type OntologyDecision = { name: string } & ({ how: 'approved' | 'rejected' | 'elsewhere' } | { how: 'merged'; into: string });
+/** What the owner chose for a draft; "elsewhere" when only that it is gone is
+ *  known. A decision that retired or kept old rules says how many, and can be
+ *  taken back with `undo`, before Michael hears of it at `until`. */
+export type OntologyDecision = { name: string; retired?: number; undo?: string; until?: number }
+  & ({ how: 'approved' | 'rejected' | 'elsewhere' | 'retired' | 'kept' } | { how: 'merged'; into: string });
+/** How long Undo stays on a Needs you card before Michael is told. */
+export const UNDO_MS = 10_000;
 
 export interface PastItem extends OntologyItem {
   approvedAt: string;
   version: number;
   until: string;
   why: 'changed' | 'retired' | 'merged';
+  /** Retired: the rule that took its place. */
+  replacedBy?: string;
 }
 
 export interface RejectedItem {
@@ -139,6 +153,13 @@ export interface OntologyRecord {
   /** Terms the owner asked not to have marked in text (dictionary-screen.md).
    *  The team still uses them; only the underline goes. */
   unmarked?: string[];
+  /** Old and newer rules the owner chose to keep side by side. */
+  kept?: Array<{ old: string; newer: string }>;
+  /** Retirements with a newer rule, gathered for one card, and when the last came. */
+  cleanup?: string[];
+  cleanupAt?: string;
+  /** When Michael was asked, once, which approved rules a newer one replaces. */
+  tidyAskedAt?: string;
 }
 
 /** What the screen and the cards read. `drafts` need the owner; `once` are the
@@ -159,7 +180,8 @@ export const NAME_MAX = 80;
 export const DEFINITION_MAX = 300;
 export const RULE_MAX = 300;
 export const ALIASES_MAX = 8;
-/** Above this the agents' context carries names and the copy's id, not the whole copy. */
+/** Terms and relationships past this ride as names and the copy's id. Rules are
+ *  always handed out in full (owner, 2026-12-28). */
 export const CONTEXT_MAX = 4000;
 
 /** The types a term takes (section 3.2): what the app already knows, so a
@@ -196,6 +218,18 @@ export function termNamed(t: OntologyFields, name: string): boolean {
   if (t.kind !== 'term') return false;
   const k = keyOf(name);
   return !!k && (keyOf(t.name) === k || (t.aliases ?? []).some((a) => keyOf(a) === k));
+}
+
+/** The approved entries most like these words, by the words they share, the
+ *  closest first. Only a way to list them: a person or Michael decides. */
+export function closest<T extends OntologyFields>(items: T[], words: string, max: number): T[] {
+  const split = (s: string): Set<string> => new Set(keyOf(s).split(' ').filter((w) => w.length > 2));
+  const want = split(words);
+  return items.map((i) => {
+    const has = split(`${i.name} ${i.definition ?? ''} ${i.text ?? ''}`);
+    const both = [...want].filter((w) => has.has(w)).length;
+    return { i, score: both / (Math.sqrt(want.size * has.size) || 1) };
+  }).sort((a, b) => b.score - a.score).slice(0, max).filter((x) => x.score > 0).map((x) => x.i);
 }
 
 /** Whether two items say the same thing (an add that repeats the approved one). */
@@ -249,7 +283,8 @@ export function cleanOntology(raw: unknown): OntologyRecord {
     if (f && str(o.id) && str(o.approvedAt)) {
       const plainDraft = cleanPlain(f.kind, o.plainDraft);
       out.approved.push({ ...f, id: o.id, evidence: cleanEvidence(o.evidence), approvedAt: o.approvedAt, version: typeof o.version === 'number' ? o.version : 1,
-        ...(plainDraft ? { plainDraft } : {}), ...(str(o.plainAskedAt) ? { plainAskedAt: o.plainAskedAt } : {}), ...(typeof o.plainAsks === 'number' ? { plainAsks: o.plainAsks } : {}) });
+        ...(plainDraft ? { plainDraft } : {}), ...(str(o.plainAskedAt) ? { plainAskedAt: o.plainAskedAt } : {}), ...(typeof o.plainAsks === 'number' ? { plainAsks: o.plainAsks } : {}),
+        ...(str(o.draft) ? { draft: o.draft } : {}) });
     }
   }
   for (const o of items(r.drafts)) {
@@ -258,13 +293,14 @@ export function cleanOntology(raw: unknown): OntologyRecord {
     if (f && op && str(o.id) && str(o.createdAt)) {
       out.drafts.push({ ...f, id: o.id, op, evidence: cleanEvidence(o.evidence), createdAt: o.createdAt,
         ...(str(o.target) ? { target: o.target } : {}), ...(str(o.toldAt) ? { toldAt: o.toldAt } : {}), ...(o.conflict === true ? { conflict: true } : {}),
-        ...(str(o.need) ? { need: o.need } : {}), ...(o.quiet === true ? { quiet: true } : {}), ...(str(o.secondAskedAt) ? { secondAskedAt: o.secondAskedAt } : {}) });
+        ...(str(o.need) ? { need: o.need } : {}), ...(o.quiet === true ? { quiet: true } : {}), ...(str(o.secondAskedAt) ? { secondAskedAt: o.secondAskedAt } : {}),
+        ...(Array.isArray(o.replaces) ? { replaces: o.replaces.filter(str) } : {}), ...(str(o.newer) ? { newer: o.newer } : {}) });
     }
   }
   for (const o of items(r.history)) {
     const f = cleanFields(o);
     const why = (['changed', 'retired', 'merged'] as const).find((w) => w === o.why);
-    if (f && why && str(o.id) && str(o.approvedAt) && str(o.until)) out.history.push({ ...f, id: o.id, evidence: cleanEvidence(o.evidence), approvedAt: o.approvedAt, version: typeof o.version === 'number' ? o.version : 1, until: o.until, why });
+    if (f && why && str(o.id) && str(o.approvedAt) && str(o.until)) out.history.push({ ...f, id: o.id, evidence: cleanEvidence(o.evidence), approvedAt: o.approvedAt, version: typeof o.version === 'number' ? o.version : 1, until: o.until, why, ...(str(o.replacedBy) ? { replacedBy: o.replacedBy } : {}) });
   }
   for (const o of items(r.rejected)) {
     if (str(o.key) && str(o.name) && str(o.at)) out.rejected.push({ key: o.key, name: o.name, at: o.at, by: Array.isArray(o.by) ? o.by.filter(str) : [], ...(str(o.why) ? { why: o.why } : {}) });
@@ -281,6 +317,10 @@ export function cleanOntology(raw: unknown): OntologyRecord {
   if (str(r.publishedId)) out.publishedId = r.publishedId;
   if (str(r.publishedText)) out.publishedText = r.publishedText;
   if (Array.isArray(r.unmarked)) out.unmarked = r.unmarked.filter(str);
+  if (Array.isArray(r.kept)) out.kept = items(r.kept).flatMap((o) => (str(o.old) && str(o.newer) ? [{ old: o.old, newer: o.newer }] : []));
+  if (Array.isArray(r.cleanup)) out.cleanup = r.cleanup.filter(str);
+  if (str(r.cleanupAt)) out.cleanupAt = r.cleanupAt;
+  if (str(r.tidyAskedAt)) out.tidyAskedAt = r.tidyAskedAt;
   return out;
 }
 
@@ -312,6 +352,8 @@ export function itemLine(f: OntologyFields, terms: Array<OntologyFields & { id: 
   return relationSentence(f, terms);
 }
 
+const ruleLine = (r: OntologyFields): string => `- ${(r.text || r.name).replace(/\.$/, '')}.`;
+
 /** The approved copy agents read: plain Markdown, so every engine can use it
  *  with no new tool. A term a foundation question answers points to it,
  *  never repeating the value. `questionText` names a foundation question. */
@@ -337,31 +379,32 @@ export function renderOntology(rec: Pick<OntologyRecord, 'approved'>, questionTe
   }
   if (rules.length) {
     out.push('', '## Rules');
-    for (const r of rules) out.push(`- ${(r.text || r.name).replace(/\.$/, '')}.`);
+    out.push(...rules.map(ruleLine));
   }
   if (!terms.length && !relations.length && !rules.length) out.push('', 'Nothing approved yet.');
   return out.join('\n');
 }
 
-/** What every agent carries (beside its foundations): the whole copy while it
- *  is short, else the term names and how to read the copy. Null while nothing
- *  is approved. */
+/** What every agent carries (beside its foundations): every approved rule in
+ *  full, always, since a rule nobody was given is not followed (owner,
+ *  2026-12-28); the terms and relationships too while those are short, else the
+ *  term names and how to read the copy. Null while nothing is approved. */
 export function ontologyContext(rec: Pick<OntologyRecord, 'approved' | 'publishedId'> & Partial<Pick<OntologyRecord, 'rejected'>>, questionText?: (id: string) => string | undefined): string | null {
   const turned = rejectedExamples(rec.rejected ?? []);
   if (!rec.approved.length) return turned ? `BUSINESS DICTIONARY. Nothing is approved yet.\n\n${turned}` : null;
   const head = 'BUSINESS DICTIONARY. The owner approved these meanings and rules. Use these words as defined here and follow the rules, above your own notes. When your work shows something missing or wrong, send it to "ontology" (see your instructions); never work from your own version.';
-  const doc = renderOntology(rec, questionText);
   const tail = turned ? `\n\n${turned}` : '';
-  if (head.length + doc.length + tail.length <= CONTEXT_MAX) return `${head}\n\n${doc}${tail}`;
+  const rules = rec.approved.filter((i) => i.kind === 'rule');
+  const meanings = renderOntology({ approved: rec.approved.filter((i) => i.kind !== 'rule') }, questionText);
+  if (head.length + meanings.length + tail.length <= CONTEXT_MAX) return `${head}\n\n${renderOntology(rec, questionText)}${tail}`;
   const names = rec.approved.filter((i) => i.kind === 'term').map((t) => t.name).sort((a, b) => a.localeCompare(b));
-  const rules = rec.approved.filter((i) => i.kind === 'rule').length;
   const relations = rec.approved.filter((i) => i.kind === 'relation').length;
   // The names too stay within the budget; the rest are in the copy (ship review).
   const shown: string[] = [];
   let room = CONTEXT_MAX - head.length - tail.length - 400;
   for (const n of names) { if (n.length + 2 > room) break; shown.push(n); room -= n.length + 2; }
   const more = names.length - shown.length;
-  return `${head}\n\nTerms: ${shown.join(', ')}${more ? `, and ${more} more in the copy` : ''}. Also ${rules} rules and ${relations} relationships.${rec.publishedId ? ` Read the whole copy with get ${rec.publishedId} in company knowledge before work that depends on a term's meaning or a rule.` : ''}${tail}`;
+  return `${head}\n\nTerms: ${shown.join(', ')}${more ? `, and ${more} more in the copy` : ''}.${relations ? ` Also ${relations} relationships.` : ''}${rec.publishedId ? ` What they mean is in the whole copy: read it with get ${rec.publishedId} in company knowledge before work that depends on a term's meaning.` : ''}${rules.length ? `\n\nEvery rule, in full:\n${rules.map(ruleLine).join('\n')}` : ''}${tail}`;
 }
 
 /** The owner's latest turned down items, as examples of what does not belong

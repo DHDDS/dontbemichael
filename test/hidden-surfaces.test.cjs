@@ -145,8 +145,8 @@ test('voice is gone everywhere', () => {
   assert.doesNotMatch(settings, /'Voice'/);
   const main = read('src/main/index.ts');
   assert.doesNotMatch(main, /ipcMain\.handle\('(realtime|freeflow):/);
-  assert.match(main, /ses\.setPermissionRequestHandler\(\(_wc, permission, callback\) => \{\s*callback\(permission !== 'media'\);/);
-  assert.match(main, /ses\.setPermissionCheckHandler\(\(_wc, permission\) => permission !== 'media'\);/);
+  assert.match(main, /ses\.setPermissionRequestHandler\(\(_wc, permission, callback\) => \{\s*callback\(!CAPTURES\.has\(permission\)\);/);
+  assert.match(main, /ses\.setPermissionCheckHandler\(\(_wc, permission\) => !CAPTURES\.has\(permission\)\);/);
   assert.doesNotMatch(read('src/preload/index.ts'), /realtime|freeflow/i);
 });
 
@@ -211,7 +211,7 @@ test('Add Agent groups the characters by their job in the show (owner, 2026-09-2
   // Pete is the Research member's own face and no hire's (owner, third ship D4).
   assert.deepEqual([...grouped].sort(), OFFICE_CAST.map((c) => c.name).filter((n) => n !== 'pete').sort(), 'every hireable character is in exactly one group');
   assert.equal(new Set(grouped).size, grouped.length);
-  assert.deepEqual(CAST_GROUPS[0], { key: 'office', members: ['michael', 'pam', 'erin'] });
+  assert.deepEqual(CAST_GROUPS[0], { key: 'office', members: ['michael', 'pam', 'erin', 'gabe'] });
   assert.deepEqual(CAST_GROUPS[1].members.slice(0, 2), ['dwight', 'jim']);
   assert.ok(CAST_GROUPS.every((g) => g.members.length >= 2), 'no group is a lone tile');
   assert.match(src, /flexWrap: 'wrap', columnGap: 20/, 'groups sit side by side and wrap');

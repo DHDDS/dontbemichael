@@ -12,6 +12,7 @@ export const departments = {
   people:       { l: '#EFE6FC', m: '#D6C5F4', d: '#C1AAEA', acc: '#8A63E0' },
   it:           { l: '#E0E6F7', m: '#BAC5E8', d: '#9DABDA', acc: '#5468C4' },
   operations:   { l: '#D5F3F4', m: '#A9E3E5', d: '#86D2D5', acc: '#169BA3' },
+  contracts:    { l: '#EAF3D3', m: '#CFE3A0', d: '#B5D07C', acc: '#7A9A1F' },
   team:         { l: '#EDEBF6', m: '#D8D5EA', d: '#C4C0DE', acc: '#6C6884' }
 } as const;
 export type DepartmentName = keyof typeof departments;
@@ -19,7 +20,7 @@ export type DepartmentName = keyof typeof departments;
  *  topics, light theme; on dark the family's accent already is). */
 export const departmentInk: Record<DepartmentName, string> = {
   'front-desk': '#C23D66', support: '#2468B8', sales: '#8F5C07', finance: '#157D4D', marketing: '#B4501D',
-  people: '#7043E6', it: '#4356AE', operations: '#0F6E75', team: '#5C5874'
+  people: '#7043E6', it: '#4356AE', operations: '#0F6E75', contracts: '#566E12', team: '#5C5874'
 };
 
 /** The `card` surface in each theme (tokens.css `--cth-card`), for colors code

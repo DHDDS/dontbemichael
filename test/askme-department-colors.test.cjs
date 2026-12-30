@@ -38,7 +38,7 @@ test('each department has the measured wash, light and dark', () => {
   const expected = {
     'front-desk': ['#FFF2F6', '#3B2736'], support: ['#EEF7FF', '#283043'], sales: ['#FFF9E6', '#3B3530'],
     finance: ['#ECFAF4', '#283A3B'], marketing: ['#FFF3EC', '#3B2E30'], people: ['#F7F3FE', '#2F2743'],
-    it: ['#F0F3FB', '#282C43'], operations: ['#EAF9FA', '#283943'], team: ['#F6F5FB', '#2B2743']
+    it: ['#F0F3FB', '#282C43'], operations: ['#EAF9FA', '#283943'], contracts: ['#F5F9E9', '#353A30'], team: ['#F6F5FB', '#2B2743']
   };
   for (const [d, [light, dark]] of Object.entries(expected)) {
     assert.equal(family(d, false).wash, light, `${d} light`);
@@ -52,7 +52,7 @@ test('adding the wash leaves the studio colors as they were', () => {
     const f = family(d, false);
     assert.deepEqual([f.l, f.m, f.d, f.acc], [c.l, c.m, c.d, c.acc], d);
   }
-  const darkL = { 'front-desk': '#7B3D4F', support: '#3D5B7B', sales: '#7B6B3D', finance: '#3D7B5F', marketing: '#7B523D', people: '#533D7B', it: '#3D4C7B', operations: '#3D797B', team: '#463D7B' };
+  const darkL = { 'front-desk': '#7B3D4F', support: '#3D5B7B', sales: '#7B6B3D', finance: '#3D7B5F', marketing: '#7B523D', people: '#533D7B', it: '#3D4C7B', operations: '#3D797B', contracts: '#687B3D', team: '#463D7B' };
   for (const [d, l] of Object.entries(darkL)) assert.equal(family(d, true).l, l, `${d} dark l`);
 });
 

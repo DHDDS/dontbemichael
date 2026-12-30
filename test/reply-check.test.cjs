@@ -139,6 +139,29 @@ test('our own question is dropped before the verdict and counted in the log, and
   assert.equal(calls[1].opts.answerReady('{"parts":[]}'), false, 'their message holds a question');
 });
 
+test('an answer with no parts says why in the report, in fixed words (issue 891)', async () => {
+  // Value: protects=the next report of an empty answer names its cause; fails_when=the log loses the reason, gives the wrong one, or the report drops it; why_new=issue 891 said answer-no-parts and nothing told a question mark in a signature from a message with no text; seam=fake model; no_claim=which one the reported office had
+  const OWN = '{"parts":[{"words":"Which model are you using","part":"Model","wants_reply":true,"state":"no"}]}';
+  const { cleanContext } = loadTs('src/shared/failureReport.ts');
+  for (const [text, answer, noParts] of [
+    ['Thanks!\n\nDana\nQuestions? Call 555 0100', '{"parts":[]}', 'question-mark'],
+    ['', '{"parts":[]}', 'no-text'],
+    ['', OWN, 'no-text'],
+    ['Can you call me?', OWN, 'own-words']
+  ]) {
+    const logs = [];
+    const { c } = checker({ ok: true, text: answer }, { log: (e) => logs.push(e) });
+    await c.check(req({ path: 'card', reply: { text: 'Great. Which model are you using?' }, collected: { messages: [{ from: 'd@example.org', text }] } }));
+    assert.deepEqual(logs[0].context, { reply: 'json', answer: 'one-line', noParts }, text);
+    assert.deepEqual(cleanContext('hidden-call-failed', logs[0].context), { reply: 'json', answer: 'one-line', noParts });
+  }
+  for (const noParts of loadTs('src/shared/replyParts.ts').NO_PARTS_WHY) assert.deepEqual(cleanContext('hidden-call-failed', { noParts }), { noParts }, 'both lists hold the same words');
+  assert.deepEqual(cleanContext('hidden-call-failed', { noParts: 'Questions? Call 555 0100' }), {}, 'never the sender\'s words');
+  const logs = [];
+  await checker({ ok: true, text: 'All answered.' }, { log: (e) => logs.push(e) }).c.check(req({ path: 'card' }));
+  assert.deepEqual(logs[0].context, { reply: 'no-json', answer: 'one-line' }, 'only an answer with no parts has a reason');
+});
+
 test("Michael's answer to the owner: delivered when the check cannot run, and on the third miss", async () => {
   const down = checker({ ok: false, error: 'x' });
   assert.deepEqual(await down.c.check(req({ path: 'owner', channel: 'owner' })), { go: true, unchecked: true });
@@ -182,12 +205,12 @@ test('the check waits for its whole answer, and an unreadable one says how it wa
   assert.equal(ready("I'll check each part of the message against the reply."), false, 'a sentence first is not the answer');
   assert.equal(ready(PASS), true);
   assert.equal(ready(`Here is the check:\n${PASS}`), true, 'words before a whole answer still read');
-  for (const [text, reply] of [['All parts are answered.', 'no-json'], ['Here it is: {"answer":"yes"}', 'prose-first'], ['{"parts":[]}', 'json']]) {
+  for (const [text, reply, noParts] of [['All parts are answered.', 'no-json'], ['Here it is: {"answer":"yes"}', 'prose-first'], ['{"parts":[]}', 'json', 'question-mark']]) {
     const l = [];
     const { c: c2 } = checker({ ok: true, text }, { log: (e) => l.push(e) });
     await c2.check(req({ path: 'card' }));
     assert.equal(l[0].kind, 'reply-check-unread');
-    assert.deepEqual(l[0].context, { reply }, text);
+    assert.deepEqual(l[0].context, { reply, answer: 'one-line', ...(noParts ? { noParts } : {}) }, text);
   }
   const l = [];
   const { c: c3 } = checker({ ok: false, error: 'hidden session timed out' }, { log: (e) => l.push(e) });

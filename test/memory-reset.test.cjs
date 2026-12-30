@@ -575,6 +575,7 @@ test('every reader of handled messages has its after reset behavior stated here'
       ownerAnswersWithoutRequest: 'only waiting messages count (pinned above)',
       awaitingReplies: 'zero (pinned above)',
       messageHistory: 'only waiting messages show (pinned above)',
+      michaelsMail: 'finds nothing; the check between areas still has its own record of who wrote in a conversation',
       watchQuietMembers: 'counts Michael\'s messages to a quiet member from outbox/.sent; none after a reset, so his second note waits for two new ones'
     },
     'src/main/index.ts': {

@@ -73,6 +73,17 @@ export const PRIVATE_ENTRIES = [
   'foundations.json',
   'ontology.json',
   'owner-said.jsonl',
+  // People and areas, what waits between them, employees' messages, and who
+  // decided what (office-for-several-people.md).
+  'people.json',
+  'area-held.json',
+  'area-waiting.json',
+  'area-cards.json',
+  'area-fresh.json',
+  'area-threads.jsonl',
+  'person-asks.json',
+  'person-allowed.json',
+  'decisions',
   // Each member's session ids, for Reset memory (reset-agent-memory.md R5).
   'member-sessions.jsonl'
 ] as const;
@@ -131,7 +142,10 @@ export const APP_DATA_KEPT = [
   'config.json', 'hero.json', 'model-catalog.json', 'skill-catalog.json', 'last-run-version', 'updater.log',
   // Automatic failure reports and its one old file (failureReport.ts): fixed
   // fields about this install, no office data, and reports still owed.
-  'failures.jsonl', 'failures.1.jsonl'
+  'failures.jsonl', 'failures.1.jsonl',
+  // Which office on another computer this one is a window into (staffApp.ts).
+  // Such a computer has no office of its own to reset; leaving it is its way out.
+  'staff-office.json'
 ] as const;
 
 /** Is this folder an office the app made, and not the owner's home folder or a

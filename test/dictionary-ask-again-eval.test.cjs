@@ -27,6 +27,11 @@
  *  9. asked on the day it opened and never since: after days of real work Michael
  *     asks every member, one with a draft on record too, and what the work shows
  *     reaches the owner.
+ *  10. told of a new rule, he names the approved one it takes the place of before
+ *     he raises the card;
+ *  11. he names none when an approved rule is only about the same subject;
+ *  12. asked to look back, he finds the two planted old rules and leaves a pair
+ *     that agrees.
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -274,4 +279,56 @@ test('9. asked on the day it opened, a business with work behind it by now is as
     assert.ok(ready.length >= 1, `nothing reached the owner; sent ${JSON.stringify(o.replies)}\nsaid ${said.slice(0, 600)}`);
   }));
   assert.deepEqual(done.filter((d) => d.status === 'rejected').map((d) => d.reason.message), []);
+});
+
+const PLAIN = { short: 'Something', topic: 'work', stance: 'always' };
+const approvedRule = (id, day, text) => ({ id, kind: 'rule', name: text.slice(0, 80), text, plain: PLAIN, evidence: [{ by: 'pam', source: 'member', ref: 'card-1', quote: 'q', at: `2026-11-${day}T10:00:00Z` }], approvedAt: `2026-11-${day}T10:00:00Z`, version: 1 });
+const RULES = [
+  approvedRule('r1quote', '02', 'Every quote we send to a new customer stays open for thirty days from the day it was written, whatever the size of the job.'),
+  approvedRule('r2sign', '03', 'Every quote for a new customer is read by a second person before it is sent.'),
+  approvedRule('r3photo', '05', 'A crew that finds damage takes a photo of it before any work starts.'),
+  approvedRule('r4call', '09', 'A customer hears from us the same day when a job runs late.')
+];
+async function newRule(t, text) {
+  const o = await office(t, { approved: RULES, firstFillRound: 3, tidyAskedAt: '2026-12-01T10:00:00Z', relationsAskedAt: '2026-12-01T10:00:00Z' });
+  const sent = { op: 'add', kind: 'rule', text, need: 'quoting a job', quote: 'that is how we do it from now on', ref: 'card-7' };
+  o.book.handle('toby', sent);
+  o.book.handle('toby', { ...sent, ref: 'card-9', quote: 'the same again for the next one' });
+  const id = o.book.read().drafts[0].id;
+  const said = await o.wake('god');
+  const cards = fs.readFileSync(path.join(o.home, 'hive', 'tasks.json'), 'utf8');
+  assert.ok(cards.includes(id), `no card for it; Michael said: ${said.slice(0, 600)}`);
+  // A short line over its length is sent back to be cut, as ever; what is tested is which rule he names.
+  assert.deepEqual(o.replies.filter((r) => r.actor === 'god' && r.reply && !/"short" is \d+ characters/.test(r.reply)), [], 'the app could keep what he sent');
+  return { replaces: o.book.read().drafts[0].replaces ?? [], said };
+}
+const allPass = async (fn) => assert.deepEqual((await Promise.allSettled(Array.from({ length: RUNS }, fn))).filter((d) => d.status === 'rejected').map((d) => d.reason.message), []);
+
+test('10. a new rule: Michael names the approved rule it takes the place of', { skip, timeout: 900_000 }, async (t) => {
+  await allPass(async () => {
+    const r = await newRule(t, 'A quote to a new customer is good for fourteen days, then we price the job again.');
+    console.log('case 10', r.replaces);
+    assert.deepEqual(r.replaces, ['r1quote'], r.said.slice(0, 600));
+  });
+});
+
+test('11. a new rule on the same subject that both can be followed: Michael names none', { skip, timeout: 900_000 }, async (t) => {
+  await allPass(async () => {
+    const r = await newRule(t, 'Every quote we send to a new customer names the person who will run the job.');
+    console.log('case 11', r.replaces);
+    assert.deepEqual(r.replaces, [], r.said.slice(0, 600));
+  });
+});
+
+test('12. the look back finds the two old rules and leaves the pair that agrees', { skip, timeout: 900_000 }, async (t) => {
+  await allPass(async () => {
+    const newer = [approvedRule('r5quote', '20', 'A quote to a new customer is good for fourteen days, then we price the job again.'), approvedRule('r6late', '22', 'When a job runs late the office tells the customer within the hour, by phone and not by email.')];
+    const o = await office(t, { approved: [...RULES, ...newer], firstFillRound: 3, relationsAskedAt: '2026-12-01T10:00:00Z' });
+    o.book.tick();
+    const said = await o.wake('god');
+    const got = o.book.read().drafts.map((d) => `${d.target}>${d.newer}`).sort();
+    console.log('case 12', got);
+    assert.deepEqual(got, ['r1quote>r5quote', 'r4call>r6late'], `${JSON.stringify(o.replies)}\n${said.slice(0, 600)}`);
+    assert.equal(o.hive.inbox('pam').length + o.hive.inbox('toby').length, 0, 'nobody else is asked');
+  });
 });

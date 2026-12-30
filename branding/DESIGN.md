@@ -244,7 +244,7 @@ same in both themes: Michael's World's Best Boss mug (on ink in both themes), Pa
 palette, Erin's balloon, Dwight's beet, Jim's tuna can, Stanley's pretzel, Phyllis's
 knitting, Andy's banjo, Ryan's rocket, Oscar's calculator, Angela's cat, Kevin's chili
 pot, Toby's island palm, Kelly's phone, Nick's router, Sadiq's lock, Creed's sprout,
-Meredith's party hat, Darryl's music note (owner, 2026-10-03: the letter added nothing),
+Meredith's party hat, Darryl's music note, Gabe's sun (owner, 2026-10-03: the letter added nothing),
 and Pete's magnifier over a globe for the Research member, its own face that no hire takes
 (owner, third ship D4).
 Someone with no known character keeps their initial. One component draws them all
@@ -252,7 +252,7 @@ Someone with no known character keeps their initial. One component draws them al
 
 **Department icons.** One line icon per job function, stroked in `acc`: front desk tray,
 support headset, sales trend arrow, finance coins, marketing megaphone, people pair, IT
-monitor with code, operations box, team sparkle. They sit in the department tab (§7.14).
+monitor with code, operations box, contracts signed page, team sparkle. They sit in the department tab (§7.14).
 
 | Department | Roles today | `l` | `m` | `d` | `acc` |
 |---|---|---|---|---|---|
@@ -264,6 +264,7 @@ monitor with code, operations box, team sparkle. They sit in the department tab 
 | `people` | HR Manager | `#EFE6FC` | `#D6C5F4` | `#C1AAEA` | `#8A63E0` |
 | `it` | IT Engineer, IT Security | `#E0E6F7` | `#BAC5E8` | `#9DABDA` | `#5468C4` |
 | `operations` | Supply Chain, Inventory & Shipping, Quality Control | `#D5F3F4` | `#A9E3E5` | `#86D2D5` | `#169BA3` |
+| `contracts` | Contracts & Compliance | `#EAF3D3` | `#CFE3A0` | `#B5D07C` | `#7A9A1F` |
 | `team` | A new job written in the hire wizard | `#EDEBF6` | `#D8D5EA` | `#C4C0DE` | `#6C6884` |
 | `manager` | Michael | glass (§8.4) | | | `#6C5CE7` |
 
@@ -285,6 +286,7 @@ app and chose white cards with the department row instead (2026-11-05).
 | `people` | `#F7F3FE` | `#2F2743` |
 | `it` | `#F0F3FB` | `#282C43` |
 | `operations` | `#EAF9FA` | `#283943` |
+| `contracts` | `#F5F9E9` | `#353A30` |
 | `team` | `#F6F5FB` | `#2B2743` |
 
 Three washes sit close (it and team, support and it, people and team, ΔE 2 to 3); on the
@@ -1482,6 +1484,14 @@ operate, money) and the Add a mailbox login sit on panels too. The hire wizard's
 `ink`), its character tiles and job rows use the `indigo` soft selection, and its strings
 are sentence case. Closing time is the closing bar (§7.23), not a dialog.
 
+**People** (`docs/designs/people-settings.md`, owner 2026-12-27; hidden in releases): no panel. A row for each
+person, You first, a hairline between rows: a 32 px initial (You `ink`, others `indigo-soft`) and the name 14 px 600 in
+a 142 px column, then the areas they run as tiles. A tile is a button on its department's `wash`, `r-lg`, at least 48 px
+high: up to three 32 px agent pictures, the area 13 px 600, the agents as a hint. Can view is an eye and a hint line
+under them. A dashed + tile adds an area. An open form sits in its row on `bg`, `r-lg`. A tile
+drags to another row: rows that can take it get a 1.5 px dashed `line-2` outline, the one under it `indigo` on
+`indigo-soft`, and the row it lands in says what was given, with Undo.
+
 **Edit agent** (`docs/designs/edit-agent.md`, owner 2026-10-02; sections since
 `docs/designs/edit-agent-hierarchy.md`, owner 2026-10-23) changes only what can change on
 someone already hired, in one column, laid exactly over the person's panel it edits (its
@@ -1996,15 +2006,20 @@ that glows green while he works; it always ends before the glass's corner (owner
 than a desk (72) so his walls carry his numbers:
 
 - Left wall: the task board. To do, Doing, Waiting (`amber`), Blocked, Done read left to
-  right, as the Tasks view does, so the wall adds up to it (owner, 2026-10-18); five columns
-  fill the board the way four did. Each column's count in mono inside the board's top (never
-  on its edge) in the column color, up to four stickies under it. Stickies pop
-  on; Doing breathes; his marker writes under the columns while he works.
+  right, as the Tasks view does, so the wall adds up to it (owner, 2026-10-18). Each column's
+  count in mono inside the board's top (never on its edge) in the column color, up to four
+  stickies under it. Stickies pop on; Doing breathes; his marker writes under the columns
+  while he works. The board stops short of the glass's front edge, so that edge never
+  crosses a count.
 - Right wall, above the monitors: a lit sign (ink, indigo rim) with three mono numbers and
   glyphs: handed out today, waiting on you (coral when above zero), kept; no context gauge
   (owner, 2026-12-08). Numbers tick when they change.
-- The clock (real time, rings for scheduled jobs) at the front end of the left wall, with
-  clear space between it and the board.
+- Counts never touch, however long (owner, 2026-12-28): each column of the board and each
+  number on the sign is as wide as its count, and the text shrinks (from 11 px on the board,
+  10 px on the sign) only when the wall is full. From 1,000 a count is shortened, rounded
+  down: 1.2k, 12k, 2M. The hub card (§7.17) has the exact board counts.
+- The clock (real time, rings for scheduled jobs) on the right wall, under the sign's far
+  end (owner, 2026-12-28: on the left wall it kept the board too narrow for its counts).
 
 ### 8.5 States on the stage
 
@@ -2109,10 +2124,10 @@ someone still clocking in.
 - Departments, not seats. Each department has one pod holding up to 4 desks (1: single
   desk; 2: side by side; 3 and 4: a 2 × 2 cluster). A fifth person in a department opens a
   second pod for it.
-- Up to 9 department pods sit on a ring around Michael's pod, each department in the same
+- Up to 10 department pods sit on a ring around Michael's pod, each department in the same
   slot every day (front desk, marketing, support, sales, finance, IT, people, then
   operations front left and the team pod front, its card toward Michael; owner,
-  2026-10-03). A second pod for a busy department takes any free slot.
+  2026-10-03; contracts front left of Michael, 2026-12-28). A second pod for a busy department takes any free slot.
 - The mail corner (owner, 2026-12-16, `docs/designs/mailbox-corner-seat.md`): whoever holds
   the first spot in the channel row (§8.7) sits in the far left slot, where that row
   starts. Their pod swaps spots with the pod that sat there; nobody else moves. Worked out
@@ -2152,7 +2167,7 @@ Every effect starts from a real event or state; nothing is decorative noise.
 | Trigger (real) | What moves |
 |---|---|
 | Hive message between people | The token travels its wire with a bright trail, a puff where it leaves and a ping where it lands (2.2 s, eased) |
-| Message from the scheduler (a scheduled run) | The clock on Michael's left wall (real time) rings, then an amber clock token travels to the pod; the job's name shows in front of the pod for 4.5 s |
+| Message from the scheduler (a scheduled run) | The clock on Michael's right wall (real time) rings, then an amber clock token travels to the pod; the job's name shows in front of the pod for 4.5 s |
 | Mail tool call (`md-mail` search or read, draft or send) | The watcher's mailbox hops and raises its flag, its wire flows, and an envelope travels in (read) or out (draft, send) |
 | WhatsApp tool call (`md-whatsapp` read, suggest a reply, mark handled) | The holder's phone stand hops and a screen bubble lights in `acc`, its wire flows, and a speech bubble token travels in (read) or out (suggest, mark handled) |
 | Any other tool call | A 26 px glyph rises off the desk: web, terminal, file, search, books, or a spark (one per person per 1.4 s) |
@@ -3410,6 +3425,7 @@ Needs you rework on `design/studio-v2`, through 2026-10-01). Each row is **Fix**
 | 2026-12-23 | Web: app 0.6.2 to 0.7.2 on the site, for owners: the four privacy choices (§9.15, §9.16), the whole weekly record with the owner's name and public email (§9.16, §9.19, §9.20), scam and change of bank checks, Watch anyone work in place of Talk 1:1 (§9.22), Antigravity in What goes to Claude, `/email`'s third column (§9.24), fallback v0.7.2. The studio and the office demo are rebuilt from 0.7.2, and the demo picks an industry and types the public email setup now requires. |
 | 2026-12-25 | App 0.7.4: the dictionary's four ways to read it, To approve, Seen once so far and the one check of short lines (§7.27c); calendar cards say when the event is and take Ask for changes, skipped questions are asked again at once, and names carry their department (§7.8). |
 | 2026-12-27 | App 0.7.5: the find box on open files and emails, and the share box in setup and Settings for the EU, the UK, Norway, Iceland and Liechtenstein. |
+| 2026-12-28 | Michael's walls: counts take the room they need and never touch, the clock moves to the right wall and the board is wider (§8.4). |
 
 ---
 

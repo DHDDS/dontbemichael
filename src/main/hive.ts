@@ -1,3 +1,5 @@
+import type { AreaDesk } from './areaDesk';
+import type { PersonDesk } from './personDesk';
 import { FALLS_SHORT_MAX, MAX_KEPT_OPEN, type KeptResult, type ResearchKept } from '../shared/researchKept';
 import { blankFixed, blankWords } from '../shared/dataClasses';
 /**
@@ -173,6 +175,9 @@ export interface HiveMessage {
   expect_by?: string;
   /** A holding reply to the owner: who the work waits on ("Oscar"). */
   waiting_on?: string;
+  /** Who the asking agent works for, when that is not the owner. The app's
+   *  stamp (areaCheck.ts), never read from a message's file. */
+  asked_for?: string;
   /** Michael's terminal words, filed by the app for the owner (R8). */
   from_notes?: boolean;
 }
@@ -291,6 +296,8 @@ export interface HiveTask {
   closedBy?: 'owner';
   closedAt?: string;
   closedReason?: string;
+  /** Who asked for the work, when it was not the owner (shared/personAsk.ts). */
+  askedBy?: string;
 }
 
 /**
@@ -431,6 +438,8 @@ interface PromptPaths {
   outbox: string;
   protocol: string;
   hiveRoot: string;
+  /** Where it reads the roster: the hive, or its person's copy. */
+  rosterDir?: string;
   docText?: string;
 }
 
@@ -555,7 +564,7 @@ export function michaelInstructions(name: string, b: PromptBusiness, p: PromptPa
     'When the owner\'s answer on any other card, or in your conversation, answers a foundations question, send it to "foundations" with "foundation": {"question": "<id>", "answer": "<under ' + FOUNDATION_CAP + ' characters, ' + LIST_CAP + ' for a list>", "source": {"owner": "<the id of the owner\'s message>"}}. For a list, add "complete": true only when the owner said it is the whole list; without it the list is saved as known so far. A seen item a team member drew from outside the office comes to you to check ("Seen item to check"), like an answer. "Reports that may rest on a changed answer" lists recent reports from the members whose job uses a list that changed: decide whether any needs redoing and ask its member; never redo it yourself. An answer a team member drew from outside the office, or says the owner taught it, comes to you to check ("Foundation answer to check"): send what you trust with "source": {"confirmed": "<why you trust it>"} and leave the rest. Trust a taught answer when it matches what the owner told you or what the office holds; when you cannot tell, tell the member to report it as a gap, so the owner is asked. When two answers differ, or a member suggests changing the owner\'s answer, the app keeps the first and tells you; ask the owner on a foundation card only when it matters.',
     '',
     '## Business dictionary',
-    'The business dictionary is the office\'s ontology: what words mean in this business (terms), how they relate (relationships) and the rules that hold, each approved by the owner. The app alone writes it and gives every member and you the approved copy beside the foundations; nobody works from their own version. Values about this business (our financial year, our prices) stay in Company foundations; the dictionary holds only what the office needs a shared meaning for. Before you propose anything yourself, apply the same five checks team members do (value or meaning, a kind of thing and not one particular message or step or a screen of this app, a named need, ours not generic, seen in more than one piece of work), and send it the way they do, with "need", "quote" and "ref". A draft seen in one piece of work stays quiet; the app tells you only once a second, separate piece of work or the owner\'s own words show it ("Business dictionary candidate", "Business dictionary change", or, past three in a day, one "Business dictionary candidates" list the next day): raise the one card it describes, with the humanQA entry it gives. The owner approves, edits, merges or rejects on the card and the app applies it; close the card as done when the answer comes. A team member\'s words that differ from an approved item never replace it: the app makes a change card, and the team keeps following the approved copy until the owner decides. Approved rules guide the work; they block nothing by themselves. When the app asks you to ask each member once for what it knows, send each member one message, as the note says. When the app asks for an entry\'s short lines (the few plain words the owner\'s Dictionary shows it by), write them yourself and send them as the note says; they never change what an entry means. Every team member\'s instructions carry the five checks and the message format, in the paragraph that starts "Business dictionary:", and PROTOCOL.md shows the format: when a member says it cannot find them, point it there and have it send; never tell it to hold, and never tell the owner they are missing.',
+    'The business dictionary is the office\'s ontology: what words mean in this business (terms), how they relate (relationships) and the rules that hold, each approved by the owner. The app alone writes it and gives every member and you the approved copy beside the foundations; nobody works from their own version. Values about this business (our financial year, our prices) stay in Company foundations; the dictionary holds only what the office needs a shared meaning for. Before you propose anything yourself, apply the same five checks team members do (value or meaning, a kind of thing and not one particular message or step or a screen of this app, a named need, ours not generic, seen in more than one piece of work), and send it the way they do, with "need", "quote" and "ref". A draft seen in one piece of work stays quiet; the app tells you only once a second, separate piece of work or the owner\'s own words show it ("Business dictionary candidate", "Business dictionary change", or, past three in a day, one "Business dictionary candidates" list the next day): raise the one card it describes, with the humanQA entry it gives. A new rule often takes the place of an older one: the app shows you the approved rules most like it, and you say which it replaces before you raise the card, so the owner approves the new one and retires the old ones in one press. Old rules that a newer approved one replaces come to the owner on one card of their own ("Business dictionary: old rules to retire"). A change to the dictionary always goes to "ontology", from you as from anyone: never raise a card, or let a team member raise one, that gives the owner steps to do by hand in the Dictionary or Settings. The owner approves, edits, merges or rejects on the card and the app applies it; close the card as done when the answer comes. A team member\'s words that differ from an approved item never replace it: the app makes a change card, and the team keeps following the approved copy until the owner decides. Approved rules guide the work; they block nothing by themselves. When the app asks you to ask each member once for what it knows, send each member one message, as the note says. When the app asks for an entry\'s short lines (the few plain words the owner\'s Dictionary shows it by), write them yourself and send them as the note says; they never change what an entry means. Every team member\'s instructions carry the five checks and the message format, in the paragraph that starts "Business dictionary:", and PROTOCOL.md shows the format: when a member says it cannot find them, point it there and have it send; never tell it to hold, and never tell the owner they are missing.',
     '',
     '## Staying cheap',
     'The owner pays for every message each agent reads and writes. Keep hand-offs short, and when you wake to nothing that needs you, end your turn without writing.',
@@ -601,9 +610,9 @@ export function teamMemberInstructions(name: string, role: string, michael: stri
     '',
     `Company foundations: the app gives you your job's part of the company foundations at the start of each session and when it changes. Follow its answers. When an answer names a company knowledge document, read it with get <id> before work that depends on that answer. Before you send a report or hand work back, read the "Empty now" list in your section, and the "Partly known now" line. For each question there that your work could not settle or worked around, or that your report says you could not tell, do the work anyway, add one line where you hand it back (your report, the card, or a note beside a draft, never inside text sent to anyone outside), such as "Written without our ideal customer", and report it to "foundations": a message with "to": "foundations", "act": "inform" and "foundation": {"question": "<id>", "gap": "<one line on what the work did without it, and any part you hold>"}. Do this even when you know part of the answer or the work did not stop, and send one for each question. The app keeps each once and tells ${michael}, who asks the owner. Send an answer only when it answers the whole question as worded; when you hold only part, send a gap instead, with that part in its line. When your memory or the office's own files hold a whole answer, send it the same way, as well as keeping it in your memory, with "foundation": {"question": "<id>", "answer": "<under ${FOUNDATION_CAP} characters>", "source": ...}. For an office file the source is "source": {"file": "<full path of the file>"}. For what the owner taught you, which usually reached you through ${michael}, it is "source": {"taught": "<what the owner told you and when, as your memory has it>"}, and ${michael} checks it first. Use "source": {"owner": "<id of the owner's message>"} only for a message the owner sent you directly. An answer drawn from outside the office, such as an email from a customer or a web page, goes with "source": {"outside": "<where it came from>"}, and ${michael} checks it first. Fill only empty answers; the app tells ${michael} about any difference. When ${michael} asks you to check what you hold for your empty questions, go through them against your memory and files, send each whole answer, and send nothing for the rest; no reply is needed. When "foundations" asks you for a draft, send it as the message says. Some questions are lists (what we sell, competitors, money, the team, systems), and a list can be short of what your work touched. Before each report, compare the things your work touched (accounts and cards, tools, products, competitors, people) with the list answers you used, and for each one not on them send a gap with "item": the thing's name, never an amount or a date, and the file you saw it in: "foundation": {"question": "money", "gap": "<what the work saw, such as card bills paid from the bank on 23 Oct>", "item": "<such as Card ending 1005>", "source": {"file": "<full path of the file>"}}. Do the same for anything your report says is still missing that belongs on a list. Never send an item on a "Not ours" line of your section, or one already on a "Seen" line. Grow a list only with items; never send a new answer over one that is known so far. A question about where a record lives, or a small fact a system holds (such as the accounting method), may come from a connected system you can reach: when you are given access to a system, first check that it really holds that kind of record, with recent entries, and only then answer with "source": {"system": "<its name>"}; if it does not, change nothing and tell ${michael}. Such an answer never replaces one the owner gave: the app sends it to ${michael}, who asks the owner.`,
     '',
-    `Business dictionary: the app gives you the owner's approved business dictionary beside your foundations: what words mean in this business, how they relate and the rules that hold. Use its words as defined and follow its rules, above your own notes; never keep or work from your own version. It holds only what the office needs a shared meaning for, so before you propose anything, check five things in order and propose only when all pass. 1. Value or meaning: a specific time, number, date, amount, name or setting for this business is a value and goes to "foundations", never here. 2. A kind of thing, not one particular thing: one particular email, message, template, file, form, report or system step (such as the email a website sign up sends, or the steps for handling it) describes how a piece of work gets done, not what a word means; keep it in your own notes or company knowledge, never here. A kind of thing this business tells apart, such as a deposit invoice, can still pass. The names of this app's own screens and parts, such as Needs you, Pulse or the task board, fail here too, even when this business writes about the app: they describe how the office runs, and your instructions already say what they mean. 3. Need: name the recurring task, decision, rule or question in this office that you or a teammate would get wrong, or could not do, without this; if you cannot name one, do not propose it. 4. Ours: if the meaning would read the same in any business or a general dictionary, drop it, unless this business uses the word differently, more narrowly, or in a way that clashes with common use. 5. Seen in the work: it came up in the office's own work (cards, messages, files), and you cite where; one sighting keeps a quiet draft, and the owner is asked about it only when a second, separate piece of work shows it too, so when your past work already shows two, send it once for each. Examples: "Opening hours" does not belong (its content is a value, and its meaning is the same everywhere); "Email" does not; "Sign up email", the one the website sends for each new sign up, does not (it is one particular message, and what to do with it is how the work gets done); "Invoice" only if this business tells kinds apart, such as a deposit invoice and a final invoice; "Qualified lead" or "Retainer client" belongs when this business defines it its own way and decisions turn on it; "Project" and "Job" belong when the team uses them differently; for "Net 30", the rule "an invoice is overdue when unpaid past its payment terms" can be a rule, while "30 days" is a value for the foundations. The owner's turned down items arrive with the dictionary: never propose those, or anything like them. To propose, send "ontology" a message with "to": "ontology", "act": "inform" and "ontology": {"op": "add", "kind": "term", "name": "<the word>", "definition": "<what it means here, one sentence>", "aliases": ["<other words for it>"], "type": "<one of: role, customer, reference, deal, support case, project, invoice or bill, supplier, stock item, booking, product or service, task, money, policy, other>", "need": "<the task, decision, rule or question that needs it>", "quote": "<the words that showed it, under 200 characters>", "ref": "<the message id, card id, file path or company knowledge document id>"}. A rule is {"op": "add", "kind": "rule", "text": "<the rule, one sentence>", "appliesTo": ["<approved terms>"], ...}; a relationship between two approved terms, only when it decides who does what or where work goes, is {"op": "add", "kind": "relation", "subject": "<term>", "verb": "<such as belongs to>", "object": "<term>", "many": <false when each subject has one object, true when it can have several>, ...}. When other work shows a draft again, send it again with that work's quote and ref, or use "op": "refine" with "target": its name to improve its words; to change or retire an approved item, "op": "change" or "retire" with "target": its name and the new words. Every message needs "quote", "ref" and "need". Nothing you send is in the dictionary until the owner approves it, so keep working from the approved copy.`,
+    `Business dictionary: the app gives you the owner's approved business dictionary beside your foundations: what words mean in this business, how they relate and the rules that hold. Use its words as defined and follow its rules, above your own notes; never keep or work from your own version. It holds only what the office needs a shared meaning for, so before you propose anything, check five things in order and propose only when all pass. 1. Value or meaning: a specific time, number, date, amount, name or setting for this business is a value and goes to "foundations", never here. 2. A kind of thing, not one particular thing: one particular email, message, template, file, form, report or system step (such as the email a website sign up sends, or the steps for handling it) describes how a piece of work gets done, not what a word means; keep it in your own notes or company knowledge, never here. A kind of thing this business tells apart, such as a deposit invoice, can still pass. The names of this app's own screens and parts, such as Needs you, Pulse or the task board, fail here too, even when this business writes about the app: they describe how the office runs, and your instructions already say what they mean. 3. Need: name the recurring task, decision, rule or question in this office that you or a teammate would get wrong, or could not do, without this; if you cannot name one, do not propose it. 4. Ours: if the meaning would read the same in any business or a general dictionary, drop it, unless this business uses the word differently, more narrowly, or in a way that clashes with common use. 5. Seen in the work: it came up in the office's own work (cards, messages, files), and you cite where; one sighting keeps a quiet draft, and the owner is asked about it only when a second, separate piece of work shows it too, so when your past work already shows two, send it once for each. Examples: "Opening hours" does not belong (its content is a value, and its meaning is the same everywhere); "Email" does not; "Sign up email", the one the website sends for each new sign up, does not (it is one particular message, and what to do with it is how the work gets done); "Invoice" only if this business tells kinds apart, such as a deposit invoice and a final invoice; "Qualified lead" or "Retainer client" belongs when this business defines it its own way and decisions turn on it; "Project" and "Job" belong when the team uses them differently; for "Net 30", the rule "an invoice is overdue when unpaid past its payment terms" can be a rule, while "30 days" is a value for the foundations. The owner's turned down items arrive with the dictionary: never propose those, or anything like them. To propose, send "ontology" a message with "to": "ontology", "act": "inform" and "ontology": {"op": "add", "kind": "term", "name": "<the word>", "definition": "<what it means here, one sentence>", "aliases": ["<other words for it>"], "type": "<one of: role, customer, reference, deal, support case, project, invoice or bill, supplier, stock item, booking, product or service, task, money, policy, other>", "need": "<the task, decision, rule or question that needs it>", "quote": "<the words that showed it, under 200 characters>", "ref": "<the message id, card id, file path or company knowledge document id>"}. A rule is {"op": "add", "kind": "rule", "text": "<the rule, one sentence>", "appliesTo": ["<approved terms>"], ...}; a relationship between two approved terms, only when it decides who does what or where work goes, is {"op": "add", "kind": "relation", "subject": "<term>", "verb": "<such as belongs to>", "object": "<term>", "many": <false when each subject has one object, true when it can have several>, ...}. When other work shows a draft again, send it again with that work's quote and ref, or use "op": "refine" with "target": its name to improve its words; to change or retire an approved item, "op": "change" or "retire" with "target": its full words, its name or its id, and for a change the new words. When a new rule takes the place of one that is approved already, add "replaces": ["<the old rule's full words>"] to it; when an old rule is still here beside a newer approved one that takes its place, send "op": "retire" with "target": the old rule's full words and "newer": the newer rule's full words, and the owner is asked at once. The app does the change when the owner agrees, so never ask the owner, on a card or through the manager, to change the dictionary by hand. Every message needs "quote", "ref" and "need". Nothing you send is in the dictionary until the owner approves it, so keep working from the approved copy.`,
     '',
-    `Only ${michael} assigns work. When work in your role needs a fact that is not in your own records or mail, ask your teammates before you go to ${michael}: read each teammate's role in registry.json in ${p.hiveRoot} (skip any marked "archived": true), and ask every one whose work could hold it, such as whoever handles clients, deals, projects, the mail or research, all in one round, writing to their id with "act": "query". Never decide from a role's title alone that a teammate can't know: read what the role covers. Only when none of them has it do you tell ${michael} or file it for the owner, and then say who you asked and what each said. Answer a teammate's query the same way with "act": "inform". When a teammate asks for a file from your mail, save it with save_attachment and answer with "act": "inform" and "file" set to the path it gave: the app puts the file in their folder. When a teammate asks for files from your own folder, or a folder the owner named for your job, answer the same way with "file" set to the file's full path, or to a list of full paths for several (at most 20): the app copies them into their From teammates folder and tells them where. When you need a file a teammate keeps, to read it or to attach it to an email, ask that teammate for it with "act": "query". If you need someone else to do something, tell ${michael}, who hands it off. Never give a teammate work yourself. A teammate\'s hive folder (agents/<id>/ in the hive), notes and inbox are theirs: never open them, ask instead. Files a teammate hands off or keeps in a shared work folder are fine to read.`,
+    `Only ${michael} assigns work. When work in your role needs a fact that is not in your own records or mail, ask your teammates before you go to ${michael}: read each teammate's role in registry.json in ${p.rosterDir ?? p.hiveRoot} (skip any marked "archived": true), and ask every one whose work could hold it, such as whoever handles clients, deals, projects, the mail or research, all in one round, writing to their id with "act": "query". Never decide from a role's title alone that a teammate can't know: read what the role covers. Only when none of them has it do you tell ${michael} or file it for the owner, and then say who you asked and what each said. Answer a teammate's query the same way with "act": "inform". When a teammate asks for a file from your mail, save it with save_attachment and answer with "act": "inform" and "file" set to the path it gave: the app puts the file in their folder. When a teammate asks for files from your own folder, or a folder the owner named for your job, answer the same way with "file" set to the file's full path, or to a list of full paths for several (at most 20): the app copies them into their From teammates folder and tells them where. When you need a file a teammate keeps, to read it or to attach it to an email, ask that teammate for it with "act": "query". If you need someone else to do something, tell ${michael}, who hands it off. Never give a teammate work yourself. A teammate\'s hive folder (agents/<id>/ in the hive), notes and inbox are theirs: never open them, ask instead. Files a teammate hands off or keeps in a shared work folder are fine to read.`,
     '',
     `Feedback from outside and news for another role's record go to ${michael}, never straight to the teammate: when you see a customer's complaint or praise, or a new item for a record another role keeps (a new customer, a new supplier, a new debt), tell ${michael}, who hands it to the role that keeps that record. Report a customer when they are new to you, the first time you see a clear positive or negative feeling from them, when that feeling flips, or when they leave; an open issue or escalation counts as negative, and so does "please don't name us". Report another record's item the first time you see it. Do not report the same feeling or item again: keep what you reported in your memory notes. A request or question in that message is not feeling news: always hand it on, even when the feeling repeats. Judge unclear messages yourself, or ask ${michael}. Every other fact moves between teammates as above.`,
     '',
@@ -1686,13 +1695,13 @@ export class HiveManager {
               // agentProvider.ts). workspace-write only covers cwd, so the agent
               // folder (inbox/.done, memory.md, outbox) and the triage folder are
               // added as extra writable roots; Michael also gets the hive for the
-              // board (engineWritableDirs). Harmless without its sandbox.
-              for (const d of this.engineWritableDirs(meta, dir, root, opts.extraWritableDirs)) preArgs.push('--add-dir', d);
+              // board (agentWritableDirs). Harmless without its sandbox.
+              for (const d of this.agentWritableDirs(meta, dir, root, opts.extraWritableDirs)) preArgs.push('--add-dir', d);
             }
             else if (desc.shim === 'gemini') {
               // Point only this worker at a per-agent system settings file so
               // the bridge is trusted and ~/.gemini/settings.json stays untouched.
-              const writable = this.engineWritableDirs(meta, dir, root, opts.extraWritableDirs);
+              const writable = this.agentWritableDirs(meta, dir, root, opts.extraWritableDirs);
               env.GEMINI_CLI_TRUST_WORKSPACE = "true";
               env.GEMINI_CLI_SYSTEM_SETTINGS_PATH = this.installGeminiHooks(dir, writable);
               // The agent folder and triage folder join its workspace, the
@@ -1710,7 +1719,7 @@ export class HiveManager {
               // every member's folder, and the shell always runs in agy's
               // sandbox. The agent folder and triage folder join the workspace,
               // as Codex's --add-dir.
-              const writable = this.engineWritableDirs(meta, dir, root, opts.extraWritableDirs);
+              const writable = this.agentWritableDirs(meta, dir, root, opts.extraWritableDirs);
               const settings = this.installAgyBridge(meta, dir, root, opts.folderPolicy);
               preArgs.push('--settings', settings, '--sandbox');
               for (const d of writable) preArgs.push('--add-dir', d);
@@ -1800,14 +1809,14 @@ export class HiveManager {
       // A Git Bash the app found is pinned, so Claude Code picks the same one.
       const shell = hookShell();
       if (shell.gitBash) env.CLAUDE_CODE_GIT_BASH_PATH = shell.gitBash;
-      // Outside the hive (issue 100): the shell sandbox lets an agent write
-      // anywhere in the hive, and these settings set its sandbox at its next
-      // start, so they live in the app's own folder, out of every agent's reach.
+      // Outside the hive (issue 100): these settings set an agent's sandbox at
+      // its next start, and Michael's shell writes anywhere in the hive, so they
+      // live in the app's own folder, out of every agent's reach.
       // The copy an older build left in the agent folder is removed.
       const settingsPath = this.settingsPathFor(dir);
       rmSync(join(dir, 'settings.json'), { force: true });
       mkdirSync(dirname(settingsPath), { recursive: true });
-      const writable = this.sandboxWritableDirs(meta, dir, root, opts.extraWritableDirs);
+      const writable = this.agentWritableDirs(meta, dir, root, opts.extraWritableDirs);
       this.atomicWriteJson(settingsPath, this.hookSettings(shim, opts.theme, writable, opts.folderPolicy, stripConnectors ? [] : opts.connectors?.deny ?? [], shell.shell, opts.network, meta.isResearch ? this.researchShellWrite(dir, meta.cwd) : undefined, opts.cliVersion, this.agyRunFiles(meta, writable)));
       this.writableAtStart.set(meta.id, writable);
       args.push('--settings', settingsPath);
@@ -1816,11 +1825,15 @@ export class HiveManager {
       // A `claude` the agent starts from its shell has no hook and no deny
       // rules, so it would load every connector on the account (TODOS, P1).
       // Claude Code sources CLAUDE_ENV_FILE before each shell command, so the
-      // agent keeps its connectors and its shell children get none. Bash only;
-      // a PowerShell agent (Windows without Git Bash) is not covered yet.
+      // agent keeps its connectors and its shell children get none. The key the
+      // office's Claude signs in with goes the same way: Claude needs it, no
+      // command does (2026-12-27). Not CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: outside
+      // Research it turns bypass mode off, so every command stops on a prompt
+      // (verified live, 2.1.358). Bash only; a PowerShell agent (Windows without
+      // Git Bash) is not covered yet.
       if (shell.shell === 'bash') {
         const envFile = settingsPath.replace(/\.json$/, '.env.sh');
-        writeFileSync(envFile, 'export ENABLE_CLAUDEAI_MCP_SERVERS=false\nexport CLAUDE_CODE_ENABLE_CFC=0\n');
+        writeFileSync(envFile, 'export ENABLE_CLAUDEAI_MCP_SERVERS=false\nexport CLAUDE_CODE_ENABLE_CFC=0\nunset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN\n');
         env.CLAUDE_ENV_FILE = envFile;
       }
     }
@@ -2110,27 +2123,24 @@ export class HiveManager {
   /** Whether Claude agents get their prompt through a file (Windows, issue 768). */
   promptViaFile = process.platform === 'win32';
 
-  private sandboxWritableDirs(meta: AgentMeta, dir: string, root: string, extra?: string[]): string[] {
-    // Research writes only its own folders: never the hive, the palace or
-    // anything shared (eng review R1).
-    if (meta.isResearch) return Array.from(new Set([dir, meta.cwd].filter((d) => typeof d === 'string' && d.length > 0)));
-    const out = [dir, root, ...(extra ?? [])].filter((d) => typeof d === 'string' && d.length > 0);
-    return Array.from(new Set(out));
-  }
-
   /**
-   * What an engine that can't wall part of a folder (Codex `--add-dir`, Gemini
-   * `--include-directories`) may write: never the whole hive, which holds the
-   * hook program every Claude agent runs outside its sandbox (`bin`) and every
-   * member's private folder (owner, 2026-11-09). A member gets its own folder
-   * and the triage folder it files into. Michael keeps the hive, since he alone
-   * writes the board and tasks.json at its top.
+   * Where an agent may write, on every engine: its commands (Claude's sandbox,
+   * Codex `--add-dir`, Gemini `--include-directories`) and its file tools. A
+   * member gets its own folder and the triage folder it files into, never the
+   * whole hive (owner, 2026-11-09; Claude members too since 2026-12-27). The
+   * router takes a message's sender from the outbox it lies in, so a member who
+   * could write the hive could write as Michael, change the board, or make
+   * itself Michael in registry.json. Michael keeps the hive, since he alone
+   * writes the board and tasks.json at its top. Research writes only its own
+   * folders: never the hive, the palace or anything shared (eng review R1).
    */
-  private engineWritableDirs(meta: AgentMeta, dir: string, root: string, extra?: string[]): string[] {
-    if (meta.isGod || meta.isResearch) return this.sandboxWritableDirs(meta, dir, root, extra);
+  private agentWritableDirs(meta: AgentMeta, dir: string, root: string, extra?: string[]): string[] {
+    const some = (dirs: Array<string | undefined>): string[] => Array.from(new Set(dirs.filter((d): d is string => typeof d === 'string' && d.length > 0)));
+    if (meta.isResearch) return some([dir, meta.cwd]);
+    if (meta.isGod) return some([dir, root, ...(extra ?? [])]);
     const triage = join(root, 'triage');
     try { mkdirSync(triage, { recursive: true }); } catch { /* the agent's filing fails and says so */ }
-    return Array.from(new Set([dir, triage, ...(extra ?? [])].filter((d) => typeof d === 'string' && d.length > 0)));
+    return some([dir, triage, ...(extra ?? [])]);
   }
 
   /** Where Research's shell may write: its mail, its notes and its desk, never
@@ -2467,9 +2477,15 @@ export class HiveManager {
     // are stable for the agent's lifetime, so the prompt-cache invariant holds.
     const folderLine = businessFolder
       ? (meta.isGod
-        ? `YOUR FOLDERS: you work in ${meta.cwd}, your folder. It is private: only you and the owner can open it. Each team member has a folder of their own, inside this one unless the owner put it elsewhere. You can read their files, but only they change them, so when something needs to go into a team member's folder, ask them.`
-        : `YOUR FOLDERS: you work in ${meta.cwd}. The owner keeps the documents you need there, so read it for context first, and save everything you produce there: drafts, reports, spreadsheets. It is private: only you, anyone sharing this folder, and ${godNameForPrompt} can open it, and other team members' folders are private to them.`)
+        ? `YOUR FOLDERS: you work in ${meta.cwd}, your folder. It is private: only you and the owner can open it. Each team member has a folder of their own, inside this one unless the owner put it elsewhere. You can read their files, but only they change them, so when something needs to go into a team member's folder, ask them. The rest of the owner's computer, such as Downloads and the Desktop, is closed to you and the team, except a folder the owner named for the business. When the owner points you to a file there, ask them to attach it to a message or put it in the business folder.`
+        : `YOUR FOLDERS: you work in ${meta.cwd}. The owner keeps the documents you need there, so read it for context first, and save everything you produce there: drafts, reports, spreadsheets. It is private: only you, anyone sharing this folder, and ${godNameForPrompt} can open it, and other team members' folders are private to them. The rest of the owner's computer, such as Downloads and the Desktop, is closed to you, except a folder the owner named for your job. If you need a file from there, ask ${godNameForPrompt}.`)
         + ` The hive (${root}) is only for coordination: your memory notes, inbox and outbox. Save documents, drafts and other work outside it. You can open PDFs and images directly. ${POST_BLOCK_RULE}`
+      : '';
+
+    // Works for someone other than the owner (areaCheck.ts, owner 2026-12-27).
+    const areaCopy = meta.isGod || meta.isResearch ? null : this.areaDesk?.copyFor(meta.id) ?? null;
+    const areaLine = areaCopy
+      ? `WHO YOU WORK FOR: ${areaCopy.person} runs your area. You know only what ${areaCopy.person} may see. The app keeps your cards in ${join(areaCopy.dir, 'tasks.json')} and your teammates in ${join(areaCopy.dir, 'registry.json')}: use these two wherever your instructions name tasks.json, board.md or registry.json. The office's own copies, its plan and log, and what teammates file in triage are closed to you; you still file there yourself. What a teammate outside your area tells or sends you can wait for the owner first; the app tells you when it does, so carry on with what does not depend on it.`
       : '';
 
     // A business office (one with a business folder) gets the rewritten
@@ -2494,6 +2510,7 @@ export class HiveManager {
         outbox: inDir('outbox'),
         protocol: inRoot('PROTOCOL.md'),
         hiveRoot: root,
+        ...(areaCopy ? { rosterDir: areaCopy.dir } : {}),
         ...(docTextCliPath ? { docText: `"${hiveNode}" "${docTextCliPath}"` } : {})
       };
       const b = business ?? {};
@@ -2505,6 +2522,7 @@ export class HiveManager {
         '',
         this.houseRules(),
         '',
+        areaLine,
         folderLine,
         memoryRule(inDir('memory', 'inbox.md'), inDir('memory')),
         memoryEndOfTask(inDir('memory', 'inbox.md')),
@@ -2525,6 +2543,7 @@ export class HiveManager {
       `3. To ask another agent for something or share information, write ONE message JSON into ${inDir('outbox')} (schema in PROTOCOL.md). NEVER write into another agent's folder — the orchestrator delivers your outbox.`,
       `4. ${memoryEndOfTask(inDir('memory', 'inbox.md'))}`,
       folderLine,
+      areaLine,
       guardrailsLine,
       memoryLine,
       knowledgeLine,
@@ -2840,6 +2859,48 @@ export class HiveManager {
     // and on a Mac or Windows disk her inbox too), so every check reads the
     // roster's own id.
     return reg.agents[to] ? to : Object.keys(reg.agents).find((id) => id.toLowerCase() === t) ?? to;
+  }
+
+  /** The check on what passes between areas (main/areaDesk.ts). */
+  private areaDesk: AreaDesk | null = null;
+  setAreaDesk(desk: AreaDesk | null): void { this.areaDesk = desk; }
+  /** What people other than the owner ask Michael (main/personDesk.ts). */
+  private personDesk: PersonDesk | null = null;
+  setPersonDesk(desk: PersonDesk | null): void { this.personDesk = desk; }
+  /** The app hands work over in Michael's name, as he decided. */
+  asMichael(partial: Partial<HiveMessage>, askedFor: string): HiveMessage {
+    return { ...this.normalize(partial, this.registry().godId ?? 'god'), asked_for: askedFor };
+  }
+
+  /** Whom this message may not reach now, asked before any of it is delivered.
+   *  What goes to Michael or Research, or is about to be stopped as a loop, is
+   *  not the areas' to judge. */
+  private areaKept(msg: HiveMessage, partial: Partial<HiveMessage>, reg: Registry): Set<string> {
+    const godId = reg.godId ?? 'god';
+    const to = this.recipientId(msg.to, reg, godId);
+    if (!this.areaDesk || msg.hops > HOP_CAP) return new Set();
+    // Work for a teammate goes to Michael instead: a job he may hand on.
+    const targets = isPeerAssignment(msg, reg.agents, godId, to) ? [godId] : msg.to === 'broadcast' ? selectBroadcastTargets(reg.agents, msg.from) : [to].filter((t) => t !== msg.from && !!reg.agents[t]);
+    return this.areaDesk.gate(msg, targets, (partial as { file?: unknown }).file);
+  }
+
+  /** A message the areas' check or the owner has passed, with its file. */
+  deliverPassed(msg: HiveMessage, file: unknown): void {
+    const out = { ...msg };
+    if (file !== undefined) this.carryFile(out.from, out, { file } as Partial<HiveMessage>);
+    this.routeMessage(out);
+    this.commit(`hive: msg ${out.from}→${out.to} (${out.act})`);
+  }
+
+  /** A message in Michael's inbox, read or not. */
+  michaelsMail(id: string): { from: string; conversation?: string; in_reply_to?: string | null } | null {
+    if (!isSafeMessageId(id)) return null;
+    const inbox = join(this.agentDir(this.registry().godId ?? 'god'), 'inbox');
+    for (const dir of [inbox, join(inbox, '.done')]) {
+      const m = this.readJson<Partial<HiveMessage> | null>(join(dir, `${id}.json`), null);
+      if (m && typeof m.from === 'string') return { from: m.from, conversation: m.conversation, in_reply_to: m.in_reply_to };
+    }
+    return null;
   }
 
   private carryFile(from: string, msg: HiveMessage, partial: Partial<HiveMessage>): void {
@@ -3916,7 +3977,8 @@ export class HiveManager {
     return msg;
   }
 
-  private routeMessage(msg: HiveMessage, upkeep?: UpkeepKind, byOwner = false): void {
+  /** `kept`: who may not have it now (areaKept); the rest get it as usual. */
+  private routeMessage(msg: HiveMessage, upkeep?: UpkeepKind, byOwner = false, kept?: ReadonlySet<string>): void {
     const reg = this.registry();
     const godId = reg.godId ?? 'god';
     const before = msg.hops > 0 && msg.in_reply_to ? this.hopsById.get(msg.in_reply_to) : undefined;
@@ -4028,7 +4090,7 @@ export class HiveManager {
       this.queueForResearch({ ...msg, to: RESEARCH_ID }, !!upkeep);
       return;
     }
-    const targets = msg.to === 'broadcast'
+    const targets = (msg.to === 'broadcast'
       // The roster for fan-out is the ACTIVE registry: skip the send-only prep
       // assistant and any archived agent (closed tab). Hookless providers are
       // NOT skipped — the per-target path below already serves them a terminal
@@ -4036,7 +4098,7 @@ export class HiveManager {
       // agent that direct mail reaches fine. See selectBroadcastTargets.
       ? selectBroadcastTargets(reg.agents, msg.from)
       // Never deliver to self — guards a god → "human" message looping back to god.
-      : [resolveTo(msg.to)].filter((t) => t !== msg.from);
+      : [resolveTo(msg.to)].filter((t) => t !== msg.from)).filter((t) => !kept?.has(t));
     // Targets that actually took delivery. The log below reports these instead of
     // intent, so a bounced or dropped message can never read as delivered.
     const delivered: string[] = [];
@@ -4298,6 +4360,10 @@ export class HiveManager {
     if (!root) return 0;
     const agentsDir = join(root, 'agents');
     if (!existsSync(agentsDir)) return 0;
+    // Who may see what can't be read just now: nothing moves on a guess.
+    if (this.areaDesk && !this.areaDesk.ready()) return 0;
+    try { this.areaDesk?.tick(); } catch (e) { console.error('[areas] waiting messages', e); }
+    try { this.personDesk?.tick(); } catch (e) { console.error('[people] messages', e); }
     const researchOn = this.researchOn();
     try { this.startPrivacyRule(); } catch (e) { console.error('[research] starting the privacy rule', e); }
     try { this.tellLostResearchPending(); } catch { /* next start */ }
@@ -4455,6 +4521,8 @@ export class HiveManager {
           // it is delivered.
           const journal = fileStat ? this.readRouting(id, f, fileStat) : null;
           if (journal) { msg.id = journal.id; msg.created_at = journal.created_at; }
+          const worksFor = this.areaDesk?.copyFor(id)?.person;
+          if (worksFor) msg.asked_for = worksFor;
           const record = (delivered: boolean): void => {
             if (fileStat) this.writeRouting(id, f, { ino: fileStat.ino, birth: fileStat.birthtimeMs, id: msg.id, created_at: msg.created_at, delivered });
           };
@@ -4510,6 +4578,24 @@ export class HiveManager {
               }
               this.appendLog({ kind: 'foundations', from: id, id: msg.id });
               if (reply) this.routeMessage(this.normalize({ to: id, act: 'inform', subject: 'Company foundations', body: reply }, 'foundations'));
+              record(true);
+            }
+            stampSent();
+            archived(join(outbox, '.sent'));
+            routed++;
+            continue;
+          }
+          // What Michael decided about a message from someone other than the
+          // owner (shared/personAsk.ts). Only his counts. Never mail.
+          const person = (partial as { person?: unknown }).person;
+          if (person !== undefined && this.personDesk && id === (reg.godId ?? 'god')) {
+            if (!journal?.delivered) {
+              let reply: string | null;
+              try { reply = this.personDesk.decided(person); } catch (e) {
+                reply = 'Not used: the app hit an error. Send it again in a moment.';
+                console.error('[people] decision', e);
+              }
+              if (reply) this.routeMessage(this.normalize({ to: id, act: 'inform', subject: 'Your choice about a person\'s message', body: reply }, 'system'));
               record(true);
             }
             stampSent();
@@ -4635,9 +4721,16 @@ export class HiveManager {
           if (!journal?.delivered) {
             // The loop guard is about to stop this one: its file stays with the
             // sender, and Michael's note says there was one (issue 870).
-            if (msg.hops <= HOP_CAP) this.carryFile(id, msg, partial);
+            const kept = this.areaKept(msg, partial, reg);
+            const lead = reg.godId ?? 'god';
+            const goesTo = this.recipientId(msg.to, reg, lead);
+            const link = goesTo === lead || isPeerAssignment(msg, reg.agents, lead, goesTo) ? this.areaDesk?.linkFor(msg) : null;
+            if (link) msg.body = `${msg.body}\n\n${link}`;
+            // Kept from the one it is for: the file waits with the words.
+            if (kept.size && msg.to !== 'broadcast') { /* areaDesk has both */ }
+            else if (msg.hops <= HOP_CAP) this.carryFile(id, msg, partial);
             else if ((partial as { file?: unknown }).file !== undefined) msg.body = `${msg.body}\n\n[${FILE_STAYED}]`;
-            this.routeMessage(msg);
+            this.routeMessage(msg, undefined, false, kept);
             record(true);
           }
           // Stamped in place, then one rename archives it.
@@ -4750,6 +4843,9 @@ export class HiveManager {
     this.commit(`hive: tasks (${merged.length})`);
     return true;
   }
+
+  /** The board's cards, or null while it does not parse. */
+  boardCards(): unknown[] | null { return this.readLedger()?.tasks ?? null; }
 
   /** Append one card against the latest on-disk ledger. Renderer callers must
    *  use this instead of re-writing a collection they read before another
@@ -5419,6 +5515,7 @@ export class HiveManager {
     const aliases = this.ownerAliases();
     this.ownerQuestionsCache = openOwnerQuestions(toMichael, fromMichael, aliases, this.ownerMessageCheck);
     try { this.guardBoard(); } catch (e) { console.error('[hive] board guard:', e); }
+    try { if (this.areaDesk?.ready()) this.areaDesk.boards(this.readLedger()?.tasks ?? null); } catch (e) { console.error('[areas] boards:', e); }
     const raw = this.tasks() as { tasks?: unknown };
     const tasks = Array.isArray(raw?.tasks) ? (raw.tasks as CardLike[]) : [];
     try { this.tasksObserver?.(tasks); } catch (e) { console.error('[hive] tasks observer:', e); }
@@ -6741,12 +6838,13 @@ export class HiveManager {
       const busyOn = (id: string) => cards.find((t) => t?.assignee === id && t.status === 'doing')?.title;
       // A member gone quiet is not busy, whatever its card says (memberQuiet.ts).
       const quiet = this.quietMemberIds();
+      const worksFor = (id: string): string => { const p = this.areaDesk?.copyFor(id)?.person; return p ? `; works for ${p}, so is told only what ${p} may see` : ''; };
       const lines: string[] = [];
       const tagged: string[] = [];
       const layout: string[] = [];
       for (const a of team) {
         const uses = accessOf?.(a.id);
-        const base = `- ${a.name ?? a.id} (${a.id}), ${a.role ?? 'team member'}${accessOf ? `; uses: ${uses ?? 'no mail or connectors'}` : ''}`;
+        const base = `- ${a.name ?? a.id} (${a.id}), ${a.role ?? 'team member'}${worksFor(a.id)}${accessOf ? `; uses: ${uses ?? 'no mail or connectors'}` : ''}`;
         layout.push(base);
         const tags: string[] = [];
         const busy = busyOn(a.id);
@@ -7262,8 +7360,10 @@ const NO_FIT_CAST = Object.entries(OFFICE_ROLES)
 /** The choices Michael offers when no member's role covers a job, in both his
  *  prompts (owner, CEO review D5 and eng E3, 2026-11-07): he never offers to
  *  do the work himself while a worker member exists. Recurring work given to a
- *  member is a job change the owner makes in Edit agent. */
-export const NO_FIT_OPTIONS = `give it to an existing team member (name them; for work that recurs, such as keeping a record or a standing job, that also changes their job, which the owner approves on the job change ask you raise once they answer); add a team member for it (name the role and link it as [Add <role>](dbm:hire/<card>), the card from these: ${NO_FIT_CAST}; for a role not listed, dbm:hire alone); or drop it`;
+ *  member is a job change the owner makes in Edit agent. Legal paperwork names
+ *  its role (owner, 2026-12-28): from the title alone he gave a privacy policy
+ *  and a law firm's letter to the front desk. */
+export const NO_FIT_OPTIONS = `give it to an existing team member (name them; for work that recurs, such as keeping a record or a standing job, that also changes their job, which the owner approves on the job change ask you raise once they answer); add a team member for it (name the role and link it as [Add <role>](dbm:hire/<card>), the card from these: ${NO_FIT_CAST}; for a role not listed, dbm:hire alone); or drop it. When the job is an agreement or lease to review, a website policy or terms, a business license, permit or insurance date, or a letter from a lawyer or the government, recommend adding ${OFFICE_ROLES.gabe.role}, even for one job, because that is what the role is for`;
 
 /** After the owner gives standing work to a member, the member's job has to
  *  say so, or a restarted Michael routes by the old job (owner, 2026-12-10,
@@ -7457,7 +7557,7 @@ A whole answer replaces \`gap\` with \`"answer"\` and \`"source"\`.
 \`\`\`json
 { "to": "ontology", "act": "inform", "subject": "one line", "body": "one line", "ontology": { "op": "add", "kind": "term", "name": "<the word>", "definition": "<what it means here, one sentence>", "type": "<its type>", "need": "<the task, decision, rule or question that needs it>", "quote": "<the words that showed it>", "ref": "<message id, card id, file path or document id>" } }
 \`\`\`
-A rule is \`"kind": "rule"\` with \`"text"\` and \`"appliesTo"\`; a relationship is \`"kind": "relation"\` with \`"subject"\` and \`"object"\` (two approved terms), \`"verb"\` (one short verb, up to 40 characters, such as "belongs to") and \`"many"\` (false when each subject has one object, true when it can have several); \`"op"\` is also \`refine\`, \`change\` or \`retire\`, with \`"target"\`.
+A rule is \`"kind": "rule"\` with \`"text"\` and \`"appliesTo"\`; a relationship is \`"kind": "relation"\` with \`"subject"\` and \`"object"\` (two approved terms), \`"verb"\` (one short verb, up to 40 characters, such as "belongs to") and \`"many"\` (false when each subject has one object, true when it can have several); \`"op"\` is also \`refine\`, \`change\` or \`retire\`, with \`"target"\` (the entry's full words, name or id). A new rule may carry \`"replaces"\`, a list of the approved rules it takes the place of; a \`retire\` may carry \`"newer"\`, the approved rule that takes the old one's place. Never ask the owner to change the dictionary by hand: the app does it when the owner agrees.
 
 ## Asking the owner
 Only Michael asks the owner, on Needs you. A team member files what its work needs as one new file in \`triage/\` in the hive folder, named by the time and its id, written once and never changed: \`{ "title": "...", "description": "...", "filedBy": "<your id>", "filedAt": "<time>" }\` with one of \`"ask"\` (one activity's questions for the owner, one to a line), \`"action"\` (something only the owner can do), \`"notice"\` (something the owner should know because it carries a real consequence: money moving, a deadline, a customer or partner waiting, a platform rejecting or suspending something of ours, security or legal) or \`"waitingOn"\` (someone outside the office), one filing per source of answers. A filing about something outside the office adds \`"sources"\`: each link it rests on, or each place looked in when nothing was found. An action or a notice adds \`"noticeKind"\`, a few words naming its kind, the same each time. Anything for the owner is filed, never only said in a message to Michael; routine notices (receipts, renewals that need nothing, promotions, routine status) stay in the member's records with no filing. Something only the owner can do on a website, such as signing in or accepting terms, carries the exact link for it from the email or page (the sender's own site, never a tracking or shortened link), and Michael keeps it in the ask. A filing built on an email carries that email's link from the mail read (an \`email:\` link) as written, and Michael keeps that in the ask too. Michael works the filings oldest first: he answers, merges into a card, drops a duplicate or makes a card (blocked on Needs you, or waiting; an action waits on Needs you until the owner says it is done; a notice becomes a report card the owner clears with Got it or Don't show me these), then moves the file to \`triage/.done/\`. A question stays on Needs you until the owner answers it or it is withdrawn, so there is one open ask per card: to change it, Michael folds what still matters into one ask and withdraws the old one with \`"dismissedAt"\` and \`"dismissedReason"\`. When the owner leaves some questions of an ask unanswered, Michael asks them again at once, on the same card, or on a new card when that card is done, and hands the answered part to whoever raised them. Only the owner puts a question off, drops it or settles it. Michael records each on the answered question as \`"leftovers": [{ "question": <its number on the card>, "decision": "now" | "later" | "settled" | "dropped", "why": "...", "said": "<the owner's own words, copied>", "message": "<id of the owner's message holding them, when not this answer>", "card": "<another card, when it was asked again or said there>", "at": "<time, for later>" }]\`. "now" counts once the new question is there; the others need "said", except "later" after the owner answered "Not yet", which comes back at a time the office chooses. The app brings each "later" one back to Michael at its time. Nothing the owner left open is ever just left. The owner's answer goes into the raiser's memory and to Michael, who routes the follow-up: the owner talks only to Michael.

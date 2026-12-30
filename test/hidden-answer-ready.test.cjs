@@ -59,12 +59,12 @@ test('a failed rewrite logs how the reply was laid out, in fixed words', async (
   assert.equal(logs.length, 1);
   assert.equal(logs[0].kind, 'work-style-revise-failed');
   assert.equal(logs[0].reason, 'unreadable: json');
-  assert.deepEqual(logs[0].context, { reply: 'no-json' });
+  assert.deepEqual(logs[0].context, { reply: 'no-json', answer: 'one-line' });
   logs.length = 0;
   HM.runHiddenModel = async () => ({ ok: true, text: 'Let me look.\n\n{"label": "Keep the current job"}' });
   await W.reviseWorkStyle(req, { ...deps, log: (e) => logs.push(e) });
   assert.equal(logs[0].reason, 'unreadable: no-kind');
-  assert.deepEqual(logs[0].context, { reply: 'prose-first' });
+  assert.deepEqual(logs[0].context, { reply: 'prose-first', answer: 'few-lines' });
   // The report keeps the word and nothing else.
   assert.deepEqual(cleanContext('hidden-call-failed', { reply: 'prose-first' }), { reply: 'prose-first' });
   assert.deepEqual(cleanContext('hidden-call-failed', { reply: NARRATION }), {});

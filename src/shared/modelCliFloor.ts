@@ -126,8 +126,19 @@ export function parseCliFlags(help: string): Set<string> {
   return new Set([...help.matchAll(/(?:^|[\s,])(--[a-zA-Z][a-zA-Z0-9-]*)/g)].map((m) => m[1]));
 }
 
-/** Pull `2.1.280` out of `claude --version` output ("2.1.280 (Claude Code)"). */
+/** Claude Code's own version line. */
+const CLAUDE_VERSION = /(\d+\.\d+\.\d+)\S*\s+\(Claude Code\)/;
+
+/** Pull `2.1.280` out of `claude --version` output ("2.1.280 (Claude Code)").
+ *  A start script can print Node's version first ("Now using node v22.22.0",
+ *  or a bare "v22.22.0"), which was read as Claude's (issue 892). */
 export function parseCliVersion(output: string): string | null {
-  const m = /(\d+\.\d+\.\d+)/.exec(output);
-  return m ? m[1] : null;
+  const claude = CLAUDE_VERSION.exec(output);
+  if (claude) return claude[1];
+  for (const line of output.split('\n')) {
+    if (/\b(node|npm|nvm)\b|^\s*v\d/i.test(line)) continue;
+    const m = /(\d+\.\d+\.\d+)/.exec(line);
+    if (m) return m[1];
+  }
+  return null;
 }

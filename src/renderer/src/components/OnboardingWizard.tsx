@@ -15,6 +15,7 @@ import lockupDark from '@brandkit/logo/lockup/dbm-lockup-horizontal-dark.svg?url
 import { PixelButton } from './PixelButton';
 import { Icon, type IconName } from './Icon';
 import { InfoTip } from './InfoTip';
+import { SHOW_PEOPLE } from '@shared/buildFeatures';
 import { CONTACT_EMAIL } from '@shared/appName';
 import { SpritePortrait } from './SpritePortrait';
 import { ProviderLogo } from './ProviderLogo';
@@ -712,6 +713,16 @@ export function OnboardingWizard({ onComplete, preview, add }: OnboardingWizardP
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 <span style={{ fontSize: 13, color: 'var(--cth-ink-2)' }}>{t('backup.moving')}</span>
                 <BackupRestore restoreOnly hasOffice={false} />
+              </div>
+            )}
+            {/* Someone who works in an office that runs on another computer. */}
+            {!add && !preview && step === 'business' && (SHOW_PEOPLE || import.meta.hot) && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <span style={{ fontSize: 13, color: 'var(--cth-ink-2)' }}>{t('onboarding.join.line')}</span>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                  <PixelButton variant="secondary" size="sm" onClick={() => { void window.cth.joinAnOffice(); }}>{t('onboarding.join.button')}</PixelButton>
+                  <InfoTip text={t('onboarding.join.tip')} label={t('onboarding.join.button')} />
+                </div>
               </div>
             )}
             {!add && damagedCopy && (step === 'business' || step === 'resume') && (

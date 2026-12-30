@@ -6,6 +6,7 @@
  * the word alone proves nothing: the model that answered has to match too.
  */
 import type { HiddenClaudeOptions, HiddenClaudeResult } from './hiddenClaude';
+import { MODEL_LEFT_OUT } from '../shared/failureReport';
 import { normalizeModel } from './pricing';
 
 /** ok: it answered. refused: this account can't use it. unchecked: the test
@@ -14,14 +15,12 @@ export type ModelTestResult = 'ok' | 'refused' | 'unchecked';
 
 const PROMPT = 'Reply with only the word ready.';
 const TIMEOUT_MS = 60_000;
-/** How Claude Code words it when an organization or a plan leaves a model out. */
-const LEFT_OUT = /may not have access|restricts model|restricted by your organization|is not available/i;
 
 export function readModelTest(model: string, r: HiddenClaudeResult): ModelTestResult {
-  if (!r.ok || !r.answeredBy) return 'unchecked';
-  const { apiError, model: by } = r.answeredBy;
-  if (apiError) return apiError === 'model_not_found' || LEFT_OUT.test(r.text ?? '') ? 'refused' : 'unchecked';
-  if (!by) return 'unchecked';
+  if (!r.answeredBy) return 'unchecked';
+  const { apiError, said, model: by } = r.answeredBy;
+  if (apiError) return apiError === 'model_not_found' || MODEL_LEFT_OUT.test(said ?? '') ? 'refused' : 'unchecked';
+  if (!r.ok || !by) return 'unchecked';
   // Another model answered: this one is not what a member would get.
   if (normalizeModel(by) !== normalizeModel(model)) return 'refused';
   return /^\W*ready\W*$/i.test(r.text ?? '') ? 'ok' : 'unchecked';

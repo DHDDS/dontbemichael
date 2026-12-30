@@ -23,9 +23,10 @@ changes F1 and F2.
 
 As built, where it differs from the plan above:
 - **Delivery.** Agents get the approved dictionary through the hook that already delivers their
-  foundations section, sent at session start and again when it changes. Up to `CONTEXT_MAX`
-  (4000 characters) they get the whole copy. Above that they get the term names and the copy's id,
-  and look the rest up in company knowledge.
+  foundations section, sent at session start and again when it changes. Every approved
+  rule is always in it, in full, however long the dictionary (owner, 2026-12-28). Terms keep their
+  meanings while they and the relationships fit `CONTEXT_MAX` (4000 characters); above that they
+  give way first, to names and the copy's id, and are looked up in company knowledge.
 - **F1 is narrow.** A member's learned foundations answer goes to Michael instead of going live
   only when the approved dictionary has rules on that question's term (`Ontology.rulesFor`). A
   term's meaning holds no value, so a question with no rules on its term is never held. Michael

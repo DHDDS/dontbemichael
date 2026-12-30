@@ -1,6 +1,6 @@
 # Don't Be Michael: features and changes
 
-Everything the app does today, and every release that got it here (0.0.1 to 0.7.5). Part 1 is
+Everything the app does today, and every release that got it here (0.0.1 to 0.7.6). Part 1 is
 written to be lifted onto the GitHub page and the website as it is; Part 2 is the full list, release
 by release.
 
@@ -50,7 +50,8 @@ moving, and brings you only the decisions that need you.
   member who asked, and your answer goes only to Michael.
 - A file Michael names in a reply, an Ask me card or a task shows as a chip. Markdown, text, JSON,
   CSV and pictures open in an office tab beside Pulse and refresh when the file
-  changes; Word files show in a tab with their headings, lists and tables, and Excel, PowerPoint
+  changes; Word files show in a tab with their headings, lists and tables, and with tracked
+  changes and comments marked where they were made, with who made them. Excel, PowerPoint
   and PDF files show their words, each with Open in app for the file itself. Only files in the
   office and team folders open. A team folder named on a card opens that folder. Any full path
   is a chip, whatever its ending; patches, logs and code files read as text in a tab.
@@ -148,6 +149,12 @@ moving, and brings you only the decisions that need you.
   preview says so and you can explain how they split it: the app writes the handoff Michael routes
   by ("technical questions go to Nick") and shows it on the teammate's side. A change that adds
   tracking asks where the numbers live when the job doesn't say.
+- Contracts & Compliance is a job every kind of business can hire. It explains an agreement before
+  you sign and shows what differs from your terms, keeps your terms of service, privacy, cookie and
+  refund policies true to what you really do, and warns before a license, permit or insurance runs
+  out. Each kind of business has its own version, from alcohol permits to who owns a contractor's
+  code. It is not a lawyer and says so on its work: it signs and publishes nothing, never says you
+  are compliant, and gets the papers ready when a matter needs a real lawyer.
 - A new hire's one time first job is a card Michael hands out, not a line in their work style.
 - Every hire gets its own private folder and starts working.
 - Delete a team member for good from the Danger zone in Edit agent: they stop, their schedules
@@ -293,6 +300,10 @@ moving, and brings you only the decisions that need you.
   Once a few terms are approved, the team is asked once whether any of them are related.
 
 ### 6. You stay in charge
+- New rules replace old ones: when a new rule takes the place of one you approved before, its card
+  shows the old one ticked, and one press approves the new rule and retires the old. Old rules that a
+  newer one already replaces come to you together on one card with one button. Undo stays for ten
+  seconds, and your team always has every rule you approved.
 - Your team works without asking about commands, and stops for you only when work could be lost for
   good: throwing away unsaved changes, deleting a folder or many files, wiping a database or erasing
   saved history. The card on Needs you says in plain words what you would lose; the folder and the
@@ -370,8 +381,9 @@ moving, and brings you only the decisions that need you.
   again with one click. The coral Needs you button in the top bar hides while the column is on
   screen.
 - Private folders: each team member opens only its own; Michael can read the team's work but not
-  change it. Enforced by Claude Code's sandbox on a Mac. On Windows, the app checks Claude's file
-  tools, but shell commands are not limited yet.
+  change it. The rest of your home folder, such as Downloads and the Desktop, is closed to the whole
+  team: attach a file to give it to them. Enforced by Claude Code's sandbox on a Mac. On Windows,
+  the app checks Claude's file tools, but shell commands are not limited yet.
 - House rules for every agent: say where a fact came from, say when it doesn't know, never make up
   people, customers or quotes. A looping agent is told, then held back while
   Michael steps in, and never ended.
@@ -544,6 +556,25 @@ moving, and brings you only the decisions that need you.
   as a picture, and a part you select pastes as clean as the whole, in light or dark mode.
 
 ## Part 2: Every change, release by release
+
+### 0.7.6 (2026-12-29)
+
+- Contracts & Compliance, a job every kind of business can hire: agreements explained before you sign,
+  website policies kept true, permit, license and insurance dates tracked. It is not a lawyer and signs
+  and publishes nothing. Michael suggests it first when legal paperwork comes up and nobody covers it.
+- Word files show tracked changes and comments, with who made them, to you and to every team member.
+- A new dictionary rule replaces the old one with one press. Old rules a newer one already replaces
+  come once, on one card, with Undo. Every approved rule always reaches the whole team.
+- The rest of your home folder, such as Downloads and the Desktop, is closed to every team member,
+  Michael included. A member can't write in a teammate's folder or send a message as Michael. On
+  Windows, commands a member runs are not held by this yet.
+- A Claude error is never saved as a job description or taken for an answer, and a job change says when
+  Claude can't be reached or your plan is at its limit (#892).
+- A good reply to a plain thank you is no longer held back for a question mark in a signature (#891).
+- The numbers on Michael's wall never overlap, and his clock is on the other wall.
+- Failure reports say which service error it was and how an unreadable answer was laid out, never its
+  words. Claude Code's version is read from its own line.
+- The app runs on Electron 45, which gets security fixes. The Mac app needs macOS 13 or later.
 
 ### 0.7.5 (2026-12-27)
 

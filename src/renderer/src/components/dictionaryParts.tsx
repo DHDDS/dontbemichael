@@ -9,6 +9,7 @@ import { InfoTip } from './InfoTip';
 import { PixelButton } from './PixelButton';
 import { fieldLabel, hint } from './fieldText';
 import { OntologyFieldsForm, fieldsOf, formFrom, formReady, useDay, whoLine, whoSaid, type FormValues } from './OntologyCard';
+import { toDecide } from './OldRules';
 import { useMemberDept } from './MemberDept';
 import { StanceTag, WhenThen } from './plainParts';
 import { useKeep } from './unsavedWords';
@@ -96,7 +97,7 @@ export function useOnce(): DraftItem[] {
 /** How many drafts need the owner's approval; a click opens them in the dictionary. */
 export function WaitingPill({ onOpen }: { onOpen: () => void }) {
   const { t } = useTranslation();
-  const count = useWaiting().length;
+  const count = toDecide(useWaiting(), useOntology()).length;
   if (!count) return null;
   return (
     <button type="button" onClick={onOpen} aria-label={t('ontology.list.waitingOpen', { count })} style={{ ...pill, border: 'none', cursor: 'pointer' }}>
@@ -192,7 +193,8 @@ export function Entry({ item, dict, onOpen, onGone }: { item: ApprovedItem; dict
   const term = item.kind === 'term';
   const plain = item.plain;
   const title = entryLine(item, dict.named);
-  const past = dict.history.filter((h) => h.id === item.id).sort((a, b) => b.until.localeCompare(a.until));
+  // Its own older words, and the rules it took the place of.
+  const past = dict.history.filter((h) => h.id === item.id || h.replacedBy === item.id).sort((a, b) => b.until.localeCompare(a.until));
   const terms = dict.items.filter((i) => i.kind === 'term');
   const others = terms.filter((i) => i.id !== item.id).sort((a, b) => a.name.localeCompare(b.name));
   const rules = term ? dict.rules.get(item.id) ?? [] : [];
@@ -246,7 +248,7 @@ export function Entry({ item, dict, onOpen, onGone }: { item: ApprovedItem; dict
       )}
       <Failed>{error}</Failed>
       {showPast && past.map((h, i) => (
-        <div key={i} style={hint}>{t('ontology.list.until', { date: day(h.until), why: t(`ontology.list.why.${h.why}`) })} <span dir="auto">{shownName(itemLine(h, dict.named))}</span></div>
+        <div key={i} style={hint}>{h.replacedBy === item.id ? t('ontology.old.took', { date: day(h.until) }) : t('ontology.list.until', { date: day(h.until), why: t(`ontology.list.why.${h.why}`) })} <span dir="auto">{shownName(itemLine(h, dict.named))}</span></div>
       ))}
       <Tied title={t('ontology.screen.rulesUsing')} items={rules} dict={dict} onOpen={onOpen} />
       <Tied title={t('ontology.list.relations')} items={relations} dict={dict} onOpen={onOpen} />

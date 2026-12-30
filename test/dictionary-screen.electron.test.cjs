@@ -295,3 +295,36 @@ test('an office with nothing approved shows what its team has seen once, and the
     assert.ok(s.left.filters.includes('Rules1'));
   });
 });
+
+test('a new rule replaces the old ones, old rules go on one card, and either can be taken back before Michael hears', { timeout: 120000 }, async () => {
+  // Value: protects=old rules are fixed with one press and no steps by hand (owner, 2026-12-28); fails_when=the card hides an old rule's words, a button miscounts, an unticked rule goes, Undo leaves something behind, or Michael is told before Undo is over; why_new=new feature; seam=the main process is a small store in memory
+  await walk('replace', (s) => {
+    const last = (step) => s[step].calls.at(-1);
+    const [q1, q2] = ['Every quote we send to a new customer stays open for thirty days from the day it was written.', 'A quote for a new customer names the day it runs out, which is thirty days after the first visit.'];
+    assert.deepEqual(s.raised.old.rules.filter(([w]) => w === q1 || w === q2).map(([, on]) => on), [true, true], 'the words in full, ticked');
+    assert.equal(s.raised.old.rules.length, 5);
+    assert.deepEqual(s.raised.old.follow.map((x) => x.slice(0, 10)), ['The office', 'We work in'], 'each newer rule once');
+    assert.ok(s.raised.old.buttons.includes('Approve and replace 2') && s.raised.old.buttons.includes('Retire 3') && s.raised.old.buttons.includes('Keep all'), s.raised.old.buttons.join());
+    assert.ok(s.unticked.old.buttons.includes('Approve and replace 1'));
+    assert.deepEqual(last('approved'), ['decide', 'd-quote', 'approve', null, null, [{ id: 'q-old', version: 1 }]]);
+    assert.equal(s.approved.old.undo, 'Approved. 1 old rule retired.Undo');
+    assert.deepEqual(s.approved.answers, [], 'Michael is not told yet');
+    assert.equal(s.undone.old.undo, null);
+    assert.ok(s.undone.old.waiting.includes('d-quote') && s.undone.old.rulesLeft.includes('q-old'));
+    assert.ok(s.undone.old.buttons.includes('Approve and replace 2'), 'asked again, ticked again');
+    assert.deepEqual(last('again')[5].map((x) => x.id), ['q-old', 'q-old2']);
+    assert.deepEqual(last('cleaned'), ['cleanup', [{ id: 'o1', version: 1 }, { id: 'o3', version: 1 }], ['o2']]);
+    assert.deepEqual(s.told.answers.map(([id]) => id), ['c-new', 'c-old'], 'told once Undo is over');
+    assert.match(s.told.answers[0][1], /^Approved: Every quote .*\. 2 old rules retired\.$/);
+    assert.match(s.told.answers[1][1], /^Retired: The date on[^\n]*\nKept: We work in the city only\.\nRetired: A customer in a town/);
+    // To approve in the dictionary: the same, one at a time, all old rules as one.
+    assert.equal(s.open.side.title, '3 old rules to retire');
+    assert.match(s.open.side.text, /1 of 2 to approve/);
+    assert.deepEqual(last('kept'), ['cleanup', [], ['o1b', 'o2b', 'o3b']]);
+    assert.match(s.next.last, /^3 old rules kept\.\s*Undo$/);
+    assert.equal(s.back.side.title, '3 old rules to retire', 'taken back, it is up again');
+    assert.match(s.back.side.text, /1 of 2 to approve/);
+    assert.equal(last('replaced')[0], 'decide');
+    assert.match(s.last.last, /2 old rules retired\.\s*Undo$/);
+  });
+});

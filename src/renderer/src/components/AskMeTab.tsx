@@ -11,11 +11,14 @@ import { AgentAvatar } from './AgentAvatar';
 import { AllClearTipCard, AnswersSent } from './AllClearTipCard';
 import { type HiveTask, type HumanQA } from './TasksKanban';
 import { compareByNewestAsk } from './askMeOrder';
-import { MICHAEL_ID, answerMessages, askAsText, isAnswered, isReport, isWithdrawn, jobChangeAsk, labeledAnswer, openAskIndexes, openReportIndexes, partAnswerText, raiserOf, readAskShape, sortJobChangeAsks, type AskShape } from '@shared/askMeRouting';
+import { withoutDetail, MICHAEL_ID, answerMessages, askAsText, isAnswered, isReport, isWithdrawn, jobChangeAsk, labeledAnswer, openAskIndexes, openReportIndexes, partAnswerText, raiserOf, readAskShape, sortJobChangeAsks, type AskShape } from '@shared/askMeRouting';
 import { noticeKindOf } from '@shared/noticeCards';
 import { isComposingKey } from '@shared/imeGuard';
 import { ScheduleRequestCards } from './ScheduleRequestCards';
 import { ResearchKeptCards } from './ResearchKeptCards';
+import { AreaHeldCards } from './AreaHeldCards';
+import { PersonAskCards } from './PersonAskCards';
+import { JoinCards, OthersLine } from './DoorCards';
 import { WorkStyleUpdateCards } from './WorkStyleUpdateCards';
 import { MailProposalCards } from './MailProposalCards';
 import { GitHubHeldCards } from './GitHubHeldCards';
@@ -98,11 +101,6 @@ function dependentsTree(id: string, all: HiveTask[], seen = new Set<string>()): 
   return direct.flatMap((d) => [d, ...dependentsTree(d.id, all, seen)]);
 }
 
-/** An ask without any pick or part answers already on it. */
-function withoutDetail<T extends object>(e: T): T {
-  const { picked: _p, partAnswers: _pa, ...rest } = e as T & { picked?: unknown; partAnswers?: unknown };
-  return rest as T;
-}
 
 /** What was open when the board was last on screen. A member's panel takes the
  *  board's place, and an answer in progress is still open after it
@@ -121,7 +119,7 @@ export function AskMeTab({ onNewAbove }: {
   const agents = useStore((s) => s.agents);
   const restorable = useStore((s) => s.restorableAgents);
   // One shared read with the pill, the strip and the chips (D3, eng R4).
-  const { tasks, requests: scheduleRequests, researchKept, offers, proposals, githubHeld, memberAsks, calendarHeld, engineSetup, stop, researchNotice, knowledgeNotice, setupNotice, degraded, silent, foundations, ontology, update, updateLater, cliUpdate, cliUpdateLater, newModels, industryAsk, contactAsk, caseStudyWaiting, count: needsCount, reports: noticeCount } = useNeedsYou();
+  const { tasks, requests: scheduleRequests, researchKept, areaHeld, personAsks, door, offers, proposals, githubHeld, memberAsks, calendarHeld, engineSetup, stop, researchNotice, knowledgeNotice, setupNotice, degraded, silent, foundations, ontology, update, updateLater, cliUpdate, cliUpdateLater, newModels, industryAsk, contactAsk, caseStudyWaiting, count: needsCount, reports: noticeCount } = useNeedsYou();
   // Michael's team upgrade card (docs/designs/team-upgrade-card.md) keeps All clear away too.
   const cliShown = cliUpdateToastVisible(cliUpdate, cliUpdateLater);
   // Michael's card for a new version (UpdateCard) keeps All clear away too.
@@ -257,7 +255,7 @@ export function AskMeTab({ onNewAbove }: {
   // Reports (michael-replies.md, 14A) follow the questions: something to read,
   // never something blocking.
   const rowsOf = (pick: typeof openAskIndexes): AskRow[] => tasks
-    .flatMap((t) => pick(t.humanQA).map((index) => ({ key: `${t.key ?? t.id}#${index}`, task: t, index, ask: t.humanQA![index] })))
+    .flatMap((t) => pick(t.humanQA).filter((index) => !door.elsewhere.includes(`${t.id}#${index}`)).map((index) => ({ key: `${t.key ?? t.id}#${index}`, task: t, index, ask: t.humanQA![index] })))
     .sort((a, b) => compareByNewestAsk(a.ask, b.ask));
   // Company foundations cards come after the decisions (design D10); one the
   // owner put off with Not now stays out for its week.
@@ -302,6 +300,9 @@ export function AskMeTab({ onNewAbove }: {
   const cards: BoardCard[] = [
     ...scheduleRequests.map((r) => ({ key: `schedule:${r.id}`, dept: deptOf(r.agentId) })),
     ...researchKept.map((k) => ({ key: `kept:${k.id}`, dept: deptOf(k.from) })),
+    ...areaHeld.map((h) => ({ key: `area:${h.id}`, dept: deptOf(h.from) })),
+    ...door.joining.map((w) => ({ key: `join:${w.id}`, dept: null })),
+    ...personAsks.map((h) => ({ key: `person:${h.id}`, dept: h.agent ? deptOf(h.agent.id) : null })),
     ...offers.map((o) => ({ key: `offer:${decisionId(o.key, o.agentId)}`, dept: deptOf(o.agentId) })),
     ...proposals.map((p) => ({ key: `mail:${p.id}`, dept: deptOf(p.agentId) })),
     ...githubHeld.map((h) => ({ key: `github:${h.id}`, dept: deptOf(h.agentId) })),
@@ -461,7 +462,7 @@ export function AskMeTab({ onNewAbove }: {
     };
   };
   // The whole board, whatever is picked: All clear and the answered list read it.
-  const boardEmpty = !engineCard && !updateWaiting && !caseShown && !silentShown && !cliShown && !newModelsShown(newModels) && !industryAsk && !contactAsk && shownRows.length === 0 && scheduleRequests.length === 0 && researchKept.length === 0 && offers.length === 0 && proposals.length === 0 && githubHeld.length === 0 && memberAsks.length === 0 && calendarHeld.length === 0;
+  const boardEmpty = !engineCard && !updateWaiting && !caseShown && !silentShown && !cliShown && !newModelsShown(newModels) && !industryAsk && !contactAsk && shownRows.length === 0 && scheduleRequests.length === 0 && researchKept.length === 0 && areaHeld.length === 0 && personAsks.length === 0 && door.joining.length === 0 && offers.length === 0 && proposals.length === 0 && githubHeld.length === 0 && memberAsks.length === 0 && calendarHeld.length === 0;
   // All clear shows, and with it Michael's one tip (owner, 2026-11-10).
   // A new office waits for Michael's first note instead (new-office-first-look.md, M3).
   const firstLook = useStore((s) => !!s.firstLook);
@@ -618,6 +619,7 @@ export function AskMeTab({ onNewAbove }: {
       <UpdateCard update={update} later={updateLater} />
       <CaseStudyCard waiting={caseStudyWaiting} />
       <CliUpdateCard status={cliUpdate} later={cliUpdateLater} />
+      <OthersLine others={door.others} refresh={refreshNeedsYou} />
       {/* While the office opens or closes, the asks below can be read but not
           answered (owner, 2026-11-19): a reply then reaches a team that is not
           there to act on it. The cards above stay usable, since signing Claude
@@ -641,6 +643,10 @@ export function AskMeTab({ onNewAbove }: {
       <ScheduleRequestCards requests={scheduleRequests} refresh={refreshScheduleRequests} look={memberLook} hiddenIds={hiddenOf('schedule:')} fold={foldFor('schedule:')} />
       {/* What the privacy check kept back from a question to Research (owner, 2026-11-20). */}
       <ResearchKeptCards kept={researchKept} refresh={refreshNeedsYou} look={memberLook} hiddenIds={hiddenOf('kept:')} fold={foldFor('kept:')} />
+      {/* What an agent may be told depends on who it works for (areaCheck.ts). */}
+      <AreaHeldCards held={areaHeld} refresh={refreshNeedsYou} look={memberLook} hiddenIds={hiddenOf('area:')} fold={foldFor('area:')} />
+      <JoinCards joining={door.joining} refresh={refreshNeedsYou} hiddenIds={hiddenOf('join:')} fold={foldFor('join:')} />
+      <PersonAskCards held={personAsks} refresh={refreshNeedsYou} hiddenIds={hiddenOf('person:')} fold={foldFor('person:')} />
       <WorkStyleUpdateCards offers={offers} look={memberLook} hiddenIds={hiddenOf('offer:')} fold={foldFor('offer:')} />
       <MailProposalCards proposals={proposals} refresh={refreshNeedsYou} look={memberLook} hiddenIds={hiddenOf('mail:')} fold={foldFor('mail:')} />
       <GitHubHeldCards held={githubHeld} refresh={refreshNeedsYou} look={memberLook} hiddenIds={hiddenOf('github:')} fold={foldFor('github:')} />

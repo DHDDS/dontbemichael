@@ -14,7 +14,7 @@ import { INBOX_SWEEP_REASON, sweepsInbox } from '../shared/inboxSweep';
 import type { RefusalGate } from '../shared/pulseSafety';
 import { createServer, type Server } from 'node:net';
 import { existsSync, lstatSync, readlinkSync, realpathSync, rmSync } from 'node:fs';
-import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
 import { Notification, type WebContents } from 'electron';
 import { redactSecrets, SOLO_ENDED, SOLO_RULES, type HiveManager } from './hive';
@@ -106,7 +106,7 @@ export const ASK_TOOL_REFUSAL =
   "Don't ask the owner here: nobody answers your terminal. File it as one new file in the hive's triage folder (your questions as one \"ask\", what you were doing in \"description\"). Michael checks it and puts it on the owner's ASK ME board.";
 
 import { GUARDED_TOOLS, harnessWriteDecision } from './harnessGuard';
-import { FOLDER_READ_TOOLS, FOLDER_WRITE_TOOLS, windowsShellWallDecision, shellTextWallDecision, AGY_SHELL_WALL, AGY_AGENTS_WALL, isAgyRunFile, namesAgentsFolder, namesAgyRunFile, agentTmpDecision, agentTmpName, folderDecision, folderToolTarget, AGENT_TMP_DIR, isSharedTempSave, researchFolderDecision, sharedTempWriteDecision, tempFolders, researchWallDecision, memberWallDecision } from '../shared/folderAccess';
+import { FOLDER_READ_TOOLS, FOLDER_WRITE_TOOLS, homeWallDecision, type HomeWall, windowsShellWallDecision, shellTextWallDecision, AGY_SHELL_WALL, AGY_AGENTS_WALL, isAgyRunFile, namesAgentsFolder, namesAgyRunFile, agentTmpDecision, agentTmpName, folderDecision, folderToolTarget, AGENT_TMP_DIR, isSharedTempSave, researchFolderDecision, sharedTempWriteDecision, tempFolders, researchWallDecision, memberWallDecision, areaWallDecision } from '../shared/folderAccess';
 import { REFUSAL_WEB_TOOL, REFUSAL_WEB_TOOL_OFF, RESEARCH_DESK_DIR, RESEARCH_ID, RESEARCH_NAME, RESEARCH_SANDBOX_ONLY, RESEARCH_UNCHECKED_TOOL, researchText } from '../shared/research';
 import { folderLayoutFor } from './officeFile';
 import { expandTilde } from './fs';
@@ -359,7 +359,13 @@ export class HookServer {
     /** The folders the owner named on a Company foundations card that this
      *  member's job uses, read only (eng review 2026-10-26, D1). Optional so
      *  tests can omit it. */
-    private readFoldersOf?: (agentId: string) => string[]
+    private readFoldersOf?: (agentId: string) => string[],
+    /** The owner's home folder as this agent may read it (homeWall.ts); none
+     *  on an office without a business folder. Optional so tests can omit it. */
+    private homeWallOf?: (agentId: string) => HomeWall | undefined,
+    /** Its person's copy of the board, for an agent that works for someone
+     *  other than the owner (main/areaDesk.ts). */
+    private areaCopyOf?: (agentId: string) => string | null
   ) {}
 
   start(): void {
@@ -1869,6 +1875,15 @@ export class HookServer {
         }
       }
     }
+    const areaCopy = hiveRoot && home ? this.areaCopyOf?.(agentId) ?? null : null;
+    if (areaCopy) {
+      for (const root of withReal([hiveRoot!])) {
+        for (const t of both) {
+          const r = areaWallDecision(dirname(root), root, join(root, relative(hiveRoot!, areaCopy)), agentId, tool, t, ci);
+          if (r.deny) return r;
+        }
+      }
+    }
     // While Research is on, nobody saves into the shared temp folders its
     // shell can read; each agent has its own scratch folder (owner, D7.2).
     if (home && this.hive.researchOn()) {
@@ -1902,16 +1917,24 @@ export class HookServer {
     const writable = [...(this.hive.writableOf?.(agentId) ?? []),
       hiveRoot ? join(hiveRoot, 'agents', agentId) : '', home ? join(home, AGENT_TMP_DIR, agentTmpName(agentId)) : ''];
     const agent = {
-      isGod: !!me.isGod, cwd: me.cwd, readFolders: me.isGod ? [] : (this.readFoldersOf?.(agentId) ?? []),
+      isGod: !!me.isGod, cwd: me.cwd, readFolders: this.readFoldersOf?.(agentId) ?? [],
       writeFolders: withReal(writable.filter((d) => !!d))
     };
     // Judge the path as asked and the file it really is: a link inside the
     // agent's own folder can point anywhere (review, 2026-09-25).
     const asked = folderDecision(agent, layout, tool, target, ci, godName);
     if (asked.deny) return asked;
-    if (!real || real === target) return asked;
     // The folders in the layout are real paths, so the agent's own is too here.
-    return folderDecision({ ...agent, cwd: realPathOf(me.cwd) ?? me.cwd }, layout, tool, real, ci, godName);
+    const there = { ...agent, cwd: realPathOf(me.cwd) ?? me.cwd, readFolders: agent.readFolders.map((f) => realPathOf(f) ?? f) };
+    // The rest of the owner's computer, by the file it really is: a business
+    // folder is often reached through a link in the home folder (~/Dropbox).
+    const homeWall = this.homeWallOf?.(agentId);
+    if (homeWall) {
+      const r = homeWallDecision(there, { ...layout, homeWall }, tool, real ?? target, ci, godName);
+      if (r.deny) return r;
+    }
+    if (!real || real === target) return asked;
+    return folderDecision(there, layout, tool, real, ci, godName);
   }
 
   private displayName(agentId: string | undefined): string {

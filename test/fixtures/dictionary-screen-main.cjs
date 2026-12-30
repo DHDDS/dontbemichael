@@ -95,6 +95,30 @@ app.whenReady().then(async () => {
       app.exit(0);
       return;
     }
+    if (process.argv[3] === 'replace') {
+      const card = async (name, ...js) => { await step(name, ...js); steps[name].old = await run("dict.old('#board')"); };
+      const tab = async (name, ...js) => { await step(name, ...js); steps[name].old = await run("dict.old('#tab')"); };
+      await card('raised', 'replace()', "raise('c-new', 'd-quote')", "raise('c-old', 'o1', 'o2', 'o3')");
+      await card('unticked', "untick('A quote for a new', '#board')");
+      await card('approved', "click('Approve and replace 1', '#board')");
+      await card('undone', "click('Undo', '#board')");
+      await card('again', "click('Approve and replace 2', '#board')");
+      await card('cleaned', "untick('We work in the city only', '#board')", "click('Retire 2', '#board')");
+      await card('dark', "theme('dark')");
+      for (let i = 0; i < 150 && (await run('dict.read()')).answers.length < 2; i++) await wait(100);
+      await card('told', "theme('light')");
+      await tab('open', "replace('b')", 'waiting()');
+      await tab('kept', "click('Keep all', 'side')");
+      await nextUp();
+      await tab('next');
+      await tab('back', "click('Undo', 'side')");
+      await tab('replaced', "click('Skip for now', 'side')", "click('Approve and replace 2', 'side')");
+      await nextUp();
+      await tab('last');
+      fs.writeFileSync(path.join(process.argv[2], 'result.json'), JSON.stringify(steps));
+      app.exit(0);
+      return;
+    }
     // The marked words on a card.
     await step('card');
     await step('word', "click('goodwill credit', '#board')");

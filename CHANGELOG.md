@@ -8,6 +8,22 @@ Don't Be Michael keeps its own version line, starting at 0.0.1.
 
 ## [Unreleased]
 
+## [0.7.6] (2026-12-29)
+
+### Added
+- **Hire Contracts & Compliance.** A new job every kind of business can add. It explains an agreement in plain words before you sign, keeps your terms, privacy and refund policies true to what you really do, and warns you before a license, permit or insurance runs out. It is not a lawyer: it signs and publishes nothing, and gets the papers ready when a matter needs a real one. When legal paperwork comes up and nobody covers it, Michael suggests this hire first.
+- **Word files show tracked changes and comments.** Every team member, and you in a file tab, now see what was added, what was removed, what was commented and by whom. Before, an edited contract read as if nothing had changed.
+
+### Changed
+- **A new dictionary rule replaces the old one.** Its card shows the approved rules it takes the place of, already ticked, and one press approves the new rule and retires those. Old rules a newer one already replaces come to you once, on one card. Undo stays for ten seconds, and the team always gets every rule you approved.
+- **More of your computer is closed to the team.** Downloads, the Desktop and the rest of your home folder are closed to every team member, Michael included. They keep their own folders, folders you named and your company knowledge. Attach a file to give it to them. A team member can also no longer write in a teammate's folder or send a message as Michael. On Windows this holds for the tools that open files, not yet for the commands a team member runs.
+- **The Mac app needs macOS 13 or later.** The app moved to a current version of Electron, which gets security fixes again. An older Mac is not offered this update.
+
+### Fixed
+- **A Claude error is never taken for an answer.** When Claude was busy or your plan had reached its limit, its error message could be saved as a team member's job description. That no longer happens, and one saved before is written again when you open Edit agent. A job change now says when Claude can't be reached (#892).
+- **A good reply to a plain thank you is no longer held back.** A question mark in the sender's signature could make the app refuse it or hold it for Michael (#891).
+- **The numbers on Michael's wall no longer overlap.** Long counts get the room they need, and his clock moved to the other wall.
+
 ## [0.7.5] (2026-12-27)
 
 ### Added

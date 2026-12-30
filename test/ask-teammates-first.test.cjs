@@ -42,7 +42,7 @@ test('a member asks every teammate whose role could hold a fact before going to 
   const member = hive.slice(hive.indexOf('export function teamMemberInstructions'), hive.indexOf('export interface AgentMeta'));
   assert.match(member, /When work in your role needs a fact that is not in your own records or mail, ask your teammates before you go to \$\{michael\}/);
   assert.doesNotMatch(member, /not your own job to know/, 'owner CEO review D4: a fact being part of your job never stops the round of asking');
-  assert.match(member, /read each teammate's role in registry\.json in \$\{p\.hiveRoot\} \(skip any marked "archived": true\), and ask every one whose work could hold it, [^.]*, all in one round/);
+  assert.match(member, /read each teammate's role in registry\.json in \$\{p\.rosterDir \?\? p\.hiveRoot\} \(skip any marked "archived": true\), and ask every one whose work could hold it, [^.]*, all in one round/);
   assert.match(member, /Never decide from a role's title alone that a teammate can't know: read what the role covers\./);
   assert.match(member, /Only when none of them has it do you tell \$\{michael\} or file it for the owner, and then say who you asked and what each said\./);
   assert.doesNotMatch(member, /\b(Kelly|Ryan|Dwight|Masa)\b/, 'the rule names roles, never a member or a client');

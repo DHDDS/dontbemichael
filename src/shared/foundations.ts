@@ -17,7 +17,7 @@ import { isOntologyDoc } from './ontology';
 
 /** The jobs a section is written for: the office's departments, less the
  *  general team pod. */
-export const FOUNDATION_JOBS = ['sales', 'marketing', 'finance', 'support', 'front-desk', 'people', 'it', 'operations'] as const;
+export const FOUNDATION_JOBS = ['sales', 'marketing', 'finance', 'support', 'front-desk', 'people', 'it', 'operations', 'contracts'] as const;
 export type FoundationJob = typeof FOUNDATION_JOBS[number];
 
 /** Each section's heading in the document agents read. */
@@ -29,7 +29,8 @@ export const JOB_TITLES: Record<FoundationJob, string> = {
   'front-desk': 'Front desk and admin',
   people: 'People',
   it: 'IT',
-  operations: 'Operations'
+  operations: 'Operations',
+  contracts: 'Contracts and compliance'
 };
 
 export interface FoundationQuestion {
@@ -95,7 +96,11 @@ export const FOUNDATION_QUESTIONS = {
   suppliers: { text: 'Our suppliers and how we order', short: 'suppliers', list: true, retired: true },
   ordering: { text: 'How we order from suppliers, and where the supplier list is kept', short: 'how we order' },
   stock: { text: 'Where stock is tracked', short: 'where stock is tracked', kind: 'pointer' },
-  shipping: { text: 'How orders are packed and delivered', short: 'how orders are delivered' }
+  shipping: { text: 'How orders are packed and delivered', short: 'how orders are delivered' },
+  contract_terms: { text: 'The contract terms we accept, and the ones we refuse', short: 'contract terms' },
+  agreements: { text: 'Where signed agreements are kept', short: 'where agreements are kept', kind: 'pointer' },
+  selling_places: { text: 'The states and countries we sell in', short: 'where we sell' },
+  lawyer: { text: 'Who our lawyer is, and what they have already checked', short: 'our lawyer' }
 } as const satisfies Record<string, FoundationQuestion>;
 export type FoundationId = keyof typeof FOUNDATION_QUESTIONS;
 
@@ -129,7 +134,11 @@ export const FOUNDATION_TERMS: Partial<Record<FoundationId, string>> = {
   access: 'Access policy',
   ordering: 'Supplier',
   stock: 'Stock item',
-  shipping: 'Delivery'
+  shipping: 'Delivery',
+  contract_terms: 'Contract term',
+  agreements: 'Agreement',
+  selling_places: 'Sales area',
+  lawyer: 'Lawyer'
 };
 
 /** A question's dictionary term, or undefined. */
@@ -218,7 +227,8 @@ export const JOB_QUESTIONS: Record<FoundationJob, FoundationId[]> = {
   'front-desk': ['team', 'hours', 'calendar'],
   people: ['team', 'hiring'],
   it: ['tools', 'access'],
-  operations: ['ordering', 'stock', 'shipping', 'client_work']
+  operations: ['ordering', 'stock', 'shipping', 'client_work'],
+  contracts: ['contract_terms', 'agreements', 'selling_places', 'lawyer', 'market', 'policies']
 };
 
 /** An answer longer than this points to a file instead (about 300

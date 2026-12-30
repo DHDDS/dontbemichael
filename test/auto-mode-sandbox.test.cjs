@@ -35,7 +35,7 @@ test('codex auto mode is workspace-write with approvals off, never the full bypa
   assert.ok(!flag.includes('dangerously'));
 });
 
-test('a Claude agent gets a native sandbox that still allows its agent dir and the hive root', async () => {
+test('a Claude member gets a native sandbox that allows its own folder and triage, never the whole hive', async () => {
   const home = tmpHome();
   const hive = new HiveManager(() => home);
   const palace = path.join(home, 'palace');
@@ -50,11 +50,37 @@ test('a Claude agent gets a native sandbox that still allows its agent dir and t
   const hiveRoot = path.join(home, 'hive');
   assert.equal(settings.sandbox.enabled, true);
   assert.notEqual(settings.sandbox.failIfUnavailable, true, 'Windows must still spawn');
-  assert.deepEqual(settings.sandbox.filesystem.allowWrite, [agentDir, hiveRoot, palace]);
+  assert.deepEqual(settings.sandbox.filesystem.allowWrite, [agentDir, path.join(hiveRoot, 'triage'), palace]);
+  assert.ok(fs.existsSync(path.join(hiveRoot, 'triage')), 'the folder it files into is there before its first filing');
   // Both layers, or the agent deadlocks: Edit/Write allowed but `mv … .done/` denied.
   assert.deepEqual(settings.permissions.additionalDirectories, settings.sandbox.filesystem.allowWrite);
   // No bypass of the sandbox anywhere in the injected args.
   assert.ok(!inj.args.some((a) => /dangerously/.test(a)));
+});
+
+test('no Claude member may write where Michael or a teammate is heard from; Michael keeps the hive', async () => {
+  // Value: protects=the router's sender rule: a message is from whoever owns the outbox it lies in, so a member who writes god/outbox speaks as Michael; fails_when=a member's shell or file tools get the hive root, another agent's folder or registry.json back; why_new=proved live 2026-12-27; seam=the settings file Claude Code starts with; no_claim=Claude Code's sandbox itself, or Windows, which has none
+  const home = tmpHome();
+  const hive = new HiveManager(() => home);
+  const root = path.join(home, 'hive');
+  const writable = async (meta) => {
+    const inj = await hive.ensureAgent({ provider: 'claude', cwd: path.join(home, meta.id), ...meta }, {});
+    const s = JSON.parse(fs.readFileSync(inj.args[inj.args.indexOf('--settings') + 1], 'utf8'));
+    return { shell: s.sandbox.filesystem.allowWrite, tools: s.permissions.additionalDirectories };
+  };
+  const inside = (dirs, file) => dirs.some((d) => file === d || file.startsWith(d + path.sep));
+  const god = await writable({ id: 'god', name: 'Michael', isGod: true });
+  const toby = await writable({ id: 'toby', name: 'Toby' });
+  const shared = [
+    path.join(root, 'agents', 'god', 'outbox', 'x.json'), path.join(root, 'agents', 'kelly', 'inbox', 'x.json'),
+    path.join(root, 'tasks.json'), path.join(root, 'board.md'), path.join(root, 'registry.json'), path.join(root, 'bin', 'cth-hook.cjs')
+  ];
+  for (const dirs of [toby.shell, toby.tools]) {
+    for (const f of shared) assert.equal(inside(dirs, f), false, `${path.relative(root, f)} is closed`);
+    assert.ok(inside(dirs, path.join(root, 'agents', 'toby', 'outbox', 'x.json')), 'its own outbox is open');
+    assert.ok(inside(dirs, path.join(root, 'triage', 'x.json')), 'filing is open');
+  }
+  assert.ok(inside(god.shell, path.join(root, 'tasks.json')), 'Michael writes the board');
 });
 
 test('a Gemini agent gets its agent dir and the triage folder in its workspace, in its settings and on argv, never the whole hive', async () => {

@@ -33,7 +33,7 @@ import { quickCheckOptions, type QuickCheckDeps } from './standingCheck';
 import { hiddenFailLog, hiddenFailReason } from '../shared/failureReport';
 import { replyShape } from '../shared/jsonReply';
 import {
-  decideReply, markedText, readReplyParts, replyCheckTooLong, replyPartsPrompt, sendBackText,
+  decideReply, markedText, noPartsWhy, readReplyParts, replyCheckTooLong, replyPartsPrompt, sendBackText,
   type AnsweredMessage, type CheckedReply, type ReplyPart
 } from '../shared/replyParts';
 
@@ -138,13 +138,15 @@ export class ReplyChecker {
         });
         // An answer that came back but can't be read names why, in fixed
         // words, so a report says which shape it was (issue 854), and how it
-        // was laid out: no JSON, words first, or the object (issue 863).
+        // was laid out: no JSON, words first, or the object (issue 863). One
+        // with no parts also says why that was not believed (issue 891).
         const read = result.ok ? readReplyParts(result.text ?? '', texts) : null;
         if (read && 'parts' in read) return read;
         const reason = read ? `unreadable: ${read.unread}` : hiddenFailReason(result);
         const failed = hiddenFailLog(result);
         const context = read ? { ...(failed.context ?? {}), reply: replyShape(result.text ?? '') } : failed.context;
-        this.deps.log?.({ kind: 'reply-check-unread', reason, ...(context ? { context } : {}) });
+        const noParts = read?.unread === 'no-parts' ? { noParts: noPartsWhy(result.text ?? '', texts) } : {};
+        this.deps.log?.({ kind: 'reply-check-unread', reason, ...(context ? { context: { ...context, ...noParts } } : {}) });
         return { failed: reason };
       } catch (e) {
         this.deps.log?.({ kind: 'reply-check-unread', reason: String(e).slice(0, 200) });

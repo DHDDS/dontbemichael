@@ -28,7 +28,7 @@ test('every character has at least four lines of their own', () => {
 });
 
 test('the new characters speak in their own voice, briefly and without dashes', () => {
-  for (const c of ['darryl', 'erin', 'nick', 'sadiq', 'pete']) {
+  for (const c of ['darryl', 'erin', 'nick', 'sadiq', 'pete', 'gabe']) {
     const seen = new Set();
     const own = createIdleLines(() => 0);
     for (let i = 0; i < 20; i++) seen.add(own(c));

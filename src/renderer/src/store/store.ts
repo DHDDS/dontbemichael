@@ -53,8 +53,9 @@ export interface PendingRestart {
   at: number;
   /** engine: Claude Code was just set up (docs/designs/get-michael-ready.md).
    *  stuck: the session stopped on a prompt (hooks.ts stuckOnPrompt).
-   *  silent: its engine stopped reporting to the app (issue #326). */
-  reason: 'email' | 'whatsapp' | 'google' | 'connectors' | 'integrations' | 'engine' | 'stuck' | 'silent';
+   *  silent: its engine stopped reporting to the app (issue #326).
+   *  area: the owner gave its area to someone (main/areaDesk.ts). */
+  reason: 'email' | 'whatsapp' | 'google' | 'connectors' | 'integrations' | 'engine' | 'stuck' | 'silent' | 'area';
   /** The owner pressed Restart now: do not wait for idle. */
   now?: boolean;
   /** The last restart attempt failed; it is tried again on the next tick. */
@@ -191,6 +192,9 @@ export interface QueuedMessage {
   /** An owner question from the dock (michael-replies.md, R6): typed means
    *  Michael has it; the drain reports delivery and a drop by this id. */
   ownerRequestId?: string;
+  /** A message from someone other than the owner (shared/personAsk.ts): claimed
+   *  by this id right before it is typed, like an owner's question. */
+  personAskId?: string;
   /** User clicked "send now" while floor-wide auto-delivery was paused. Bypasses
    *  ONLY the pause gate in the drain loop — idle/draft/picker safety still hold,
    *  so it delivers the moment the terminal is actually free. */
@@ -269,6 +273,8 @@ interface State {
    *  decide can say what was chosen and close. */
   ontologyDecided: Record<string, OntologyDecision>;
   noteOntologyDecision: (id: string, d: OntologyDecision) => void;
+  /** One was taken back: its drafts wait on the owner again. */
+  forgetOntologyDecision: (undo: string) => void;
   closeDictionary: () => void;
   /** The dictionary word whose meaning shows beside it (WordPop), and which
    *  mark on the page asked, so only that one looks pressed. */
@@ -498,7 +504,7 @@ interface State {
   /** Park a message for an agent. Returns nothing; the flush loop delivers it.
    *  `meta.instruction`, when set, is what gets typed into the PTY instead of
    *  `text` (UI/card surfaces still show `text`). */
-    enqueueMessage: (agentId: string, text: string, meta?: { instruction?: string; precondition?: QueuedMessage['precondition']; compactUsed?: number; ownerRequestId?: string }) => void;
+    enqueueMessage: (agentId: string, text: string, meta?: { instruction?: string; precondition?: QueuedMessage['precondition']; compactUsed?: number; ownerRequestId?: string; personAskId?: string }) => void;
   /** Drop a single queued message (user removed it, or it was just delivered). */
   removeQueuedMessage: (agentId: string, messageId: string) => void;
   /** The conversation dock above the composer (michael-replies.md): open,
@@ -1116,6 +1122,7 @@ export const useStore = create<State>((set, get) => ({
   ontologyDecided: {},
   // "Decided elsewhere" never takes the place of what was really chosen.
   noteOntologyDecision: (id, d) => set((s) => (d.how === 'elsewhere' && s.ontologyDecided[id] ? {} : { ontologyDecided: { ...s.ontologyDecided, [id]: d } })),
+  forgetOntologyDecision: (undo) => set((s) => ({ ontologyDecided: Object.fromEntries(Object.entries(s.ontologyDecided).filter(([, d]) => d.undo !== undo)) })),
   // From a card's Task detail the tab would open behind that dialog, so it closes.
   openDictionary: (id, waiting) => set((s) => ({
     dictionaryOpen: true, floorView: 'dictionary', taskDetailId: null, wordPop: null,
@@ -1494,7 +1501,8 @@ export const useStore = create<State>((set, get) => ({
         ...(meta?.instruction ? { instruction: meta.instruction } : {}),
         ...(meta?.precondition ? { precondition: meta.precondition } : {}),
         ...(meta?.compactUsed !== undefined ? { compactUsed: meta.compactUsed } : {}),
-        ...(meta?.ownerRequestId ? { ownerRequestId: meta.ownerRequestId } : {})
+        ...(meta?.ownerRequestId ? { ownerRequestId: meta.ownerRequestId } : {}),
+        ...(meta?.personAskId ? { personAskId: meta.personAskId } : {})
       };
       const messageQueues = { ...s.messageQueues, [agentId]: [...(s.messageQueues[agentId] ?? []), msg] };
       persistQueues(messageQueues);

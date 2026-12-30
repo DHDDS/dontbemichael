@@ -44,7 +44,7 @@ test('a department comes from the hired job card, then the character, then the r
   for (const c of ['creed', 'meredith', 'darryl']) assert.equal(L.departmentOf({ id: c, character: c }), 'operations', c);
 });
 
-test('pods are departments on a nine slot ring; Michael is never a pod', () => {
+test('pods are departments on a ten slot ring; Michael is never a pod', () => {
   const team = ['pam', 'kelly', 'dwight', 'oscar', 'ryan', 'toby', 'nick'].map((c) => ({ id: c, character: c }));
   const plan = L.planStudio([{ id: 'god', character: 'michael', isGod: true }, ...team, { id: 'erin', character: 'erin', sourceCard: 'x/kelly' }]);
   assert.equal(plan.compact, false);
@@ -66,11 +66,11 @@ test('a fifth person opens a second pod; past the ring the view goes compact', (
   assert.deepEqual(plan.pods.map((p) => p.members.length), [4, 1]);
   const many = Array.from({ length: 30 }, (_, i) => ({ id: `a${i}`, character: 'x', description: 'Makes the tea' }));
   assert.equal(L.planStudio(many).compact, true);
-  // Nine department pods fit the ring (owner, 2026-10-03); a tenth pod does not.
-  const nineDepts = ['Sales', 'Support', 'Finance', 'Marketing', 'HR', 'IT', 'Inventory', 'Admin', 'Tea'].map((d, i) => ({ id: `d${i}`, character: 'x', description: d }));
-  assert.equal(L.planStudio(nineDepts).compact, false, 'every kind of department has a slot');
-  const tenPods = [...nineDepts, ...Array.from({ length: 4 }, (_, i) => ({ id: `s${i}`, character: 'x', description: 'Sales rep' }))];
-  assert.equal(L.planStudio(tenPods).compact, true, 'more pods than slots');
+  // Ten department pods fit the ring (nine until Contracts, 2026-12-28); an eleventh pod does not.
+  const everyDept = ['Sales', 'Support', 'Finance', 'Marketing', 'HR', 'IT', 'Inventory', 'Contracts', 'Admin', 'Tea'].map((d, i) => ({ id: `d${i}`, character: 'x', description: d }));
+  assert.equal(L.planStudio(everyDept).compact, false, 'every kind of department has a slot');
+  const elevenPods = [...everyDept, ...Array.from({ length: 4 }, (_, i) => ({ id: `s${i}`, character: 'x', description: 'Sales rep' }))];
+  assert.equal(L.planStudio(elevenPods).compact, true, 'more pods than slots');
 });
 
 test('an office with one person in every department keeps the studio, Operations and the team pod included', () => {
@@ -85,7 +85,12 @@ test('an office with one person in every department keeps the studio, Operations
   assert.equal(withTeam.compact, false);
   assert.deepEqual([withTeam.pods.find((p) => p.dept === 'team').slot.x, withTeam.pods.find((p) => p.dept === 'team').slot.y], [615, 615], 'the team pod has its own slot, front');
   assert.equal(new Set(withTeam.pods.map((p) => `${p.slot.x},${p.slot.y}`)).size, withTeam.pods.length, 'no shared slots');
-  assert.equal(L.MAX_RING_DEPARTMENTS, 9);
+  // Contracts & Compliance joins without moving anyone or flipping the floor to the grid (2026-12-28).
+  const before = new Map(withTeam.pods.map((p) => [p.dept, `${p.slot.x},${p.slot.y}`]));
+  const withContracts = L.planStudio([...team, { id: 'r', character: 'x', description: 'Researcher: studies competitors' }, { id: 'gabe', character: 'gabe' }]);
+  assert.equal(withContracts.compact, false);
+  for (const p of withContracts.pods) assert.equal(`${p.slot.x},${p.slot.y}`, before.get(p.dept) ?? '400,500', p.dept);
+  assert.equal(L.MAX_RING_DEPARTMENTS, 10);
 });
 
 test('a card above its pod is anchored by its bottom edge, so it grows away from the pod', () => {
@@ -302,8 +307,8 @@ test('a paper plane turns with its path instead of flying as a fixed picture (ow
 test('Michael\'s numbers live on his walls; a chip replaces the always-on card (owner, 2026-09-30)', () => {
   const art = read('src/renderer/src/scene/studio/StudioArt.tsx');
   assert.match(art, /function StatsSign\(/);
-  assert.match(art, /\{stats && <StatsSign at=\{P\(-0\.6, -a \+ 0\.01, z1 - 3\)\}/);
-  assert.match(art, /<text key=\{n\} className="cth-st-tick"/, 'numbers tick when they change');
+  assert.match(art, /\{stats && <StatsSign at=\{P\(SIGN_X, -a \+ 0\.01, z1 - 3\)\}/);
+  assert.match(art, /<text key=\{text\} className="cth-st-tick"/, 'numbers tick when they change');
   // Board columns read left to right on the wall, as the Tasks view does:
   // To do, Doing, Waiting, Blocked, Done (owner, 2026-10-18).
   assert.match(art, /\['#9C97CC', board\.todo\], \[T\.blue, board\.doing\], \[T\.amber, board\.waiting\], \[T\.coral, board\.blocked\], \[T\.green, board\.done\]/);
@@ -388,10 +393,8 @@ test('Michael\'s wall and hub card count Waiting: five columns in the Tasks orde
   // Value: protects=design review D2 A, 1A and 3A, the wall adds up to the Tasks view; fails_when=Waiting drops off either surface, the order differs from Tasks, the five columns overrun the board, or the card shrinks so English labels touch; why_new=owner report (wall missing the waiting count); seam=pure geometry from the tuple, source pins; no_claim=the drawn pixels (lab screenshot)
   const art = read('src/renderer/src/scene/studio/StudioArt.tsx');
   assert.match(art, /board: \{ todo: number; doing: number; waiting: number; blocked: number; done: number \};/);
-  assert.match(art, /\.map\(\(\[c, n\], i\) => \[0\.47 - 0\.32 \* cw - i \* 0\.36 \* cw, c, n\]\);/);
-  const cw = Number(/const cw = ([\d.]+);/.exec(art)[1]);
-  const last = 0.47 - 0.32 * cw - 4 * 0.36 * cw;
-  assert.ok(Math.abs(last - 0.04 * cw - -0.97) < 0.08, `the fifth column ends at the board's edge (${last.toFixed(3)})`);
+  // Where the five columns land is test/wall-counts.test.cjs.
+  assert.match(art, /boardColumns\(cols\.map\(\(\[, n\]\) => n\), \(BOARD_FRONT - BOARD_BACK\) \* S\)/);
   const stage = read('src/renderer/src/scene/studio/StudioStage.tsx');
   assert.match(stage, /gridTemplateColumns: 'repeat\(5, 1fr\)'/);
   assert.match(stage, /\{col\(board\.doing, t\('studio\.doingCol'\), 'var\(--cth-blue\)'\)\}\n\s+\{col\(board\.waiting, t\('kanban\.colWaiting'\), 'var\(--cth-amber\)'\)\}\n\s+\{col\(board\.blocked/);

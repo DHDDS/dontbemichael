@@ -14,7 +14,7 @@ import { tokenizeCommand } from '../shared/commandLine';
 import { claudeCommand } from '../shared/agentProvider';
 import { hiddenPromptInput, pasteSafe } from '../shared/pasteSafe';
 import { buildCmdCommandLine } from './pty';
-import { firstDrawBucket, type FIRST_DRAW, type WAITING_SCREEN } from '../shared/failureReport';
+import { firstDrawBucket, serviceFailed, type AnsweredBy, type FIRST_DRAW, type ServiceCause, type WAITING_SCREEN } from '../shared/failureReport';
 import { exitCause, missingCommand, plainLines, type MissingCommand, type PtyLaunch } from '../shared/agentExit';
 
 /**
@@ -222,12 +222,12 @@ export interface HiddenClaudeResult {
   ok: boolean;
   /** The assistant's final text response (stripped of any TUI framing). */
   text?: string;
-  /** With text: the model that wrote it, or the API error Claude Code wrote in
-   *  its place (modelTest.ts). */
-  answeredBy?: { model?: string; apiError?: string };
+  /** The model that wrote the text, or the service error Claude Code wrote in
+   *  its place: then ok is false and there is no text (issue 892). */
+  answeredBy?: AnsweredBy;
   error?: string;
-  /** Set when the session ended before it answered. */
-  exitCause?: HiddenExitCause;
+  /** Set when the session ended before it answered, or the service refused. */
+  exitCause?: HiddenExitCause | ServiceCause;
   /** For a failure report (issue 836/837): how Claude was started and, for a
    *  missing command, which one; for a question never taken or a timeout, how
    *  long Claude took to show anything (issue 872); for one never taken on a
@@ -470,8 +470,7 @@ export function runHiddenClaude(prompt: string, opts: HiddenClaudeOptions): Prom
       if (settled) return;
       settled = true;
       // Read before the transcript is removed below.
-      const answeredBy = r.ok ? lastAnsweredBy(transcriptFile(sessionDir(), sessionId)) : null;
-      if (answeredBy) r = { ...r, answeredBy };
+      if (r.ok) r = serviceFailed(r, lastAnsweredBy(transcriptFile(sessionDir(), sessionId)));
       if (!r.ok) {
         const missing = r.exitCause === 'command-not-found' ? missingCommand(tail) : null;
         const stalled = r.error === NOT_TAKEN || r.error === TIMED_OUT;

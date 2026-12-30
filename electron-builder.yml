@@ -117,6 +117,7 @@ mac:
     NSDesktopFolderUsageDescription: "Your team in Don't Be Michael may work with files on your Desktop."
     NSDownloadsFolderUsageDescription: "Your team in Don't Be Michael may work with files in your Downloads."
     NSRemovableVolumesUsageDescription: "Your team in Don't Be Michael may work with files on external drives."
+    NSLocalNetworkUsageDescription: "Don't Be Michael connects the computers of people who work in the same office."
     NSNetworkVolumesUsageDescription: "Your team in Don't Be Michael may work with files on network drives."
   # Hardened runtime + entitlements so the spawned `claude` agents inherit this
   # app's TCC responsibility (one grant covers them all) and node-pty can load.
@@ -150,7 +151,9 @@ mac:
   # in both halves of the universal app; electron-builder 26 stops on such a
   # file unless it is listed here, while 25 merged it quietly. node-pty loads
   # build/Release/pty.node first, which the merge makes universal.
-  x64ArchFiles: "Contents/Resources/app.asar.unpacked/node_modules/node-pty/{bin,prebuilds}/**"
+  # better-sqlite3 ships one binary per chip in prebuilds/ too, and loads the one
+  # for the machine it runs on.
+  x64ArchFiles: "Contents/Resources/app.asar.unpacked/node_modules/{node-pty/{bin,prebuilds},better-sqlite3/prebuilds}/**"
   artifactName: Dont-Be-Michael-${version}-mac-${arch}.${ext}
 
 dmg:

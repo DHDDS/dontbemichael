@@ -42,6 +42,8 @@ a marked word, or a found entry ─► its meaning beside it: rules, Edit, Don't
   nothing left closes itself and tells Michael what was chosen, also one he raises after the last
   decision. The app keeps what was chosen while it is open; a card raised after a restart for entries
   decided before it still has the Tell button.
+  Old rules a newer one replaces are one thing to decide here, and a decision that retired or kept some
+  carries Undo in the line over the next card (dictionary-replace-rules.md, 2026-12-28).
 - **Seen once so far** (owner, 2026-12-25): the drafts only one piece of work shows, on the same one at
   a time screen, with a plain count and never coral, since nothing needs the owner. While nothing is
   approved yet, a line over every tab says how many there are and opens them. One raised by a second

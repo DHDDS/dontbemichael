@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, net, powerMonitor, powerSaveBlocker, screen, shell, Notification } from 'electron';
+import { app, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, Menu, nativeImage, net, powerMonitor, powerSaveBlocker, screen, shell, Notification , safeStorage } from 'electron';
 import { ownerLedger } from '../shared/taskLedger';
 import { cutText } from '../shared/cutText';
 import { MAX_NAMES } from '../shared/askFiles';
@@ -20,6 +20,7 @@ import { resolveCommand as resolveCliCommand, userShellPath, userShellDoNotTrack
 import { buildPtyEnv } from './ptyEnv';
 import { isSameOrInside } from './pathInside';
 import { extractDocumentTextApart } from './docTextProcess';
+import { isImagePath } from './docText';
 import { AttachmentSaveError, TEAMMATE_FILES_FOLDER, copyOwnerFiles, handOverAttachment, ownerFileRefused, inAttachmentsFolder, markFromOutsideNow, saveAttachmentFile, saveFilesInOrder } from './attachmentSave';
 import { OutgoingFiles, parseAttachPaths, readerLaunch, realWalls, type ReaderWalls } from './outgoingFiles';
 import { readOneFile } from './fileReader';
@@ -50,7 +51,7 @@ import {
 } from './config';
 import { terminalLaunches } from './terminalAtFolder';
 import { readFileBinary, statAbs, expandTilde, askFileVerdict, askFileByName, askFileRootsFor, resolveAskFileRoots, readAskFile, isPackageDir, type AskFileAgent } from './fs';
-import { cardConversation, mergeHumanQA, MICHAEL_ID } from '../shared/askMeRouting';
+import { cardConversation, mergeHumanQA, MICHAEL_ID, askAsText, readAskShape, cardText, isAnswered, isWithdrawn } from '../shared/askMeRouting';
 import { FIRST_TASK_EDITED_MAX, firstTaskCard, firstTaskCardFromText } from '../shared/firstTask';
 import { cleanDetail, firstMinuteRequest, isFirstDayStep } from '../shared/firstDay';
 import { recordFirstDayStep } from './firstDay';
@@ -75,6 +76,13 @@ import { getBranch, isRepo, addWorktree, removeWorktree } from './git';
 import { linkWorktreeDeps } from './worktreeDeps';
 import { HiveManager, type AgentMeta, type HiveMessage, type HiveTask } from './hive';
 import { emailIsSuspect } from '../shared/suspect';
+import { moneyPrompt, namedFor, personAnswered, type DoorState, type OfficeNeed, quoted, readMoney, theirNote } from '../shared/officeDoor';
+import { DoorDesk, withAnswer } from './doorDesk';
+import { DoorServer } from './doorServer';
+import { RelayWait } from './relayWire';
+import { localNets } from './doorWire';
+import { isStaffComputer, openStaffApp } from './staffApp';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { HookServer, type PlanSignal } from './hooks';
 import { OfficeBreak, type OfficeBreakState } from './officeBreak';
 import { breakTimeLabel, countsTowardErrorStorm, heldByBreak, type OfficeStopReason } from '../shared/officeBreak';
@@ -125,6 +133,15 @@ import { MIN_BACKUP_PASSWORD } from './backupSecrets';
 import { photonQueryUrl, readPhoton, type AddressSuggestion } from '../shared/photon';
 import { dntSet } from './doNotTrack';
 import { MailHoldStore } from './mailHolds';
+import { OfficePeopleStore } from './officePeople';
+import { AreaDesk, areaCheck } from './areaDesk';
+import { PersonDesk, personWriter } from './personDesk';
+import { DecisionBook, type DecisionChannel } from './decisions';
+import { describeDecisions } from './decisionCards';
+import type { PersonAskAnswer, PersonAskHeld, PersonAskResult, PersonTurn } from '../shared/personAsk';
+import type { AreaHeld, AreaHeldResult } from '../shared/areaCheck';
+import type { Decision, NewDecision } from '../shared/decisions';
+import type { AreaInput, AreaMove, DepartmentAgent, OfficePeople, PeopleResult, PersonInput } from '../shared/officePeople';
 import { readRelease } from '../shared/mailHolds';
 import { createMemorySampler } from './memorySampler';
 import { createFailureReporter, FLUSH_MS } from './failureReport';
@@ -186,7 +203,7 @@ import { ControlRegistry } from './control';
 import { WorkerWakeWatchdog, type WorkerWakeFacts } from './workerWake';
 import { inboxNudgeText } from '../shared/hiveNudge';
 import { resolveGodName } from '../shared/godIdentity';
-import { REPLY_CHECK, SHOW_DELIVERY_SWITCH, SHOW_GOOGLE, SHOW_LOCAL_GIT, SHOW_MAILBOXES, SHOW_WHATSAPP } from '../shared/buildFeatures';
+import { RELAY_URL, REPLY_CHECK, SHOW_DELIVERY_SWITCH, SHOW_GOOGLE, SHOW_LOCAL_GIT, SHOW_MAILBOXES, SHOW_PEOPLE, SHOW_WHATSAPP } from '../shared/buildFeatures';
 import { ReplyChecker } from './replyCheck';
 import { GMAIL_SCOPE, GOOGLE_SERVICES, gmailScopes, hasGoogleTools, scopesFor, secretRefForGoogle, type GoogleAccount, type GoogleLevel, type GoogleService } from '../shared/google';
 import { TodayCalendar } from './todayCalendar';
@@ -230,7 +247,8 @@ import { copyOfficeData, homeFolderStatus, homeReadyAtLaunch } from './homeFolde
 import { backfillOfficeRecord, credentialFiles, findOffice, folderLayoutFor, isUsableTeamFolder, officeSwitchGuard, readOfficeRecord, syncOfficeRecord } from './officeFile';
 import { CLOSED_WAITS_FILE, createClosedBusinessReminder } from './closedBusinessReminder';
 import { addBusiness, adoptOpenOffice, businessDraft, businessNameAt, currentOfficeId, listBusinesses, migrateToOfficeSettings, neverOpenedBusiness, noteOfficeClosed, officeClaudeDir, officesAfterMove, relocateBusiness, removeMissingBusiness, removeUnfinishedBusiness, saveBusinessDraft } from './officeSettings';
-import { FOLDER_READ_TOOLS, FOLDER_WRITE_TOOLS, folderPolicy, AGENT_TMP_DIR, agentTmpName, researchFolderPolicy, withAgentTmpWall, withGitMirrorWall, withMemberWall, RESEARCH_TMP_DIR, shellTempWalls, withResearchWall, type AgentFolderPolicy, type FolderLayout } from '../shared/folderAccess';
+import { homeWallFor, repoOf } from './homeWall';
+import { FOLDER_READ_TOOLS, FOLDER_WRITE_TOOLS, folderPolicy, AGENT_TMP_DIR, agentTmpName, researchFolderPolicy, withAgentTmpWall, withGitMirrorWall, withMemberWall, withAreaWall, RESEARCH_TMP_DIR, shellTempWalls, withResearchWall, type AgentFolderPolicy, type FolderLayout, type HomeWall } from '../shared/folderAccess';
 import { sandboxNetwork } from '../shared/webAccess';
 import { businessNameMismatch, isOfficeId, legacyBusinessFolder, touchesOffice } from '../shared/officeRecord';
 import { cleanCompanyProfile, companyProfileContext, contactAnswer, industryAnswer, type CompanyProfile } from '../shared/companyProfile';
@@ -248,7 +266,7 @@ import {
   withCodexRemoteArgs
 } from '../shared/codexRemote';
 import { beforeRestart, canRelaunch, restartApp } from './restart';
-import { copyImage, copyRich } from './clipboardCopy';
+import { clipboardPng, copyImage, copyRich } from './clipboardCopy';
 import { createReporter } from './reportProblem';
 import { createMailboxNotes, newlyHeld, GRANT_NOTES_FILE, type PendingGrant } from './mailboxNotes';
 import { PromptSubmits, confirmSubmit } from '../shared/submitConfirm';
@@ -263,6 +281,8 @@ const isDev = !!process.env.ELECTRON_RENDERER_URL;
 // data folder FIRST: Electron derives userData from the app name, so renaming
 // without the pin would open on an empty folder, as if freshly installed.
 app.setPath('userData', join(app.getPath('appData'), APP_DATA_DIR));
+// Development only: a second copy on one computer, to play an employee's.
+if (!app.isPackaged && process.env.DBM_DEV_USER_DATA) app.setPath('userData', process.env.DBM_DEV_USER_DATA);
 app.setName(APP_NAME);
 
 // Started from inside a Claude Code session (a dev run): that session's own
@@ -539,6 +559,38 @@ async function refreshCliUpdate(): Promise<void> {
 }
 // Claude Code's own updater runs in the background, so poll for it.
 setInterval(() => { void refreshCliUpdate(); }, 10 * 60_000).unref();
+// Who decided what (main/decisions.ts, step 5 of docs/designs/office-for-several-people.md).
+// Before the first handler, so each one that decides something is written down.
+// Kept only where People shows, until the owner turns that on in a release.
+/** People, areas and joining: off in a release until it is ready. */
+const peopleOn = (): boolean => SHOW_PEOPLE || !app.isPackaged;
+const decisionBook = new DecisionBook({
+  home: () => { const h = readConfig().harnessHome; return h ? expandTilde(h) : null; },
+  on: peopleOn
+});
+const decisionWords = describeDecisions({
+  agentName: (id) => { try { return hive.registry().agents[id]?.name?.trim() || id; } catch { return id; } },
+  mail: (id) => mailApprovals.get(id),
+  github: () => githubHeld.waiting(),
+  calendar: () => calendarHeld.waiting(),
+  asks: () => memberAsks.waiting(),
+  research: () => hive.researchKept(),
+  areas: () => areaDesk.held(),
+  people: () => personDesk.held(),
+  allowed: (id) => personDesk.allowedFor(id),
+  words: () => ontology.view()?.drafts ?? [],
+  rules: () => ontology.view()?.approved ?? [],
+  cards: () => hive.boardCards() ?? [],
+  missions: () => readConfig().missions ?? [],
+  org: () => officePeople.get(),
+  capabilities: () => readConfig().agentCapabilities ?? {},
+  connectorsOn: () => { const c = readConfig(); return { ...(c.connectorsOn ?? {}), quickbooks: c.quickbooksClaude === true }; }
+});
+decisionBook.watch(ipcMain, decisionWords, () => ({ by: 'owner', name: '' }));
+/** Someone other than the owner is deciding: what agents are told names them. */
+const deciding = new AsyncLocalStorage<{ who: string; words: string[] }>();
+const asDecided = (text: string): string => { const d = deciding.getStore(); return d ? namedFor(text, d.who, d.words) : text; };
+const michaelsDecision = (d: NewDecision): void => decisionBook.record({ by: 'michael', name: michaelName() }, d);
 ipcMain.handle('cliUpdate:current', () => lastCliUpdate);
 /** PTY id → the spawn it should auto restart-and-continue into once a first-time
  *  CLI install finishes. The missing-CLI short-circuit runs the engine's installer
@@ -713,7 +765,9 @@ const hookServer = new HookServer(
   memberPresent,
   (signal) => onPlanSignal(signal),
   (agentId) => foundationsForAgent(agentId),
-  (agentId) => foundationReadFolders(agentId)
+  (agentId) => foundationReadFolders(agentId),
+  (agentId) => homeWallOf(agentId),
+  (agentId) => areaDesk.copyFor(agentId)?.dir ?? null
 );
 // Pulse's Kept safe: each step a setting stopped, by gate (proposal 3).
 hookServer.onRefused = (agentId, gate) => pulseTelemetry.record({ agentId: agentId ?? null, kind: 'refused', ts: Date.now(), attrs: { gate } });
@@ -1120,7 +1174,11 @@ function foundationReports(id: FoundationId, since: number): Array<{ from: strin
  *  business folder. Every other member keeps today's rules (D2). */
 function foundationReadFolders(agentId: string): string[] {
   const rec = foundations.read();
-  if (!namedFolders(rec).length) return [];
+  const named = namedFolders(rec);
+  if (!named.length) return [];
+  // Michael reads every folder the owner named (the home folder is closed to
+  // him too, owner 2026-12-27).
+  if (hive.registry().agents[agentId]?.isGod) return Array.from(new Set(named.map((f) => f.path)));
   return readFoldersFor(rec, foundationsTeam().jobs[agentId] ?? []);
 }
 /** What an agent carries of the foundations: its job's part, or all of it for
@@ -1480,8 +1538,10 @@ const outgoingFiles = new OutgoingFiles({
 
 const mailApprovals = new MailApprovals({
   path: officeDataPath('mail-proposals.json'),
-  send: ({ from, ...msg }) => { if (!hive.enabled()) return false; hive.send(msg, from ?? 'mail'); return true; },
-  remember: (agentId, line, why) => { hive.rememberOwnerNote(agentId, line, why); },
+  send: ({ from, ...msg }) => { if (!hive.enabled()) return false; hive.send({ ...msg, subject: asDecided(msg.subject), body: asDecided(msg.body) }, from ?? 'mail'); return true; },
+  // Only the owner's own decisions are remembered as the owner's: someone
+  // else's reach the agent in the message alone (security review, 2026-12-28).
+  remember: (agentId, line, why) => { if (!deciding.getStore()) hive.rememberOwnerNote(agentId, line, why); },
   // Only Michael notifies the owner (docs/designs/michael-only-notifications.md).
   toast: (body) => ownerToast(michaelName(), body),
   agentName: (id) => { try { return hive.registry().agents[id]?.name?.trim() || id; } catch { return id; } },
@@ -1704,9 +1764,190 @@ const mailHolds = new MailHoldStore({
   tell: (to, subject, body) => { try { if (hive.enabled()) hive.send({ to, act: 'inform', subject, body }, 'mail-hold'); } catch (e) { console.error('[mail] hold tell', e); } },
   michael: () => foundationsNameOf(hive.registry().godId ?? 'god')
 });
+// Who runs which agents and who can view them (docs/designs/office-for-several-people.md,
+// step 1). Michael and Research serve everyone, so they are in no area.
+const officePeople = new OfficePeopleStore({
+  home: () => { const h = readConfig().harnessHome; return h ? expandTilde(h) : null; },
+  assignable: (id) => {
+    const a = hive.enabled() ? hive.registry().agents[id] : undefined;
+    return !!a && !a.isGod && !a.isAssistant && !a.isResearch && id !== RESEARCH_ID;
+  }
+});
+// The check on what passes between areas (main/areaDesk.ts, step 3). It runs in
+// the standing check's folder, with its command and engine.
+const areaDesk = new AreaDesk({
+  home: () => { const h = readConfig().harnessHome; return h ? expandTilde(h) : null; },
+  hiveRoot: () => hive.root(),
+  org: () => officePeople.get(),
+  agents: () => Object.values(hive.registry().agents),
+  joined: (id) => { try { return peopleOn() && doorDesk.hasJoined(id); } catch { return false; } },
+  godId: () => hive.registry().godId ?? 'god',
+  deliver: (msg, file) => hive.deliverPassed(msg, file),
+  tell: (to, note, about) => hive.send({
+    to, act: 'inform', ...note, ...(about ? { in_reply_to: about.id, conversation: about.conversation } : {})
+  }, 'system').id,
+  mailOf: (id) => hive.michaelsMail(id),
+  check: (prompt) => areaFit(prompt),
+  log: (e) => { try { hive.appendLog(e); } catch { /* best-effort */ } },
+  changed: () => { try { liveWebContents()?.send('areaHeld:updated'); } catch { /* window gone */ } }
+});
+hive.setAreaDesk(areaDesk);
+/** Whether a file is the office's work, never the app's own. */
+function officeWork(path: string): boolean {
+  const cfg = readConfig();
+  const home = cfg.harnessHome ? expandTilde(cfg.harnessHome) : null;
+  const root = hive.root();
+  if ((root && isSameOrInside(root, path)) || (home && isSameOrInside(privateRoot(home), path))) return false;
+  const work = [cfg.businessFolder, cfg.officeFolder, ...Object.values(hive.registry().agents).map((a) => a.cwd)];
+  return work.some((dir) => typeof dir === 'string' && !!dir && isSameOrInside(expandTilde(dir), path));
+}
+async function officeText(path: string): Promise<string | null> {
+  const r = await knowledge.readDocument(path);
+  if (r.kind === 'text') return r.text;
+  if (r.kind === 'unreadable' || isImagePath(path)) return null;
+  return readFileSync(path, 'utf8');
+}
+// What people other than the owner ask Michael (main/personDesk.ts, step 4).
+const personDesk = new PersonDesk({
+  home: () => { const h = readConfig().harnessHome; return h ? expandTilde(h) : null; },
+  org: () => officePeople.get(),
+  agents: () => Object.values(hive.registry().agents),
+  godId: () => hive.registry().godId ?? 'god',
+  tasks: () => hive.boardCards(),
+  boardOf: (id) => areaDesk.boardOf(id),
+  addCard: (card) => hive.addTask(card),
+  give: (personId, to, m) => areaDesk.giveJob(personId, hive.asMichael({ to, act: 'request', subject: m.subject, body: m.body, conversation: m.id }, m.askedFor)),
+  personAsked: (id, personId, text) => areaDesk.personAsked(id, personId, text),
+  isWork: officeWork,
+  readText: officeText,
+  knowledge: (id) => { const d = knowledge.get(id); return d ? { title: d.meta.title, text: d.text } : null; },
+  write: (prompt) => personReply(prompt),
+  fits: (personId, text, asked) => areaDesk.fits(personId, text, asked),
+  log: (e) => { try { hive.appendLog(e); } catch { /* best-effort */ } },
+  decision: michaelsDecision,
+  changed: () => { doorServer.wake(); try { liveWebContents()?.send('personAsks:updated'); } catch { /* window gone */ } }
+});
+hive.setPersonDesk(personDesk);
+// The office's door (main/doorDesk.ts, step 8): people on their own computers.
+/** How each agent looks and its department: the window works both out. */
+const agentLooks = new Map<string, { character?: string; dept?: string }>();
+const doorDesk: DoorDesk = new DoorDesk({
+  home: () => { const h = readConfig().harnessHome; return h ? expandTilde(h) : null; },
+  org: () => officePeople.get(),
+  agents: () => Object.values(hive.registry().agents).map((a) => ({ ...a, ...agentLooks.get(a.id) })),
+  godId: () => hive.registry().godId ?? 'god',
+  michael: () => michaelName(),
+  business: () => readConfig().businessName?.trim() || 'the office',
+  tasks: () => hive.boardCards(),
+  boardOf: (id) => areaDesk.boardOf(id),
+  isWork: officeWork,
+  readText: officeText,
+  mail: () => mailApprovals.waiting().filter((p) => memberPresent(p.agentId)),
+  github: () => githubHeld.waiting().filter((h) => memberPresent(h.agentId)),
+  calendar: () => (SHOW_GOOGLE ? calendarHeld.waiting().filter((h) => memberPresent(h.agentId)) : []),
+  commands: () => memberAsks.waiting().filter((a) => memberPresent(a.agentId)),
+  suspectMail: (p) => {
+    const tasks = hive.boardCards() as HiveTask[] | null;
+    // The board can't be read just now: the owner's.
+    return !tasks || [p.answers?.messageId, p.replyTo?.messageId, p.forward?.messageId, p.theirLast?.messageId].some((id) => !!id && emailIsSuspect(tasks, id));
+  },
+  attachment: (id, index) => {
+    const p = mailApprovals.get(id);
+    const meta = p?.files?.items[index];
+    const at = p?.files && p.state === 'waiting' ? outgoingFiles.copyPath(p.files, index) : null;
+    const r = meta && at ? readOneFile(at, meta.size) : null;
+    return meta && r?.ok && createHash('sha256').update(r.bytes).digest('hex') === meta.sha256 ? { name: meta.name, bytes: r.bytes } : null;
+  },
+  money: async (text) => readMoney(await personReply(moneyPrompt(text, randomBytes(6).toString('hex')))),
+  decide: (person, area, kind, id, choice, said) => {
+    const words = {
+      ...said, ...(said.note ? { note: theirNote(person.name, said.note.slice(0, 1800), randomBytes(4).toString('hex')) } : {}),
+      // Their new version goes to the agent as theirs, line by line.
+      ...(said.body !== undefined && choice === 'changes' ? { body: `(${person.name}'s text. Every line of it starts with "> ", which is not part of it.)\n${quoted(said.body.slice(0, kind === 'whatsapp' ? 3500 : 20_000))}` } : {})
+    };
+    const by = { by: person.id, name: person.name };
+    const as = <T>(channel: DecisionChannel, args: unknown[], run: () => T | Promise<T>): Promise<T> =>
+      deciding.run({ who: `${person.name}, who runs ${area},`, words: [words.body, words.note].filter((x): x is string => !!x) }, () => decisionBook.by(() => by, decisionWords[channel], args, run));
+    const r = (x: { ok: boolean; error?: string; reason?: string }): { ok: boolean; why?: string } => ({ ok: x.ok, why: x.error ?? x.reason });
+    const edit = words.body !== undefined ? { body: words.body } : {};
+    if (kind === 'email') return as('mailProposals:decide', [id, choice, edit, words.note, undefined], () => mailApprovals.decide(id, choice, edit, words.note)).then(r);
+    if (kind === 'whatsapp') { const how = choice === 'approve' ? 'send' : choice; return as('whatsapp:decide', [id, how, words.body, words.note], () => whatsappDecide(id, how, words.body, words.note)).then(r); }
+    if (kind === 'github') return as('githubHeld:decide', [id, choice, words.note], () => ({ ok: githubHeld.decide(id, choice, words.note) }));
+    if (kind === 'calendar') return as('calendarHeld:decide', [id, choice, words.note], () => calendarHeld.decide(id, choice, words.note)).then(r);
+    if (kind === 'command' && choice !== 'changes') { const how = choice === 'approve' ? 'allow' : 'deny'; return as('memberAsks:decide', [id, how, words.note], () => ({ ok: memberAsks.decide(id, how, words.note) })); }
+    return Promise.resolve({ ok: false });
+  },
+  answer: (person, area, card, index, words, picked) => {
+    const now = (hive.boardCards() as HiveTask[] | null)?.filter((t) => t?.id === card.id);
+    const qa = now?.length === 1 ? now[0].humanQA : undefined;
+    const open = qa?.[index];
+    if (!qa || !open || open.q !== card.humanQA?.[index]?.q || isAnswered(open) || isWithdrawn(open)) return false;
+    const at = new Date().toISOString();
+    // Not recorded among the owner's own answers: nothing later takes it for one.
+    if (!hive.patchTask(card.id, { humanQA: withAnswer(qa as never, index, words, person.name, at, picked) as HiveTask['humanQA'] })) return false;
+    const raiser = typeof open.raisedBy === 'string' && open.raisedBy ? open.raisedBy : card.assignee ?? '';
+    const god = hive.registry().godId ?? 'god';
+    const asked = askAsText(open.q, readAskShape(open as never));
+    hive.send({ to: god, act: 'request', requires_reply: true, conversation: cardConversation(card.id), ...personAnswered({
+      person: person.name, area, card: cardText(card.id, 60), title: cardText(card.title), raiser: raiser === god ? 'you' : foundationsNameOf(raiser), q: cardText(asked, 1200), a: words, nonce: randomBytes(6).toString('hex')
+    }) }, 'system');
+    decisionBook.record({ by: person.id, name: person.name }, { kind: 'question', did: 'answered', about: card.title ?? card.id, saw: asked, wrote: words });
+    try { liveWebContents()?.send('door:updated'); } catch { /* window gone */ }
+    return true;
+  },
+  desk: personDesk,
+  record: (by, did, about) => decisionBook.record(by ? { by: by.id, name: by.name } : { by: 'owner', name: '' }, { kind: 'people', did, about }),
+  changed: () => { doorSync(); try { liveWebContents()?.send('door:updated'); } catch { /* window gone */ } }
+});
+const doorServer: DoorServer = new DoorServer({
+  desk: doorDesk,
+  secret: async () => {
+    if (!safeStorage.isEncryptionAvailable()) return null;
+    const kept = doorDesk.read().secret;
+    if (kept) { try { return Buffer.from(safeStorage.decryptString(Buffer.from(kept, 'base64')), 'hex'); } catch { return null; } }
+    const key = randomBytes(32);
+    doorDesk.save({ secret: safeStorage.encryptString(key.toString('hex')).toString('base64') }, true);
+    return key;
+  },
+  port: () => doorDesk.read().port,
+  keepPort: (port) => doorDesk.save({ port }, true),
+  log: (e) => { try { hive.appendLog(e); } catch { /* best effort */ } }
+});
+/** The relay's address. A development run can name one of its own. */
+const relayUrl = (): string | null => (!app.isPackaged && process.env.DBM_RELAY) || RELAY_URL || null;
+/** Waits at the relay for people who may come from outside the office. */
+const relayWait: RelayWait = new RelayWait({ relay: relayUrl, took: (line, personId) => doorServer.outside(line, personId) });
+/** Listen while someone has joined or is invited, and cut off whoever may not
+ *  be here any more. */
+function doorSync(): void {
+  if (!peopleOn()) return;
+  try { if (doorDesk.inUse()) { doorServer.recheck(); void doorServer.open().then((on) => relayWait.sync(on && doorServer.isOpen() ? doorDesk.meetings() : [])).catch((e) => console.error('[door] outside', e)); } else { relayWait.close(); void doorServer.close(); } } catch (e) { console.error('[door] sync', e); doorServer.recheck(); }
+}
+app.on('will-quit', () => { relayWait.close(); void doorServer.close(); });
+/** Waits for the person who runs its area, so not on the owner's list. */
+function elsewhere(kind: OfficeNeed['kind'], id: string): boolean {
+  if (!peopleOn()) return false;
+  try { return doorDesk.others().hidden[kind].includes(id); } catch (e) { console.error('[door] others', e); return false; }
+}
+/** The app as an employee's window (main/staffApp.ts). */
+function openStaff(): void {
+  openStaffApp({
+    title: APP_NAME, preload: join(__dirname, '../preload/staff.js'),
+    page: { file: join(__dirname, '../renderer/staff.html'), ...(isDev && process.env.ELECTRON_RENDERER_URL ? { url: `${process.env.ELECTRON_RENDERER_URL}/staff.html` } : {}) },
+    relay: relayUrl()
+  });
+}
+/** An area changed hands: its agents start again under their new limits. The
+ *  window restarts them, once they are not busy. */
+function areasChangedHands(before: OfficePeople, after: OfficePeople): void {
+  const { restart, cancel } = areaDesk.changedHands(before, after);
+  for (const [ids, on] of [[restart, true], [cancel, false]] as const) {
+    for (const agentId of ids) { try { liveWebContents()?.send('agent:restartForArea', { agentId, on }); } catch { /* its next start does it */ } }
+  }
+}
 const githubHeld = new GitHubHeldStore({
   path: officeDataPath('github-held.json'),
-  tell: (to, subject, body) => { try { if (hive.enabled()) hive.send({ to, act: 'inform', subject, body }, 'system'); } catch (e) { console.error('[github] tell', e); } },
+  tell: (to, subject, body) => { try { if (hive.enabled()) hive.send({ to, act: 'inform', subject: asDecided(subject), body: asDecided(body) }, 'system'); } catch (e) { console.error('[github] tell', e); } },
   changed: () => { try { liveWebContents()?.send('githubHeld:updated'); } catch { /* window gone */ } }
 });
 hookServer.github = { visibility: (repo) => repoVisibility.get(repo), held: githubHeld };
@@ -1715,12 +1956,15 @@ hookServer.github = { visibility: (repo) => repoVisibility.get(repo), held: gith
 const memberAsks = new MemberAskStore({
   path: officeDataPath('member-asks.json'),
   // The owner's answer is the owner's own message; a lapse is the app's notice.
-  tell: (to, msg, fromOwner) => { if (hive.enabled()) hive.send({ to, ...msg }, fromOwner ? 'human' : 'system', undefined, fromOwner); },
+  tell: (to, msg, fromOwner) => {
+    const owner = fromOwner && !deciding.getStore();
+    if (hive.enabled()) hive.send({ to, ...msg, subject: asDecided(msg.subject), body: asDecided(msg.body) }, owner ? 'human' : 'system', undefined, owner);
+  },
   changed: () => { try { liveWebContents()?.send('memberAsks:updated'); } catch { /* window gone */ } },
   filed: (ask) => {
     // The card stands on the app's own words until this answers, or if it never does.
     void askWords({ key: ask.key, tool: ask.tool, command: ask.command, says: ask.says, name: foundationsNameOf(ask.agentId) })
-      .then((w) => { if (w) memberAsks.setWords(ask.id, w); })
+      .then((w) => { if (typeof w === 'string') memberAsks.setWords(ask.id, w); else if (w?.later) memberAsks.wordsLater(ask.id); })
       .catch(() => { /* the card keeps the app's words */ });
   },
   count: (agentId, tool, outcome, losses) => {
@@ -1761,7 +2005,7 @@ const todayCalendar = new TodayCalendar({
 // owner; Approve makes them (owner, 2026-12-11).
 const calendarHeld = new CalendarHeldStore({
   path: officeDataPath('calendar-held.json'),
-  tell: (to, subject, body) => { try { if (hive.enabled()) hive.send({ to, act: 'inform', subject, body }, 'system'); } catch (e) { console.error('[calendar] tell', e); } },
+  tell: (to, subject, body) => { try { if (hive.enabled()) hive.send({ to, act: 'inform', subject: asDecided(subject), body: asDecided(body) }, 'system'); } catch (e) { console.error('[calendar] tell', e); } },
   changed: () => { try { liveWebContents()?.send('calendarHeld:updated'); } catch { /* window gone */ } },
   make: (h) => makeHeldCalendarChange(googleRequestDeps(), h),
   read: (h) => readHeldEvent(googleRequestDeps(), h)
@@ -1833,6 +2077,46 @@ function jobCheckDir(): string {
 
 /** Does an email fit a standing approval: a separate quick model decides, never the agent. */
 const standingFit = standingFitCheck({
+  // An empty folder only the app writes, never the office folder agents work
+  // in, so no CLAUDE.md or project settings an agent left can sway the check.
+  cwd: () => {
+    const dir = officeDataPath(STANDING_CHECK_DIR);
+    mkdirSync(dir, { recursive: true });
+    // Trusted up front, as agent folders are at spawn, so the check never
+    // stops on Claude Code's "trust this folder" question.
+    try { ensureClaudePermissionsAccepted(dir); } catch { /* the check fails closed */ }
+    return dir;
+  },
+  command: () => readConfig().defaultCommand ?? 'claude',
+  modelEngine: () => {
+    const cfg = readConfig();
+    return { engine: cfg.godProvider ?? 'claude', engineModel: cfg.godModel };
+  },
+  env: () => memory.env(),
+  log: (event) => { try { hive.appendLog(event); } catch { /* best-effort */ } }
+});
+/** Do Michael's words, or a card's, give another area's facts away (main/areaDesk.ts). */
+const areaFit = areaCheck({
+  // An empty folder only the app writes, never the office folder agents work
+  // in, so no CLAUDE.md or project settings an agent left can sway the check.
+  cwd: () => {
+    const dir = officeDataPath(STANDING_CHECK_DIR);
+    mkdirSync(dir, { recursive: true });
+    // Trusted up front, as agent folders are at spawn, so the check never
+    // stops on Claude Code's "trust this folder" question.
+    try { ensureClaudePermissionsAccepted(dir); } catch { /* the check fails closed */ }
+    return dir;
+  },
+  command: () => readConfig().defaultCommand ?? 'claude',
+  modelEngine: () => {
+    const cfg = readConfig();
+    return { engine: cfg.godProvider ?? 'claude', engineModel: cfg.godModel };
+  },
+  env: () => memory.env(),
+  log: (event) => { try { hive.appendLog(event); } catch { /* best-effort */ } }
+});
+/** The reply to someone other than the owner (main/personDesk.ts). */
+const personReply = personWriter({
   // An empty folder only the app writes, never the office folder agents work
   // in, so no CLAUDE.md or project settings an agent left can sway the check.
   cwd: () => {
@@ -2762,7 +3046,8 @@ const scheduleRequests = makeScheduleRequests({
   godId: hiveGodId,
   agentName: (id) => hive.registry().agents[id]?.name,
   hive: { enabled: () => hive.enabled(), send: (msg, from, upkeep) => { hive.send(msg, from, upkeep); } },
-  updated: () => { liveWebContents()?.send('scheduleRequests:updated'); }
+  updated: () => { liveWebContents()?.send('scheduleRequests:updated'); },
+  decided: (by, d) => { if (by === 'michael') michaelsDecision(d); else decisionBook.record({ by: 'owner', name: '' }, d); }
 });
 const { receiveScheduleRequest, decideScheduleRequest, sweepScheduleRequests } = scheduleRequests;
 let scheduleSweepTimer: NodeJS.Timeout | null = null;
@@ -3617,6 +3902,29 @@ function privateOnlyFolderPolicy(isGod: boolean, cwd: string): AgentFolderPolicy
   return { ...folderPolicy({ isGod, cwd }, layout, process.platform !== 'linux'), sandboxOnly: false };
 }
 
+/** The closed home folder each agent started with (homeWall.ts), so the hook
+ *  judges file tools by the list its shell was given. */
+const homeWalls = new Map<string, HomeWall>();
+function officeHomeWall(repo: string[] = []): HomeWall {
+  const home = readConfig().harnessHome;
+  return homeWallFor(home ? expandTilde(home) : undefined, [
+    knowledge.root(), memory.env().MEMPALACE_PALACE_PATH,
+    // The app's own programs its commands run: the bundled Node, the document
+    // reader and the skills. In a dev run they sit in a home folder.
+    app.isPackaged ? process.resourcesPath : app.getAppPath(), dirname(dirname(process.execPath)),
+    ...repo
+  ]);
+}
+function startHomeWall(agentId: string, repo: string[]): HomeWall {
+  const wall = officeHomeWall(repo);
+  homeWalls.set(agentId, wall);
+  return wall;
+}
+/** The hook's: none on an office without a business folder, as at start. */
+function homeWallOf(agentId: string): HomeWall | undefined {
+  return homeWalls.get(agentId) ?? (readConfig().businessFolder ? officeHomeWall() : undefined);
+}
+
 function businessFolderLayout(businessFolder: string): FolderLayout {
   const cfg = readConfig();
   const folders = (cfg.businessTeam ?? []).map((m) => m.folder);
@@ -3624,6 +3932,20 @@ function businessFolderLayout(businessFolder: string): FolderLayout {
     if (!a.isGod && !a.isAssistant && a.cwd) folders.push(a.cwd);
   }
   return folderLayoutFor(businessFolder, folders, cfg.harnessHome ? expandTilde(cfg.harnessHome) : undefined);
+}
+
+/** What the app page may never be given: the microphone or camera, and a screen. */
+const CAPTURES = new Set<string>(['media', 'display-capture']);
+
+/** A file or folder picker that opens where the last one was used. The system
+ *  did this until Electron 43, which opens every picker at Downloads. */
+async function pickPaths(win: BrowserWindow | null, opts: Electron.OpenDialogOptions): Promise<Electron.OpenDialogReturnValue> {
+  let last: unknown = null;
+  try { last = persist.getKv('picker.folder'); } catch { /* best effort */ }
+  const from = typeof last === 'string' && existsSync(last) ? { defaultPath: last } : {};
+  const res = win ? await dialog.showOpenDialog(win, { ...from, ...opts }) : await dialog.showOpenDialog({ ...from, ...opts });
+  if (!res.canceled && res.filePaths[0]) { try { persist.setKv('picker.folder', dirname(res.filePaths[0])); } catch { /* best effort */ } }
+  return res;
 }
 
 /** The persisted main-window geometry (kv key `window.bounds`). */
@@ -3745,7 +4067,7 @@ ipcMain.handle('hire:drainPending', () => {
 // IPC: "import hires…" file picker in the Add-Agent modal. Every selected file
 // is validated independently; valid neighbours survive an invalid manifest.
 ipcMain.handle('hire:openFile', async () => {
-  const res = await dialog.showOpenDialog({
+  const res = await pickPaths(null, {
     title: 'Import hire manifests',
     filters: [{ name: 'Hire manifest', extensions: ['json'] }],
     properties: ['openFile', 'multiSelections']
@@ -3812,14 +4134,15 @@ function createWindow(): BrowserWindow {
   mainWindow = win;
 
   // Permission gate for the renderer (our own trusted, local content). The app
-  // has no feature that uses the microphone, so media capture is always denied.
+  // has no feature that uses the microphone or records a screen, so both are
+  // always denied (Electron asks for a screen as 'display-capture' since 45).
   // Every other permission keeps the app's prior permissive behavior (e.g.
   // clipboard for xterm copy must keep working).
   const ses = win.webContents.session;
   ses.setPermissionRequestHandler((_wc, permission, callback) => {
-    callback(permission !== 'media');
+    callback(!CAPTURES.has(permission));
   });
-  ses.setPermissionCheckHandler((_wc, permission) => permission !== 'media');
+  ses.setPermissionCheckHandler((_wc, permission) => !CAPTURES.has(permission));
 
   // The window keeps its smaller size (kv `window.bounds`) for when it is not
   // filling the screen. Skip while maximized, minimized or full screen so a
@@ -3895,7 +4218,7 @@ function createWindow(): BrowserWindow {
   win.webContents.on('context-menu', (_e, params) => {
     const url = copyableLink(params.linkURL);
     if (!url) return;
-    Menu.buildFromTemplate([{ label: copyLinkLabel, click: () => clipboard.writeText(url) }]).popup({ window: win });
+    Menu.buildFromTemplate([{ label: copyLinkLabel, click: () => { void clipboard.writeText(url).catch(() => undefined); } }]).popup({ window: win });
   });
 
   // Close interception when live PTYs exist. The red-X destroys the window;
@@ -4449,7 +4772,7 @@ async function spawnAgentCore(opts: AgentSpawnOptions, owner: Electron.WebConten
         ...Object.values(hive.registry().agents).filter((a) => a.id !== RESEARCH_ID && a.cwd).map((a) => a.cwd)];
       const memberPolicy = (): AgentFolderPolicy | undefined => {
         const plain = businessFolder
-          ? folderPolicy({ isGod: !!opts.hive!.isGod, cwd: opts.cwd, readFolders: opts.hive!.isGod ? [] : foundationReadFolders(opts.hive!.id) }, businessFolderLayout(businessFolder), process.platform !== 'linux')
+          ? folderPolicy({ isGod: !!opts.hive!.isGod, cwd: opts.cwd, readFolders: foundationReadFolders(opts.hive!.id) }, { ...businessFolderLayout(businessFolder), homeWall: startHomeWall(opts.hive!.id, repoOf(opts.cwd, businessFolder, teamFolders)) }, process.platform !== 'linux')
           : privateOnlyFolderPolicy(!!opts.hive!.isGod, opts.cwd);
         if (!plain) return undefined;
         // The app's git mirrors: each member's shell reads only its own repos'.
@@ -4458,13 +4781,19 @@ async function spawnAgentCore(opts: AgentSpawnOptions, owner: Electron.WebConten
         const hiveRoot = hive.root();
         // Each member's hive folder and the hive's history are closed to the
         // others, Michael included (owner, 2026-10-16).
-        const walled = withMemberWall(withAgentTmpWall(withResearchWall(base, researchFolders()), home, opts.hive!.id, !!opts.hive!.isGod),
-          hiveRoot ?? '', opts.hive!.id, Object.keys(hive.registry().agents ?? {}));
+        const walled = withAreaWall(withMemberWall(withAgentTmpWall(withResearchWall(base, researchFolders()), home, opts.hive!.id, !!opts.hive!.isGod),
+          hiveRoot ?? '', opts.hive!.id, Object.keys(hive.registry().agents ?? {}), !!opts.hive!.isGod),
+          // One that works for someone other than the owner reads its own copy
+          // of the board, never the office's (owner, 2026-12-27).
+          home, hiveRoot ?? '', opts.hive!.isGod ? null : areaDesk.copyFor(opts.hive!.id)?.dir ?? null);
         // Michael's commands stay in their sandbox too, where his shell
         // reaches no host and Research's folders are walled (owner, D7.1,
         // D9.1; every office, ship 2 D16).
         return { ...walled, sandboxOnly: true };
       };
+      // Someone this office has never had: a hire. The floor's own list won't
+      // do, since it fills up again one by one each time the app opens.
+      const hired = !opts.hive.isGod && !isResearch && !hive.registry().agents[opts.hive.id];
       const inj = await hive.ensureAgent(
         { ...opts.hive, cwd: opts.cwd, provider, isResearch },
         isResearch ? {
@@ -4553,6 +4882,7 @@ async function spawnAgentCore(opts: AgentSpawnOptions, owner: Electron.WebConten
       // A clean start clears the card.
       if (inj.degraded) ownerToast('Agent running degraded', inj.degraded);
       noteDegradedStart(opts.hive.id, opts.hive.name, inj.degraded);
+      if (hired) decisionBook.record({ by: 'owner', name: '' }, { kind: 'team', did: 'hired', about: opts.hive.name?.trim() || opts.hive.id, wrote: opts.hive.role });
       // Point the agent's mempalace CLI at the shared palace + the `kg` CLI at the
       // enterprise knowledge store (both no-ops / empty when their flags are off).
       opts.env = isResearch ? { ...(opts.env ?? {}), ...inj.env } : { ...(opts.env ?? {}), ...inj.env, ...memory.env(), ...knowledge.env() };
@@ -4587,6 +4917,16 @@ async function spawnAgentCore(opts: AgentSpawnOptions, owner: Electron.WebConten
   // Set when an explicit Add Agent "resume session" id couldn't be located and we
   // silently fell back to a fresh session — returned so the dialog can surface it.
   let resumeNotFound = false;
+  // Its area went to someone else: it starts with an empty conversation, since
+  // the old one can hold what that person may not see (owner, 2026-12-27).
+  const freshForArea = !!opts.hive && !opts.hive.isGod && hive.enabled() && areaDesk.freshDue().includes(opts.hive.id);
+  if (freshForArea) {
+    opts.resume = false;
+    opts.requireResume = false;
+    opts.resumeSessionId = undefined;
+    const at = opts.args?.indexOf('--resume') ?? -1;
+    if (at >= 0) opts.args = opts.args!.filter((_, i) => i !== at && i !== at + 1);
+  }
   // Set when `--resume` was actually attached (explicit id or restore-on-restart),
   // so the renderer can skip re-orienting a god/assistant that resumed its thread.
   let didResume = false;
@@ -4876,6 +5216,7 @@ async function spawnAgentCore(opts: AgentSpawnOptions, owner: Electron.WebConten
     try { hive.tellHouseRules(opts.hive.id, didResume); } catch (e) { console.error('[house-rules]', e); }
     try { hive.tellToolChanges(opts.hive.id, didResume, ownToolServers); } catch (e) { console.error('[tool-changes]', e); }
   }
+  if (res.ok && freshForArea) { try { areaDesk.startedFresh(opts.hive!.id); } catch (e) { console.error('[areas] fresh start', e); } }
   if (res.ok && opts.hive?.isGod) { standupOnOfficeOpen(); catchUpOwnerAnswers(); }
   // Old card descriptions get the layout once (card-description-layout.md D1).
   if (res.ok && opts.hive?.isGod && hive.enabled()) {
@@ -4938,15 +5279,15 @@ ipcMain.handle('session:resolveCwd', (_evt, sessionId: unknown) =>
   (typeof sessionId === 'string' ? resolveSessionCwd(sessionId) : null));
 
 // ─── IPC: clipboard ─────────────────────────────────────────────────────────
-ipcMain.handle('app:copyToClipboard', (_evt, text: unknown) => {
+ipcMain.handle('app:copyToClipboard', async (_evt, text: unknown) => {
   if (typeof text !== 'string') return { ok: false, error: 'invalid text' };
-  try { clipboard.writeText(text); return { ok: true }; }
+  try { await clipboard.writeText(text); return { ok: true }; }
   catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
 });
 // The file tab's Copy (docs/designs/copy-document.md): formatted and plain in
 // one write, or the picture the tab shows.
-ipcMain.handle('app:copyRich', (_evt, input: unknown) => copyRich(clipboard, input));
-ipcMain.handle('app:copyImage', (_evt, bytes: unknown) => copyImage(clipboard, nativeImage, bytes));
+ipcMain.handle('app:copyRich', (_evt, input: unknown) => copyRich(clipboard, ClipboardItem, input));
+ipcMain.handle('app:copyImage', (_evt, bytes: unknown) => copyImage(clipboard, ClipboardItem, nativeImage, bytes));
 // The top bar's Report a problem: it answers once the report page opened; the
 // picture keeps saving after (docs/designs/report-problem-top-bar.md).
 ipcMain.on('failure:report', (_evt, f: unknown) => { failures.reportRenderer(f); });
@@ -4958,8 +5299,8 @@ ipcMain.handle('app:reportProblem', async (evt) => {
 // The link menu's label in the app language (linkMenu.ts), sent by the renderer.
 let copyLinkLabel = DEFAULT_COPY_LINK_LABEL;
 ipcMain.on('app:setCopyLinkLabel', (_evt, label: unknown) => { copyLinkLabel = menuLabel(label); });
-ipcMain.handle('app:readClipboard', () => {
-  try { return clipboard.readText(); } catch { return ''; }
+ipcMain.handle('app:readClipboard', async () => {
+  try { return await clipboard.readText(); } catch { return ''; }
 });
 // Same read, SYNCHRONOUS, for the terminal's paste shortcut.
 //
@@ -4968,9 +5309,10 @@ ipcMain.handle('app:readClipboard', () => {
 // old clipboard immediately. An `invoke` read returns a tick or two later — by
 // which point the restore has already landed and we paste the PREVIOUS text.
 // A `sendSync` read completes inside the keydown handler, before the tool gets
-// a chance to put the old contents back.
+// a chance to put the old contents back. Electron answers with a promise since
+// 44; the page still waits, because sendSync returns only once returnValue is set.
 ipcMain.on('app:readClipboardSync', (evt) => {
-  try { evt.returnValue = clipboard.readText(); } catch { evt.returnValue = ''; }
+  clipboard.readText().then((text) => { evt.returnValue = text; }, () => { evt.returnValue = ''; });
 });
 // NOTE: the terminal theme is mirrored into each agent's per-session Claude
 // settings at spawn (hive.ensureAgent theme option) — deliberately NOT via
@@ -4981,7 +5323,7 @@ ipcMain.on('app:readClipboardSync', (evt) => {
 ipcMain.handle('dialog:chooseFolder', async (evt) => {
   const win = BrowserWindow.fromWebContents(evt.sender);
   if (!win) return { ok: false as const, error: 'no window' };
-  const res = await dialog.showOpenDialog(win, {
+  const res = await pickPaths(win, {
     properties: ['openDirectory', 'createDirectory'],
     title: 'Pick a folder'
   });
@@ -5312,7 +5654,7 @@ ipcMain.handle('backup:create', async (evt, password: unknown) => {
 ipcMain.handle('backup:pick', async (evt) => {
   const win = BrowserWindow.fromWebContents(evt.sender);
   const openOpts = { title: 'Restore from a backup', properties: ['openFile' as const], filters: [{ name: 'Backup', extensions: ['dbmbackup'] }] };
-  const pick = win ? await dialog.showOpenDialog(win, openOpts) : await dialog.showOpenDialog(openOpts);
+  const pick = await pickPaths(win, openOpts);
   if (pick.canceled || !pick.filePaths[0]) return { ok: false, error: 'cancelled' };
   try {
     return { ok: true, path: pick.filePaths[0], summary: await inspectBackup(pick.filePaths[0], homedir()) };
@@ -5983,8 +6325,9 @@ ipcMain.handle('whatsapp:setCapability', (evt, agentId: unknown, enabled: unknow
 /** The owner's choice on a WhatsApp suggestion card: Send (through Bird, now),
  *  Copy to WhatsApp (copied, and the chat opened on this computer), Ask for
  *  changes or Not now. */
-ipcMain.handle('whatsapp:decide', async (evt, id: unknown, how: unknown, body: unknown, note: unknown): Promise<{ ok: boolean; error?: string; opened?: boolean }> => {
-  if (!fromAppPage(evt) || typeof id !== 'string') return { ok: false, error: 'invalid' };
+ipcMain.handle('whatsapp:decide', (evt, id: unknown, how: unknown, body: unknown, note: unknown): Promise<{ ok: boolean; error?: string; opened?: boolean }> =>
+  (fromAppPage(evt) && typeof id === 'string' ? whatsappDecide(id, how, body, note) : Promise.resolve({ ok: false, error: 'invalid' })));
+async function whatsappDecide(id: string, how: unknown, body: unknown, note: unknown): Promise<{ ok: boolean; error?: string; opened?: boolean }> {
   if (how === 'changes' || how === 'decline') return mailApprovals.decide(id, how, { body }, note);
   if (how !== 'send' && how !== 'copy') return { ok: false, error: 'invalid' };
   const p = mailApprovals.get(id);
@@ -5997,7 +6340,7 @@ ipcMain.handle('whatsapp:decide', async (evt, id: unknown, how: unknown, body: u
   if (!taken.ok) return taken;
   const text = taken.proposal.approved?.body ?? taken.proposal.body;
   if (how === 'copy') {
-    clipboard.writeText(text);
+    await clipboard.writeText(text);
     const link = whatsappChatLink(taken.proposal.contact?.phone, text);
     let opened = false;
     if (link) {
@@ -6028,7 +6371,7 @@ ipcMain.handle('whatsapp:decide', async (evt, id: unknown, how: unknown, body: u
     console.log(`[whatsapp] owner send failed ${kind}`);
     return { ok: false, error: words };
   }
-});
+}
 /** Roles that may use QuickBooks, Read only, before the owner chooses. */
 ipcMain.handle('quickbooks:roleDefaults', () => [...booksReadRoleIds()]);
 /** Save one agent's QuickBooks capability. The hook reads it on the agent's
@@ -6098,13 +6441,13 @@ ipcMain.handle('github:setRepos', (_evt, agentId: unknown, cap: unknown) => {
   repoVisibility.refreshAll(github.repos.map((r) => r.repo));
   return { ok: true, github };
 });
-ipcMain.handle('calendarHeld:list', () => (SHOW_GOOGLE ? calendarHeld.waiting().filter((h) => memberPresent(h.agentId)) : []));
+ipcMain.handle('calendarHeld:list', () => (SHOW_GOOGLE ? calendarHeld.waiting().filter((h) => memberPresent(h.agentId) && !elsewhere('calendar', h.id)) : []));
 ipcMain.handle('calendarHeld:decide', async (evt, id: unknown, decision: unknown, note: unknown) => {
   if (!fromAppPage(evt) || typeof id !== 'string' || (decision !== 'approve' && decision !== 'decline' && decision !== 'retime' && decision !== 'changes')) return { ok: false };
   try { return await calendarHeld.decide(id, decision, typeof note === 'string' ? note : undefined); } catch (e) { console.error('[calendar] decide', e); return { ok: false }; }
 });
-ipcMain.handle('githubHeld:list', () => githubHeld.waiting().filter((h) => memberPresent(h.agentId)));
-ipcMain.handle('memberAsks:list', () => memberAsks.waiting().filter((a) => memberPresent(a.agentId)));
+ipcMain.handle('githubHeld:list', () => githubHeld.waiting().filter((h) => memberPresent(h.agentId) && !elsewhere('github', h.id)));
+ipcMain.handle('memberAsks:list', () => memberAsks.waiting().filter((a) => memberPresent(a.agentId) && !elsewhere('command', a.id)));
 ipcMain.handle('memberAsks:decide', (evt, id: unknown, decision: unknown, note: unknown) => {
   if (!fromAppPage(evt) || typeof id !== 'string' || (decision !== 'allow' && decision !== 'deny')) return { ok: false };
   try { return { ok: memberAsks.decide(id, decision, typeof note === 'string' ? note : undefined) }; } catch (e) { console.error('[asks] decide', e); return { ok: false }; }
@@ -7230,7 +7573,7 @@ ipcMain.handle('kg:remove', (_evt, id: unknown) => {
 ipcMain.handle('kg:addFiles', async (evt) => {
   const win = BrowserWindow.fromWebContents(evt.sender);
   if (!win) return { ok: false as const, error: 'no window' };
-  const res = await dialog.showOpenDialog(win, {
+  const res = await pickPaths(win, {
     properties: ['openFile', 'multiSelections'],
     title: 'Add documents to the Knowledge Graph'
   });
@@ -7269,7 +7612,7 @@ async function ingestSequentially(paths: string[], tags?: string[]) {
 ipcMain.handle('dialog:attachFiles', async (evt) => {
   const win = BrowserWindow.fromWebContents(evt.sender);
   if (!win) return { ok: false as const, error: 'no window' };
-  const res = await dialog.showOpenDialog(win, {
+  const res = await pickPaths(win, {
     properties: ['openFile', 'multiSelections'],
     title: 'Attach files'
   });
@@ -7283,9 +7626,9 @@ ipcMain.handle('dialog:attachFiles', async (evt) => {
 // an error result when the clipboard holds no image (e.g. a normal text paste).
 ipcMain.handle('clipboard:saveImage', async () => {
   try {
-    const img = clipboard.readImage();
-    if (img.isEmpty()) return { ok: false as const, error: 'no image in clipboard' };
-    return { ok: true as const, file: savePaste(officeDataPath('pastes'), img.toPNG()) };
+    const png = await clipboardPng(clipboard, nativeImage);
+    if (!png) return { ok: false as const, error: 'no image in clipboard' };
+    return { ok: true as const, file: savePaste(officeDataPath('pastes'), png) };
   } catch (e) {
     return { ok: false as const, error: e instanceof Error ? e.message : String(e) };
   }
@@ -7692,7 +8035,7 @@ ipcMain.handle('foundations:seen', (_evt, id: unknown, seenId: unknown, action: 
 ipcMain.handle('foundations:pickFile', async (evt) => {
   const win = BrowserWindow.fromWebContents(evt.sender);
   if (!win) return { ok: false as const, error: 'no window' };
-  const res = await dialog.showOpenDialog(win, { properties: ['openFile'], title: 'Add a file' });
+  const res = await pickPaths(win, { properties: ['openFile'], title: 'Add a file' });
   if (res.canceled || res.filePaths.length === 0) return { ok: false as const, error: 'cancelled' };
   return { ok: true as const, path: res.filePaths[0], name: basename(res.filePaths[0]) };
 });
@@ -7702,7 +8045,7 @@ ipcMain.handle('foundations:addFile', (_evt, id: unknown, path: unknown) => foun
 ipcMain.handle('foundations:pickFolder', async (evt) => {
   const win = BrowserWindow.fromWebContents(evt.sender);
   if (!win) return { ok: false as const, error: 'no window' };
-  const res = await dialog.showOpenDialog(win, { properties: ['openDirectory'], title: 'Add a folder' });
+  const res = await pickPaths(win, { properties: ['openDirectory'], title: 'Add a folder' });
   if (res.canceled || res.filePaths.length === 0) return { ok: false as const, error: 'cancelled' };
   return { ok: true as const, path: res.filePaths[0], name: basename(res.filePaths[0]) };
 });
@@ -7714,7 +8057,10 @@ ipcMain.handle('foundations:snooze', (_evt, id: unknown) => foundations.snooze(i
 // The business dictionary (office-ontology.md): the ontology card and the
 // dictionary's own tab. Only the owner's decisions change the approved items.
 ipcMain.handle('ontology:get', () => ontology.view());
-ipcMain.handle('ontology:decide', (evt, draftId: unknown, action: unknown, fields: unknown, into: unknown) => !fromAppPage(evt) ? { ok: false, error: 'invalid' } : ontology.decide(draftId, action, (fields && typeof fields === 'object' ? fields : undefined) as never, into));
+ipcMain.handle('ontology:decide', (evt, draftId: unknown, action: unknown, fields: unknown, into: unknown, replaces: unknown) => !fromAppPage(evt) ? { ok: false, error: 'invalid' } : ontology.decide(draftId, action, (fields && typeof fields === 'object' ? fields : undefined) as never, into, replaces));
+// Old rules a newer one replaces, all on one card, and taking the last such decision back (dictionary-replace-rules.md).
+ipcMain.handle('ontology:cleanup', (evt, retire: unknown, keep: unknown) => !fromAppPage(evt) ? { ok: false, error: 'invalid' } : ontology.cleanup(retire, keep));
+ipcMain.handle('ontology:undo', (evt, id: unknown) => !fromAppPage(evt) ? { ok: false, error: 'invalid' } : ontology.undo(id));
 ipcMain.handle('ontology:add', (evt, kind: unknown, fields: unknown) => !fromAppPage(evt) ? { ok: false, error: 'invalid' } : ontology.ownerAdd(kind, (fields && typeof fields === 'object' ? fields : {}) as never));
 ipcMain.handle('ontology:edit', (evt, id: unknown, fields: unknown) => !fromAppPage(evt) ? { ok: false, error: 'invalid' } : ontology.ownerEdit(id, (fields && typeof fields === 'object' ? fields : {}) as never));
 ipcMain.handle('ontology:retire', (evt, id: unknown) => !fromAppPage(evt) ? { ok: false, error: 'invalid' } : ontology.ownerRetire(id));
@@ -7832,7 +8178,7 @@ async function caseStudyPdf(html: string, paper: 'letter' | 'a4'): Promise<{ ok:
     await win.loadURL(`data:text/html;base64,${Buffer.from(html, 'utf8').toString('base64')}`);
     await win.webContents.executeJavaScript('document.fonts ? document.fonts.ready.then(() => true) : true', true);
     // The page may run past one (D27): it prints across as many pages as it needs.
-    const pdf = await win.webContents.printToPDF({ pageSize: paper === 'letter' ? 'Letter' : 'A4', printBackground: true, margins: { marginType: 'none' }, preferCSSPageSize: true });
+    const pdf = await win.webContents.printToPDF({ pageSize: paper === 'letter' ? 'Letter' : 'A4', printBackground: true, margins: { top: 0, bottom: 0, left: 0, right: 0 }, preferCSSPageSize: true });
     return { ok: true, pdf };
   } catch (e) {
     console.error('[case-study] pdf', e);
@@ -8008,7 +8354,7 @@ ipcMain.handle('scheduleRequests:decide', (_evt, id: unknown, approve: unknown):
 
 // ─── IPC: Send on approval (an agent proposed an email, the owner decides) ───
 // A member no longer on the team has no card on Ask me: nobody would send it.
-ipcMain.handle('mailProposals:list', () => mailApprovals.waiting().filter((p) => memberPresent(p.agentId)));
+ipcMain.handle('mailProposals:list', () => mailApprovals.waiting().filter((p) => memberPresent(p.agentId) && !elsewhere(p.channel === 'whatsapp' ? 'whatsapp' : 'email', p.id)));
 /** Where one email card went once it left the list, so a card open wide can
  *  say why (needs-you-card-wide.md, 2A, eng review E3): its state, or null
  *  when it is gone or its member left the team. Read only. */
@@ -8144,6 +8490,118 @@ ipcMain.handle('agent:closedByOwner', (_evt, id: unknown): { ok: boolean; paused
   return closeAgentByOwner(id);
 });
 
+// People and areas: the owner's own window only, never a frame inside it.
+type PeopleReply = PeopleResult | { ok: false; problem: 'unsaved' };
+const peopleCall = (channel: string, run: (arg: unknown) => PeopleResult): void => {
+  ipcMain.handle(channel, (evt, arg: unknown): PeopleReply => {
+    if (!fromAppPage(evt)) return { ok: false, problem: 'unsaved' };
+    try {
+      const before = officePeople.get();
+      const r = run(arg);
+      if (r.ok) doorSync();
+      if (r.ok && hive.enabled()) { try { areasChangedHands(before, r.org); } catch (e) { console.error('[areas] changed hands', e); } }
+      return r;
+    } catch (e) { console.error(`[people] ${channel}`, e); return { ok: false, problem: 'unsaved' }; }
+  });
+};
+const peopleInput = (arg: unknown): Record<string, unknown> => (arg && typeof arg === 'object' ? arg as Record<string, unknown> : {});
+peopleCall('people:open', (arg) => officePeople.open((Array.isArray(arg) ? arg : []).map(peopleInput)
+  .map((a): DepartmentAgent => ({ id: String(a.id), dept: String(a.dept), deptName: String(a.deptName) }))));
+peopleCall('people:keepMine', (arg) => officePeople.keepMine(String(arg)));
+peopleCall('people:saveArea', (arg) => officePeople.saveArea(peopleInput(arg) as unknown as AreaInput));
+peopleCall('people:moveArea', (arg) => officePeople.moveArea(peopleInput(arg) as unknown as AreaMove));
+peopleCall('people:savePerson', (arg) => officePeople.savePerson(peopleInput(arg) as unknown as PersonInput));
+peopleCall('people:removeArea', (arg) => officePeople.removeArea(String(arg)));
+peopleCall('people:removePerson', (arg) => officePeople.removePerson(String(arg)));
+
+// Messages waiting on Needs you because of who they are for.
+ipcMain.handle('areas:held', (evt): AreaHeld[] => {
+  if (!fromAppPage(evt)) return [];
+  try { return areaDesk.ready() ? areaDesk.held() : []; } catch (e) { console.error('[areas] held', e); return []; }
+});
+ipcMain.handle('areas:decide', (evt, id: unknown, send: unknown): AreaHeldResult => {
+  if (!fromAppPage(evt) || typeof id !== 'string' || typeof send !== 'boolean') return { ok: false, why: 'missing' };
+  try { return areaDesk.decide(id, send); } catch (e) { console.error('[areas] decide', e); return { ok: false, why: 'failed' }; }
+});
+// Employees' messages: what the window types to Michael, and the owner's cards.
+ipcMain.handle('personAsks:pending', (evt) => {
+  if (!fromAppPage(evt) || !hive.enabled()) return [];
+  try { return personDesk.pending(); } catch (e) { console.error('[people] pending', e); return []; }
+});
+ipcMain.handle('personAsks:claim', (evt, id: unknown) => {
+  try { return { ok: fromAppPage(evt) && typeof id === 'string' && personDesk.claim(id) }; } catch (e) { console.error('[people] claim', e); return { ok: false }; }
+});
+ipcMain.handle('personAsks:held', (evt): PersonAskHeld[] => {
+  if (!fromAppPage(evt)) return [];
+  try { return personDesk.held(); } catch (e) { console.error('[people] held', e); return []; }
+});
+ipcMain.handle('personAsks:answer', (evt, id: unknown, what: unknown, own: unknown): PersonAskResult => {
+  if (!fromAppPage(evt) || typeof id !== 'string' || !['approve', 'reject', 'always'].includes(what as string)) return { ok: false, why: 'missing' };
+  try { return personDesk.answer(id, what as PersonAskAnswer, typeof own === 'string' ? own : undefined); } catch (e) { console.error('[people] answer', e); return { ok: false, why: 'failed' }; }
+});
+ipcMain.handle('personAsks:allowed', (evt, personId: unknown) => {
+  if (!fromAppPage(evt) || typeof personId !== 'string') return [];
+  try { return personDesk.allowedFor(personId); } catch (e) { console.error('[people] allowed', e); return []; }
+});
+ipcMain.handle('personAsks:disallow', (evt, personId: unknown, kind: unknown, ref: unknown) => {
+  if (!fromAppPage(evt) || typeof personId !== 'string' || typeof kind !== 'string' || typeof ref !== 'string') return { ok: false };
+  try { personDesk.disallow(personId, kind, ref); return { ok: true }; } catch (e) { console.error('[people] disallow', e); return { ok: false }; }
+});
+// Letting people in from their own computers (main/doorDesk.ts): the owner's side.
+ipcMain.handle('door:state', (evt): DoorState => {
+  const none: DoorState = { doors: [], joining: [], others: [], elsewhere: [] };
+  if (!fromAppPage(evt) || !peopleOn()) return none;
+  try { const o = doorDesk.others(); return { doors: doorDesk.doors().map((d) => (relayUrl() ? d : { ...d, outside: null })), joining: doorDesk.joining(), others: o.people, elsewhere: o.hidden.question }; } catch (e) { console.error('[door] state', e); return none; }
+});
+ipcMain.handle('door:invite', async (evt, personId: unknown): Promise<{ ok: true; code: string } | { ok: false; why: 'network' | 'windows' | 'failed' }> => {
+  if (!fromAppPage(evt) || !peopleOn() || typeof personId !== 'string') return { ok: false, why: 'failed' };
+  try {
+    // Areas can't be kept apart there yet (no sandbox for the agents' commands).
+    if (process.platform === 'win32') return { ok: false, why: 'windows' };
+    if (!localNets().length && !(relayUrl() && doorDesk.room(personId))) return { ok: false, why: 'network' };
+    // Its key can't be read here, as after a move to another computer: a new
+    // one, so everybody joins again. Never for a passing failure.
+    const kept = doorDesk.read().secret;
+    if (kept && safeStorage.isEncryptionAvailable()) { try { safeStorage.decryptString(Buffer.from(kept, 'base64')); } catch { doorDesk.save({ secret: undefined, joined: [], waiting: [] }); } }
+    if (!(await doorServer.open())) return { ok: false, why: 'failed' };
+    const code = doorDesk.invite(personId, doorServer.officeId(), doorServer.addresses());
+    return code ? { ok: true, code } : { ok: false, why: 'failed' };
+  } catch (e) { console.error('[door] invite', e); return { ok: false, why: 'failed' }; }
+});
+ipcMain.handle('door:letIn', (evt, id: unknown, ok: unknown): { ok: boolean } => {
+  if (!fromAppPage(evt) || typeof id !== 'string' || typeof ok !== 'boolean') return { ok: false };
+  try { return { ok: doorDesk.letIn(id, ok) }; } catch (e) { console.error('[door] let in', e); return { ok: false }; }
+});
+ipcMain.handle('door:signOut', (evt, personId: unknown): { ok: boolean } => {
+  if (!fromAppPage(evt) || typeof personId !== 'string') return { ok: false };
+  try { return { ok: doorDesk.signOut(personId) }; } catch (e) { console.error('[door] sign out', e); return { ok: false }; }
+});
+ipcMain.handle('door:outside', (evt, personId: unknown, on: unknown): { ok: boolean } => {
+  if (!fromAppPage(evt) || !peopleOn() || typeof personId !== 'string' || typeof on !== 'boolean' || (on && !relayUrl())) return { ok: false };
+  try { return { ok: doorDesk.setOutside(personId, on) }; } catch (e) { console.error('[door] outside', e); return { ok: false }; }
+});
+ipcMain.handle('door:show', (evt, personId: unknown, on: unknown): void => { if (fromAppPage(evt) && typeof personId === 'string') doorDesk.show(personId, on === true); });
+ipcMain.handle('door:conversation', (evt, personId: unknown): PersonTurn[] => {
+  if (!fromAppPage(evt) || typeof personId !== 'string') return [];
+  try { return personDesk.conversation(personId); } catch (e) { console.error('[door] conversation', e); return []; }
+});
+ipcMain.handle('door:looks', (evt, looks: unknown): void => {
+  if (!fromAppPage(evt) || !Array.isArray(looks)) return;
+  agentLooks.clear();
+  for (const l of looks.map(peopleInput)) if (typeof l.id === 'string') agentLooks.set(l.id, { ...(typeof l.character === 'string' ? { character: l.character } : {}), ...(typeof l.dept === 'string' ? { dept: l.dept } : {}) });
+});
+/** Setup's Join an office: this computer becomes someone's window into it. */
+ipcMain.handle('door:joinAnOffice', (evt): { ok: boolean } => {
+  if (!fromAppPage(evt) || !peopleOn() || readConfig().onboardingComplete) return { ok: false };
+  const setup = mainWindow;
+  openStaff();
+  app.on('activate', openStaff);
+  setTimeout(() => { if (setup && !setup.isDestroyed()) setup.destroy(); }, 300);
+  return { ok: true };
+});
+ipcMain.handle('decisions:recent', (evt): Decision[] => (fromAppPage(evt) ? decisionBook.recent() : []));
+ipcMain.handle('areas:freshDue', (): string[] => { try { return areaDesk.freshDue(); } catch { return []; } });
+
 /** The owner deleted this team member for good (Edit agent's Danger zone):
  *  their open Ask me questions are withdrawn and Michael is told about their
  *  open cards (hive.memberDeleted). */
@@ -8153,6 +8611,8 @@ ipcMain.handle('agent:deleted', (_evt, id: unknown): { withdrawn: number; cards:
   const agentCapabilities = { ...(readConfig().agentCapabilities ?? {}) };
   delete agentCapabilities[id];
   writeConfig({ agentCapabilities });
+  // Nor in an area someone else can already see.
+  try { officePeople.dropMember(id); } catch (e) { console.error('[people] drop member', e); }
   // Its held asks go too (member-asks-to-run.md).
   try { memberAsks.dropMember(id); } catch (e) { console.error('[asks] drop member', e); }
   if (!hive.enabled()) return { withdrawn: 0, cards: 0 };
@@ -8750,6 +9210,14 @@ function onSystemResume(reason: string): void {
 }
 
 app.whenReady().then(() => {
+  // This computer belongs to an office that runs on another one: only its
+  // window opens here, and nothing of an office of its own starts.
+  if (peopleOn() && isStaffComputer()) {
+    installAppMenu();
+    openStaff();
+    app.on('activate', openStaff);
+    return;
+  }
   // The closed business reminder: shortly after launch, then every 15 minutes.
   closedReminder.start();
   // A file check cut short by a quit or crash leaves its settings folder, with
@@ -8816,13 +9284,14 @@ app.whenReady().then(() => {
   // re-arm the scheduler (catching up missed missions ONCE) + beats + keep-awake,
   // then health-check terminals. App-lifetime listeners — powerMonitor outlives
   // every window, so there is nothing to tear down on quit.
-  powerMonitor.on('resume', () => { try { pulseTelemetry.presence(0, false); } catch { /* best-effort */ } onSystemResume('resume'); try { closedReminder.checkSoon(); } catch { /* next check */ } });
+  powerMonitor.on('resume', () => { relayWait.again(); try { pulseTelemetry.presence(0, false); } catch { /* best-effort */ } onSystemResume('resume'); try { closedReminder.checkSoon(); } catch { /* next check */ } });
   powerMonitor.on('unlock-screen', () => onSystemResume('unlock-screen'));
   powerMonitor.on('suspend', () => { lastSuspendAt = Date.now(); console.log('[power] suspend — system sleeping'); for (const dog of bootWatchdogs.values()) dog.suspended(); try { pulseTelemetry.runningPause(officeStopped()); pulseTelemetry.presence(0, true); } catch { /* best-effort */ } });
   powerMonitor.on('lock-screen', () => { lastSuspendAt = Date.now(); console.log('[power] lock-screen'); });
   // The app's own menu, always: Electron's default carries Reload and the
   // developer tools, which are not for an office owner (owner, 2026-10-03).
   installAppMenu();
+  doorSync();
   createWindow();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

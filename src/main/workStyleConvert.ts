@@ -26,7 +26,7 @@ import {
   type ReviseProgress,
   type WorkStyleContext
 } from '../shared/workStyleText';
-import { hiddenFailLog, hiddenFailReason } from '../shared/failureReport';
+import { hiddenFailLog, hiddenFailReason, SERVICE_ERROR } from '../shared/failureReport';
 import { replyShape } from '../shared/jsonReply';
 
 /** Reading instructions back is a summary: Haiku. Writing them is the part the
@@ -163,13 +163,22 @@ export interface ReviseRequest {
  *  Michael's engine can't run it (Gemini), Claude ended without answering
  *  (owner, 2026-11-13: a pack update card read "Try again in a moment" on
  *  every try), or anything else. */
-export type ReviseFailure = 'no-name' | 'not-started' | 'slow' | 'unreadable' | 'engine' | 'stopped' | 'failed';
+export type ReviseFailure = 'no-name' | 'not-started' | 'slow' | 'unreadable' | 'engine' | 'stopped' | 'busy' | 'limit' | 'failed';
 export type ReviseResult = ReviseAnswer | { kind: 'error'; reason: ReviseFailure | 'cancelled' };
 
 /** A hidden run's failure as the owner's reason. */
-export function reviseFailure(result: { ok: boolean; error?: string }, engine: HiddenModelEngine['engine'] = 'claude'): ReviseFailure {
+export function reviseFailure(result: { ok: boolean; error?: string; exitCause?: string }, engine: HiddenModelEngine['engine'] = 'claude'): ReviseFailure {
   if (result.ok) return 'unreadable';
   if (/never took the prompt/.test(result.error ?? '')) return 'not-started';
+  // Claude's service said no (issue 892); this read as an unreadable answer.
+  if (result.error === SERVICE_ERROR) {
+    switch (result.exitCause) {
+      case 'busy': case 'offline': return 'busy';
+      case 'limit': case 'credit': return 'limit';
+      case 'signed-out': return 'not-started';
+      default: return 'failed';
+    }
+  }
   if (/timed out/.test(result.error ?? '')) return 'slow';
   // Only an engine the runner cannot use is said as the engine: Codex says
   // "engine unavailable" too when it fails to start (ship review, 2026-11-13).
@@ -180,7 +189,7 @@ export function reviseFailure(result: { ok: boolean; error?: string }, engine: H
 
 /** The runners' words for a session that ended with nothing written: Claude
  *  quit before answering (an option it refused, a crash). Not sign in or
- *  credit, which Claude writes into the session as its answer. */
+ *  credit, which come back as SERVICE_ERROR. */
 const ENDED_WITHOUT_ANSWER: readonly string[] = ['no assistant response found in transcript', 'no assistant response'];
 
 /** The office log's reason for a failed change. A run that ended without an

@@ -32,7 +32,7 @@ test('every cast member has a signature prop', () => {
 test('every department has an icon', () => {
   const tokens = read('src/renderer/src/design/tokens.ts');
   const depts = [...block(tokens, 'departments').matchAll(/^\s+'?([a-z-]+)'?:\s+\{ l:/gm)].map((m) => m[1]);
-  assert.equal(depts.length, 9);
+  assert.equal(depts.length, 10);
   const icons = block(props, 'DEPT_ART');
   for (const d of depts) assert.match(icons, new RegExp(`'${d}': <>`), `${d} has no icon`);
 });
@@ -68,23 +68,27 @@ test('plants and the water cooler stand clear of every ring slot, the mailboxes 
     .map((m) => ({ kind: m[1], g: [Number(m[2]), Number(m[3])] }));
   assert.equal(spots.filter((s) => s.kind === 'cooler').length, 1);
   assert.ok(spots.filter((s) => s.kind === 'plant').length >= 2);
-  // A full ring: nine departments of three, so every pod has its widest slab.
-  const roles = { 'front-desk': 'Executive Admin', support: 'Customer Support', sales: 'Sales', finance: 'Finance', marketing: 'Marketing', people: 'HR', it: 'IT', operations: 'Supply chain', team: 'Researcher' };
-  const agents = Object.keys(roles).flatMap((d) => [0, 1, 2].map((i) => ({ id: `${d}-${i}`, description: roles[d] })));
-  const plan = L.planStudio(agents);
-  assert.equal(plan.compact, false);
-  assert.equal(plan.pods.length, 9);
-  for (const s of spots) {
-    for (const pod of plan.pods) {
-      const n = pod.members.length;
-      const hw = (n === 1 ? 0.65 : 1.0) + 0.15;
-      const hd = (n <= 2 ? 0.65 : 1.2) + 0.15;
-      const inside = Math.abs(s.g[0] - pod.grid[0]) < hw && Math.abs(s.g[1] - pod.grid[1]) < hd;
-      assert.ok(!inside, `${s.kind} at ${s.g} sits on the ${pod.dept} pod`);
+  // Full rings: nine departments of three (28 people is the ring's limit), each
+  // one of the ten left out in turn, so every pod is tried at its widest slab.
+  const roles = { 'front-desk': 'Executive Admin', support: 'Customer Support', sales: 'Sales', finance: 'Finance', marketing: 'Marketing', people: 'HR', it: 'IT', operations: 'Supply chain', contracts: 'Contracts', team: 'Researcher' };
+  for (const out of Object.keys(roles)) {
+    const agents = Object.keys(roles).filter((d) => d !== out).flatMap((d) => [0, 1, 2].map((i) => ({ id: `${d}-${i}`, description: roles[d] })));
+    const plan = L.planStudio(agents);
+    assert.equal(plan.compact, false);
+    assert.equal(plan.pods.length, 9);
+    assert.ok(plan.pods.every((p) => p.members.length === 3), `without ${out}`);
+    for (const s of spots) {
+      for (const pod of plan.pods) {
+        const n = pod.members.length;
+        const hw = (n === 1 ? 0.65 : 1.0) + 0.15;
+        const hd = (n <= 2 ? 0.65 : 1.2) + 0.15;
+        const inside = Math.abs(s.g[0] - pod.grid[0]) < hw && Math.abs(s.g[1] - pod.grid[1]) < hd;
+        assert.ok(!inside, `${s.kind} at ${s.g} sits on the ${pod.dept} pod`);
+      }
+      assert.ok(Math.hypot(s.g[0], s.g[1]) > 1.6, `${s.kind} at ${s.g} sits in Michael's office`);
+      assert.ok(s.g[1] < 3.8 || s.g[0] > 0, `${s.kind} at ${s.g} sits on the mailbox row`);
+      assert.ok(Math.abs(s.g[0]) <= 4.7 && Math.abs(s.g[1]) <= 4.7, `${s.kind} at ${s.g} is off the platform`);
     }
-    assert.ok(Math.hypot(s.g[0], s.g[1]) > 1.6, `${s.kind} at ${s.g} sits in Michael's office`);
-    assert.ok(s.g[1] < 3.8 || s.g[0] > 0, `${s.kind} at ${s.g} sits on the mailbox row`);
-    assert.ok(Math.abs(s.g[0]) <= 4.7 && Math.abs(s.g[1]) <= 4.7, `${s.kind} at ${s.g} is off the platform`);
   }
 });
 

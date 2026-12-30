@@ -81,6 +81,18 @@ export const SHOW_GITHUB = true;
  *  the app (docs/designs/github-local-git.md). Off: GitHub's own tools only. */
 export const SHOW_LOCAL_GIT = true;
 
+/** People and areas in Settings (docs/designs/office-for-several-people.md,
+ *  step 1): who runs which agents and who can view them. Off in a release until
+ *  people can join from their own computers, since until then it changes
+ *  nothing; Settings shows it in a dev run. */
+export const SHOW_PEOPLE = false;
+
+/** The relay, for people who work from outside the office (relay/README.md;
+ *  step 9 of the same design). Online since 2026-12-29. An office contacts it
+ *  only while someone may come from outside. Copies of the app keep this
+ *  address for good, so it must go on answering. Empty turns it off. */
+export const RELAY_URL = 'https://relay.dontbemichael.com';
+
 /** Google Workspace through the app's own Google sign-in
  *  (docs/designs/google-workspace.md): the Google block in Settings, Google on
  *  Capabilities and md-google. Sign in also needs the build's Google key. */

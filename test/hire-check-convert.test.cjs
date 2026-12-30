@@ -96,7 +96,7 @@ test('checkDistinct: a junk answer falls back to the rules and is logged', async
   const logs = [];
   const v = await K.checkDistinct(erinCopy, [pam, ryan], deps(logs));
   assert.deepEqual(v, { distinct: false, overlapsWith: ['Pam'], why: '', source: 'rules' });
-  assert.deepEqual(logs, [{ kind: 'hire-check-fallback', reason: 'no verdict: json', context: { reply: 'no-json' } }], 'the log names the check that failed (issue 677) and how the answer was laid out (issue 863)');
+  assert.deepEqual(logs, [{ kind: 'hire-check-fallback', reason: 'no verdict: json', context: { reply: 'no-json', answer: 'one-line' } }], 'the log names the check that failed (issue 677) and how the answer was laid out (issue 863)');
 });
 
 test('checkDistinct: a failed call (signed out) falls back to the rules with its error', async () => {
@@ -174,7 +174,7 @@ test('convertWorkStyle: an empty answer uses the quick rewrite and says so', asy
   const plain = await C.convertWorkStyle({ to: 'plain', text: instructions, ctx }, deps(logs));
   assert.equal(plain.source, 'rules');
   assert.match(plain.text, /^The job:\nExecutive Admin is the inbox keeper\.$/, 'the role, never the name (owner, 2026-10-03)');
-  assert.deepEqual(logs, [{ kind: 'work-style-fallback', to: 'plain', reason: 'empty' }]);
+  assert.deepEqual(logs, [{ kind: 'work-style-fallback', to: 'plain', reason: 'empty', context: { answer: 'code-block' } }]);
 });
 
 test('convertWorkStyle: a failed or throwing call writes instructions from the owner\'s words', async () => {
@@ -216,7 +216,7 @@ test('checkFocusArea: a verdict is read, and a failed, garbled or throwing check
     stub(answer);
     const logs = [];
     assert.deepEqual(await C.checkFocusArea(ask, deps(logs)), { checked: false });
-    assert.deepEqual(logs, [{ kind: 'focus-check-skipped', reason }]);
+    assert.deepEqual(logs, [{ kind: 'focus-check-skipped', reason, ...(answer.ok ? { context: { answer: 'one-line' } } : {}) }]);
   }
   stub(new Error('boom'));
   const logs = [];

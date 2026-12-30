@@ -13,7 +13,7 @@ import type { OfficeCharacterName } from './cast';
 /** Michael's mug, Pam's palette, Dwight's beet, Jim's tuna, Stanley's pretzel,
  *  Phyllis's knitting, Andy's banjo, Ryan's startup rocket, Oscar's calculator,
  *  Angela's cat, Kevin's chili, Toby's island, Kelly's phone, Creed's sprout,
- *  Meredith's party hat, Nick's router, Sadiq's lock, Darryl's music,
+ *  Meredith's party hat, Nick's router, Sadiq's lock, Darryl's music, Gabe's sun,
  *  Erin's balloon, Pete's magnifier over the globe (Research). */
 export const PROP_ART: Record<OfficeCharacterName, ReactNode> = {
   michael: <><path d="M5 7h11v9a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4z" fill="#fff" stroke="#1E1B2E" strokeWidth="1.4"/><path d="M16 9.5h1.6a2.6 2.6 0 0 1 0 5.2H16" fill="none" stroke="#A5A2B8" strokeWidth="1.4"/><path d="M7.5 11h6M7.5 13.3h4.5" stroke="#E25A83" strokeWidth="1.3" strokeLinecap="round"/><path d="M8.5 3.5c0 1 1 1 1 2M12 3.5c0 1 1 1 1 2" stroke="#A5A2B8" strokeWidth="1.2" fill="none" strokeLinecap="round"/></>,
@@ -35,6 +35,7 @@ export const PROP_ART: Record<OfficeCharacterName, ReactNode> = {
   meredith: <><path d="M12 3l6 15H6z" fill="#A9E3E5" stroke="#169BA3" strokeWidth="1.2"/><circle cx="12" cy="3" r="1.6" fill="#E57B45"/><path d="M8.6 12l6.8 0M7.4 15h9.2" stroke="#169BA3" strokeWidth="1.1"/><circle cx="10" cy="9.5" r=".8" fill="#E25A83"/><circle cx="14" cy="13.5" r=".8" fill="#D29B0B"/></>,
   nick: <><rect x="3" y="12" width="18" height="7" rx="2" fill="#E0E6F7" stroke="#5468C4" strokeWidth="1.2"/><path d="M7 12V5M17 12V5" stroke="#5468C4" strokeWidth="1.4" strokeLinecap="round"/><circle cx="7" cy="15.5" r="1" fill="#1FA872"/><circle cx="10.5" cy="15.5" r="1" fill="#1FA872"/><circle cx="14" cy="15.5" r="1" fill="#D29B0B"/></>,
   sadiq: <><rect x="5" y="10.5" width="14" height="10" rx="2" fill="#E0E6F7" stroke="#5468C4" strokeWidth="1.2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" fill="none" stroke="#5468C4" strokeWidth="1.6"/><circle cx="12" cy="15" r="1.5" fill="#5468C4"/><path d="M12 15v2.6" stroke="#5468C4" strokeWidth="1.4"/></>,
+  gabe: <><g stroke="#D29B0B" strokeWidth="1.8" strokeLinecap="round"><path d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.3 5.3l1.7 1.7M17 17l1.7 1.7M5.3 18.7L7 17M17 7l1.7-1.7"/></g><circle cx="12" cy="12" r="5" fill="#F8DF95" stroke="#D29B0B" strokeWidth="1.2"/><path d="M9.8 13.4c1.2 1.3 3.2 1.3 4.4 0" fill="none" stroke="#8A5A2B" strokeWidth="1" strokeLinecap="round"/><circle cx="10.2" cy="11" r=".7" fill="#8A5A2B"/><circle cx="13.8" cy="11" r=".7" fill="#8A5A2B"/></>,
   darryl: <><path d="M9 17V5l11-2v12" fill="none" stroke="#169BA3" strokeWidth="1.8"/><ellipse cx="6.8" cy="17.2" rx="2.8" ry="2.2" fill="#169BA3"/><ellipse cx="17.8" cy="15.2" rx="2.8" ry="2.2" fill="#169BA3"/><path d="M9 8.5l11-2" stroke="#169BA3" strokeWidth="1.6"/></>,
 };
 
@@ -48,6 +49,7 @@ export const DEPT_ART: Record<DepartmentName, ReactNode> = {
   'people': <><circle cx="9" cy="8" r="3"/><path d="M3 19c0-3.3 2.7-5 6-5s6 1.7 6 5"/><circle cx="17" cy="9" r="2.4"/><path d="M15.6 14.2c2.9.3 5.4 1.9 5.4 4.8"/></>,
   'it': <><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/><path d="M9.5 8.3L7.3 10l2.2 1.7M14.5 8.3l2.2 1.7-2.2 1.7"/></>,
   'operations': <><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/></>,
+  'contracts': <><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M9 11h6M9 14h4"/><path d="M9 18c1-1.4 1.8-1.4 2.4 0 .6-1 1.4-1 3.6 0"/></>,
   'team': <><path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z"/></>,
 };
 

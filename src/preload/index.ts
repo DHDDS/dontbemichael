@@ -30,6 +30,11 @@ import type { GoogleAccount, HeldCalendarChange } from '../shared/google';
 import type { TodayGetArgs, TodayView } from '../shared/todayEvents';
 import type { GitHubCapability, HeldWrite } from '../shared/github';
 import type { MemberAsk } from '../shared/memberAsks';
+import type { AreaHeld, AreaHeldResult } from '../shared/areaCheck';
+import type { PersonAskAnswer, PersonAskHeld, PersonAskResult, PersonTurn } from '../shared/personAsk';
+import type { DoorState } from '../shared/officeDoor';
+import type { Decision } from '../shared/decisions';
+import type { AreaInput, AreaMove, DepartmentAgent, PeopleResult, PersonInput } from '../shared/officePeople';
 import type { OwnerDock } from '../shared/ownerRequests';
 import type { AgentProvider } from '../shared/agentProvider';
 import type { EngineSetupStatus } from '../shared/engineSetup';
@@ -75,6 +80,9 @@ export interface RosterSnapshot {
   queues: Record<string, unknown[]>;
   selectedId: string | null;
 }
+
+/** 'unsaved': the file could not be read or written; nothing changed. */
+export type PeopleReply = PeopleResult | { ok: false; problem: 'unsaved' };
 
 export interface HiveAgentMeta {
   id: string;
@@ -565,7 +573,7 @@ const api = {
       handoffs?: Array<{ toId: string; scope: string }>; drops?: Array<{ toId: string; scope: string }> }
     | { kind: 'question'; question: string; choices: Array<{ label: string; suggested?: boolean }> }
     | { kind: 'home'; question: string }
-    | { kind: 'error'; reason: 'no-name' | 'not-started' | 'slow' | 'unreadable' | 'engine' | 'stopped' | 'failed' | 'cancelled' }
+    | { kind: 'error'; reason: 'no-name' | 'not-started' | 'slow' | 'unreadable' | 'engine' | 'stopped' | 'busy' | 'limit' | 'failed' | 'cancelled' }
   > => ipcRenderer.invoke('workStyle:convert', { ...req, to: 'revise' }),
   /** Where a rewrite is (starting, reading, writing) and what it has written
    *  so far, by its request id. Returns the unsubscribe. */
@@ -966,6 +974,46 @@ const api = {
   /** Research, the one team member on the internet (shared/research.ts). */
   researchStatus: (): Promise<{ on: boolean; live: boolean; waiting: number; notice: boolean }> => ipcRenderer.invoke('research:status'),
   /** The questions the privacy check held for the owner's yes (shared/researchKept.ts). */
+  /** Messages between areas waiting for the owner (main/areaDesk.ts). */
+  personAsksPending: (): Promise<Array<{ id: string; text: string; workOrder: string }>> => ipcRenderer.invoke('personAsks:pending'),
+  personAskClaim: (id: string): Promise<{ ok: boolean }> => ipcRenderer.invoke('personAsks:claim', id),
+  personAsksHeld: (): Promise<PersonAskHeld[]> => ipcRenderer.invoke('personAsks:held'),
+  personAskAnswer: (id: string, what: PersonAskAnswer, own?: string): Promise<PersonAskResult> => ipcRenderer.invoke('personAsks:answer', id, what, own),
+  personAllowed: (personId: string): Promise<Array<{ kind: 'file' | 'card'; ref: string; name: string }>> => ipcRenderer.invoke('personAsks:allowed', personId),
+  personDisallow: (personId: string, kind: string, ref: string): Promise<{ ok: boolean }> => ipcRenderer.invoke('personAsks:disallow', personId, kind, ref),
+  onPersonAsksUpdated: (cb: () => void): (() => void) => {
+    const listener = (): void => cb();
+    ipcRenderer.on('personAsks:updated', listener);
+    return () => ipcRenderer.removeListener('personAsks:updated', listener);
+  },
+  doorState: (): Promise<DoorState> => ipcRenderer.invoke('door:state'),
+  doorInvite: (personId: string): Promise<{ ok: true; code: string } | { ok: false; why: 'network' | 'windows' | 'failed' }> => ipcRenderer.invoke('door:invite', personId),
+  doorLetIn: (id: string, ok: boolean): Promise<{ ok: boolean }> => ipcRenderer.invoke('door:letIn', id, ok),
+  doorOutside: (personId: string, on: boolean): Promise<{ ok: boolean }> => ipcRenderer.invoke('door:outside', personId, on),
+  doorSignOut: (personId: string): Promise<{ ok: boolean }> => ipcRenderer.invoke('door:signOut', personId),
+  doorShow: (personId: string, on: boolean): Promise<void> => ipcRenderer.invoke('door:show', personId, on),
+  doorConversation: (personId: string): Promise<PersonTurn[]> => ipcRenderer.invoke('door:conversation', personId),
+  doorLooks: (looks: Array<{ id: string; character?: string; dept?: string }>): Promise<void> => ipcRenderer.invoke('door:looks', looks),
+  joinAnOffice: (): Promise<{ ok: boolean }> => ipcRenderer.invoke('door:joinAnOffice'),
+  onDoorUpdated: (cb: () => void): (() => void) => {
+    const listener = (): void => cb();
+    ipcRenderer.on('door:updated', listener);
+    return () => ipcRenderer.removeListener('door:updated', listener);
+  },
+  areaHeld: (): Promise<AreaHeld[]> => ipcRenderer.invoke('areas:held'),
+  areaHeldDecide: (id: string, send: boolean): Promise<AreaHeldResult> => ipcRenderer.invoke('areas:decide', id, send),
+  onAreaHeldUpdated: (cb: () => void): (() => void) => {
+    const listener = () => cb();
+    ipcRenderer.on('areaHeld:updated', listener);
+    return () => ipcRenderer.removeListener('areaHeld:updated', listener);
+  },
+  /** Agents whose area changed hands: start again (`on`), or no longer. */
+  areasFreshDue: (): Promise<string[]> => ipcRenderer.invoke('areas:freshDue'),
+  onAgentRestartForArea: (cb: (p: { agentId: string; on: boolean }) => void): (() => void) => {
+    const listener = (_e: IpcRendererEvent, p: { agentId: string; on: boolean }) => cb(p);
+    ipcRenderer.on('agent:restartForArea', listener);
+    return () => ipcRenderer.removeListener('agent:restartForArea', listener);
+  },
   researchKept: (): Promise<ResearchKept[]> => ipcRenderer.invoke('research:kept'),
   /** The owner's answer: share this one question, share it and always the company's name, or keep it private. */
   researchKeptDecide: (id: string, action: KeptAction): Promise<KeptResult> => ipcRenderer.invoke('research:keptDecide', id, action),
@@ -1287,9 +1335,14 @@ const api = {
   // ─── Business dictionary (docs/designs/office-ontology.md) ─────────────────
   /** Approved items, drafts waiting for the owner, and history. */
   ontologyGet: (): Promise<OntologyView | null> => ipcRenderer.invoke('ontology:get'),
-  /** The owner's decision on a draft: approve (with any edits), reject, or merge into an approved term. */
-  ontologyDecide: (draftId: string, action: 'approve' | 'reject' | 'merge', fields?: Record<string, unknown>, into?: string): Promise<{ ok: boolean; error?: string }> =>
-    ipcRenderer.invoke('ontology:decide', draftId, action, fields, into),
+  /** The owner's decision on a draft: approve (with any edits, and retiring the old rules still ticked), reject, or merge into an approved term. */
+  ontologyDecide: (draftId: string, action: 'approve' | 'reject' | 'merge', fields?: Record<string, unknown>, into?: string, replaces?: Array<{ id: string; version: number }>): Promise<{ ok: boolean; error?: string; retired?: number; undo?: string }> =>
+    ipcRenderer.invoke('ontology:decide', draftId, action, fields, into, replaces),
+  /** Old rules with a newer one: retire these drafts (each with its old rule's version as read), keep those. */
+  ontologyCleanup: (retire: Array<{ id: string; version: number }>, keep: string[]): Promise<{ ok: boolean; error?: string; retired?: number; kept?: number; left?: string[]; undo?: string }> =>
+    ipcRenderer.invoke('ontology:cleanup', retire, keep),
+  /** Take one of those decisions back; refused once anything it changed has moved on. */
+  ontologyUndo: (undo: string): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('ontology:undo', undo),
   /** The owner adds an item in the dictionary: approved at once. */
   ontologyAdd: (kind: 'term' | 'relation' | 'rule', fields: Record<string, unknown>): Promise<{ ok: boolean; id?: string; error?: string }> => ipcRenderer.invoke('ontology:add', kind, fields),
   /** The owner edits or renames an approved item. */
@@ -1482,6 +1535,16 @@ const api = {
   },
   listGitHubHeld: (): Promise<HeldWrite[]> => ipcRenderer.invoke('githubHeld:list'),
   // A member's "may I run this?" (docs/designs/member-asks-to-run.md).
+  // People and areas (docs/designs/office-for-several-people.md, step 1).
+  /** Reads them, first putting each agent in its department's area. */
+  openPeople: (team: DepartmentAgent[]): Promise<PeopleReply> => ipcRenderer.invoke('people:open', team),
+  keepAgentMine: (id: string): Promise<PeopleReply> => ipcRenderer.invoke('people:keepMine', id),
+  saveArea: (input: AreaInput): Promise<PeopleReply> => ipcRenderer.invoke('people:saveArea', input),
+  moveArea: (move: AreaMove): Promise<PeopleReply> => ipcRenderer.invoke('people:moveArea', move),
+  savePerson: (input: PersonInput): Promise<PeopleReply> => ipcRenderer.invoke('people:savePerson', input),
+  removeArea: (id: string): Promise<PeopleReply> => ipcRenderer.invoke('people:removeArea', id),
+  removePerson: (id: string): Promise<PeopleReply> => ipcRenderer.invoke('people:removePerson', id),
+  recentDecisions: (): Promise<Decision[]> => ipcRenderer.invoke('decisions:recent'),
   listMemberAsks: (): Promise<MemberAsk[]> => ipcRenderer.invoke('memberAsks:list'),
   decideMemberAsk: (id: string, decision: 'allow' | 'deny', note?: string): Promise<{ ok: boolean }> => ipcRenderer.invoke('memberAsks:decide', id, decision, note),
   onMemberAsksUpdated: (cb: () => void): (() => void) => {

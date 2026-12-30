@@ -51,8 +51,66 @@ export const HIDDEN_CALL_KINDS = [
   // The reply parts check (docs/designs/mixed-topic-messages.md).
   'reply-check-unread',
   // The plain words on a member's ask (docs/designs/member-asks-to-run.md).
-  'member-ask-words-unread'
+  'member-ask-words-unread',
+  // Do words for one person give another area's facts away (areaDesk.ts).
+  'area-check-unread',
+  // The reply to someone other than the owner (personDesk.ts).
+  'person-reply-unread'
 ] as const;
+
+/** A background check's error when Claude's service answered with one. Claude
+ *  Code writes it where the answer goes, so it used to be read as an answer
+ *  (issue 892). */
+export const SERVICE_ERROR = 'the service answered with an error';
+
+/** What kind of service error it was. */
+export type ServiceCause = 'busy' | 'limit' | 'credit' | 'signed-out' | 'offline' | 'model' | 'too-long' | 'request' | 'cut-off' | 'unknown';
+
+/** Causes that pass, or that the owner clears: worth another try later. */
+export const SERVICE_PASSES: readonly string[] = ['busy', 'limit', 'credit', 'signed-out', 'offline'];
+
+/** Claude Code's own names for a service error; any other is sent as `other`. */
+export const SERVICE_ERRORS = [
+  'authentication_failed', 'oauth_org_not_allowed', 'billing_error', 'rate_limit', 'overloaded', 'server_error',
+  'invalid_request', 'model_not_found', 'max_output_tokens', 'unknown', 'other'
+] as const;
+
+/** Who wrote an answer: the model, or the service error in its place with its
+ *  HTTP status and words. The words stay on this computer. */
+export interface AnsweredBy { model?: string; apiError?: string; status?: number; said?: string }
+
+/** Claude Code's words when an organization or a plan leaves a model out. */
+export const MODEL_LEFT_OUT = /may not have access|restricts model|restricted by your organization|is not available/i;
+
+/** The service error's cause, from Claude Code's name for it, then its status,
+ *  then its words. */
+export function serviceCause(by: AnsweredBy): ServiceCause {
+  const said = by.said ?? '';
+  const status = by.status ?? 0;
+  switch (by.apiError) {
+    case 'server_error': case 'overloaded': return 'busy';
+    case 'rate_limit': return 'limit';
+    case 'billing_error': return 'credit';
+    case 'authentication_failed': case 'oauth_org_not_allowed': return 'signed-out';
+    case 'model_not_found': return 'model';
+    case 'max_output_tokens': return 'cut-off';
+  }
+  if (MODEL_LEFT_OUT.test(said)) return 'model';
+  if (status === 413 || /^(prompt is too long|request too large)/i.test(said)) return 'too-long';
+  if (status === 401 || status === 403) return 'signed-out';
+  if (status === 429) return 'limit';
+  if (status >= 500) return 'busy';
+  if (status >= 400 || by.apiError === 'invalid_request') return 'request';
+  return /connect|network|timed out|fetch failed|ECONN|ENOTFOUND|ETIMEDOUT/i.test(said) ? 'offline' : 'unknown';
+}
+
+/** A run's result once it is known who wrote its text: a service error is a
+ *  failed run, never an answer (issue 892). */
+export function serviceFailed<T extends { ok: boolean; text?: string; error?: string }>(result: T, by: AnsweredBy | null): T & { answeredBy?: AnsweredBy; exitCause?: ServiceCause } {
+  if (!by) return result;
+  if (!by.apiError) return { ...result, answeredBy: by };
+  return { ...result, ok: false, text: '', error: SERVICE_ERROR, exitCause: serviceCause(by), answeredBy: by };
+}
 
 /** Every literal error a background check can end with, and its code side
  *  class, or null when it cannot tell a bug from sign in, credit or a slow
@@ -107,6 +165,20 @@ export const HIDDEN_ERRORS: Readonly<Record<string, string | null>> = {
   'ended without an answer: retrying': 'session-ended-retrying',
   'ended without an answer: rate-limited': null,
   'ended without an answer: signed-out': null,
+  // The service's own error in the answer's place (issue 892). Busy, a limit,
+  // credit, a sign in or no network is not the app's; a model that is gone or
+  // a request it refuses is.
+  'the service answered with an error': null,
+  'the service answered with an error: busy': null,
+  'the service answered with an error: limit': null,
+  'the service answered with an error: credit': null,
+  'the service answered with an error: signed-out': null,
+  'the service answered with an error: offline': null,
+  'the service answered with an error: model': 'service-no-model',
+  'the service answered with an error: too-long': 'service-too-long',
+  'the service answered with an error: request': 'service-bad-request',
+  'the service answered with an error: cut-off': 'service-cut-off',
+  'the service answered with an error: unknown': 'service-unknown',
   'threw': 'call-threw',
   'empty': 'answer-unparseable',
   'no verdict': 'answer-unparseable',
@@ -167,21 +239,42 @@ const TIMED_OUT_OWNERS = new Set(['rate-limited', 'signed-out']);
 /** A failed background call's closed context for its log line (issue 837):
  *  how Claude was started and, for a missing command, which one. Spread into
  *  the log event; cleanContext keeps only the closed words. */
-export function hiddenFailContext(result: { ok: boolean; exitContext?: { launch?: string; missing?: string; drew?: string; screen?: string } }): Record<string, string> {
-  if (result.ok || !result.exitContext) return {};
-  const { launch, missing, drew, screen } = result.exitContext;
-  return { ...(launch ? { launch } : {}), ...(missing ? { missing } : {}), ...(drew ? { drew } : {}), ...(screen ? { screen } : {}) };
+export function hiddenFailContext(result: HiddenRun): Record<string, string> {
+  if (result.ok) return {};
+  const { launch, missing, drew, screen } = result.exitContext ?? {};
+  const { apiError, status } = result.answeredBy ?? {};
+  return {
+    ...(launch ? { launch } : {}), ...(missing ? { missing } : {}), ...(drew ? { drew } : {}), ...(screen ? { screen } : {}),
+    // Which service error it was (issue 892).
+    ...(apiError ? { service: (SERVICE_ERRORS as readonly string[]).includes(apiError) ? apiError : 'other' } : {}),
+    ...(apiError && status ? { status: String(status) } : {})
+  };
+}
+
+/** What a report reads off a background run. */
+interface HiddenRun { ok: boolean; text?: string; exitContext?: { launch?: string; missing?: string; drew?: string; screen?: string }; answeredBy?: AnsweredBy }
+
+/** How an answer that could not be read was laid out, never its text (issue
+ *  892): nothing, a refusal, a code block, or how many lines. */
+export const ANSWER_LAYOUT = ['empty', 'declined', 'code-block', 'one-line', 'few-lines', 'many-lines'] as const;
+export function answerLayout(text: string): (typeof ANSWER_LAYOUT)[number] {
+  const lines = text.split('\n').filter((l) => l.trim());
+  if (!lines.length) return 'empty';
+  if (/^\s*(i['\u2019]m sorry|sorry|i can['\u2019]?t|i cannot|i won['\u2019]t|i['\u2019]m not able)\b/i.test(text)) return 'declined';
+  if (/^\s*```/.test(text)) return 'code-block';
+  return lines.length === 1 ? 'one-line' : lines.length <= 5 ? 'few-lines' : 'many-lines';
 }
 
 /** The same as log fields: `context` only when there is something to say. */
-export function hiddenFailLog(result: { ok: boolean; exitContext?: { launch?: string; missing?: string; drew?: string; screen?: string } }): { context?: Record<string, string> } {
-  const context = hiddenFailContext(result);
+export function hiddenFailLog(result: HiddenRun): { context?: Record<string, string> } {
+  // Logged for an answer only when it could not be read.
+  const context: Record<string, string> = result.ok ? (typeof result.text === 'string' ? { answer: answerLayout(result.text) } : {}) : hiddenFailContext(result);
   return Object.keys(context).length ? { context } : {};
 }
 
 export function hiddenFailReason(result: { ok: boolean; error?: string; exitCause?: string }): string {
   const error = result.error ?? 'failed';
-  return (error === TIMED_OUT || error === NOT_TAKEN) && result.exitCause && result.exitCause !== 'other' ? `${error}: ${result.exitCause}` : error;
+  return (error === TIMED_OUT || error === NOT_TAKEN || error === SERVICE_ERROR) && result.exitCause && result.exitCause !== 'other' ? `${error}: ${result.exitCause}` : error;
 }
 
 const CODE_SIDE: readonly string[] = [...new Set([
@@ -248,6 +341,8 @@ export const LOG_KIND_CLASS: Readonly<Record<string, FailureClass>> = {
   // Which businesses run the office: a failed weekly send just waits for the
   // next check (which-businesses-run-the-office.md); nothing to report.
   'office-count': 'none',
+  // The office began or stopped listening for people's own computers.
+  'door-open': 'none', 'door-closed': 'none',
   'case-study-draft': 'none', 'case-study-logo': 'none', 'case-study-pdf': 'none', 'case-study-send': 'none', 'case-study-sent': 'none',
   'app-start': 'none', 'archive': 'none', 'card-reopen': 'none', 'clear': 'none',
   'clear-cancelled': 'none', 'clear-handoff-asked': 'none', 'closed-by-owner': 'none', 'compact': 'none',
@@ -259,6 +354,8 @@ export const LOG_KIND_CLASS: Readonly<Record<string, FailureClass>> = {
   'member-quiet': 'none',
   'memory-read': 'none', 'memory-reset': 'none', 'memory-reset-start': 'none', 'memory-tidy': 'none',
   'memory-tidy-abort': 'none', 'message': 'none', 'message-held-for-trust-layer': 'none',
+  // What passes between areas, by the owner's own setting (areaDesk.ts).
+  'area-held': 'none', 'area-allowed': 'none', 'area-returned': 'none', 'person-decided': 'none', 'person-owner-answered': 'none',
   'message-held-not-reporting': 'none', 'outbox-repair': 'none', 'owner-reply-unmatched': 'none',
   'owner-request-closed': 'none', 'rename': 'none', 'reroute': 'none', 'research-reply-flagged': 'none',
   'role': 'none', 'run-compare-held': 'none', 'schedule-request': 'none', 'session': 'none',
@@ -572,12 +669,17 @@ const CONTEXT: Partial<Record<FailureKind, Readonly<Record<string, (v: string) =
   'agent-stuck': { asked: oneOf(...BUILTIN_TOOLS, 'mcp', 'other', 'none') },
   // A trust check that failed: a message to Research (in) or Research's own
   // (out), and how much text it read (issue 808).
-  'trust-check-failed': { way: oneOf('in', 'out'), size: oneOf(...TEXT_SIZE), launch: oneOf(...EXIT_LAUNCH), missing: oneOf(...EXIT_MISSING), drew: oneOf(...FIRST_DRAW), screen: oneOf(...WAITING_SCREEN) },
+  'trust-check-failed': { way: oneOf('in', 'out'), size: oneOf(...TEXT_SIZE), launch: oneOf(...EXIT_LAUNCH), missing: oneOf(...EXIT_MISSING), drew: oneOf(...FIRST_DRAW), screen: oneOf(...WAITING_SCREEN), service: oneOf(...SERVICE_ERRORS), status: (v) => /^[45]\d\d$/.test(v) },
   // How Claude was started and which command was missing (issue 837).
   // reply: how an unreadable answer was laid out (2026-12-17), fixed words
   // that jsonReply.ts replyShape gives (kept here as this file imports
   // nothing; a test fails when the two lists differ).
-  'hidden-call-failed': { launch: oneOf(...EXIT_LAUNCH), missing: oneOf(...EXIT_MISSING), drew: oneOf(...FIRST_DRAW), screen: oneOf(...WAITING_SCREEN), reply: oneOf('empty', 'no-json', 'prose-first', 'json', 'list', 'list-after-words') },
+  // noParts: why a reply check's answer with no parts was not believed (issue
+  // 891), the words of replyParts.ts NO_PARTS_WHY.
+  // service and status: the service error in the answer's place. answer: how
+  // an unreadable answer was laid out. ask: how long the command a card asks
+  // about was, or that it had none (issue 892).
+  'hidden-call-failed': { launch: oneOf(...EXIT_LAUNCH), missing: oneOf(...EXIT_MISSING), drew: oneOf(...FIRST_DRAW), screen: oneOf(...WAITING_SCREEN), reply: oneOf('empty', 'no-json', 'prose-first', 'json', 'list', 'list-after-words'), noParts: oneOf('no-text', 'own-words', 'question-mark'), service: oneOf(...SERVICE_ERRORS), status: (v) => /^[45]\d\d$/.test(v), answer: oneOf(...ANSWER_LAYOUT), ask: oneOf('empty', ...TEXT_SIZE) },
   'main-uncaught': crashContext,
   'main-rejection': crashContext,
   // The component the screen crashed in (componentFromStack).

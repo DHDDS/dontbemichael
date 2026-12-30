@@ -62,8 +62,8 @@ much cheaper than finding out in review.
   notarized; Windows releases are signed.
   Cross-platform smoke-testing and fixes are very welcome (see
   [Good first areas](#good-first-areas)).
-- **Node.js 20+** and npm. CI runs on Node 20; the mail libraries (`imapflow`,
-  `mailparser`, `nodemailer`) do not support anything older.
+- **Node.js 22.12+** and npm. CI runs on Node 22; Electron's installer and the
+  native rebuild (`@electron/rebuild`) do not support anything older.
 - A **C/C++ toolchain** to build `node-pty`'s native addon. On macOS:
   ```bash
   xcode-select --install

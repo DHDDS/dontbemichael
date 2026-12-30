@@ -94,7 +94,7 @@ test('a model passes only when it answered itself', () => {
   assert.equal(read('Ready.', { model: 'claude-opus-5-6' }), 'ok');
   assert.equal(readModelTest('claude-opus-4-8[1m]', { ok: true, text: 'ready', answeredBy: { model: 'claude-opus-4-8' } }), 'ok', 'the window note is not another model');
   assert.equal(read("There's an issue with the selected model (claude-opus-5-6).", { apiError: 'model_not_found' }), 'refused');
-  assert.equal(read("'claude-opus-5-6' is not available. Your organization restricts model selection.", { apiError: 'unknown' }), 'refused');
+  assert.equal(read("'claude-opus-5-6' is not available. Your organization restricts model selection.", { apiError: 'unknown', said: "'claude-opus-5-6' is not available. Your organization restricts model selection." }), 'refused');
   assert.equal(read('ready', { model: 'claude-opus-5-5' }), 'refused', 'another model answered');
   assert.equal(read('API Error: Overloaded', { apiError: 'overloaded' }), 'unchecked');
   assert.equal(read('Well, hello', { model: 'claude-opus-5-6' }), 'unchecked');
@@ -107,7 +107,7 @@ test('the transcript names who answered, or the refusal', () => {
   const write = (extra, message) => fs.writeFileSync(file, `${JSON.stringify({ type: 'assistant', ...extra, message: { content: [{ type: 'text', text: 'x' }], ...message } })}\n`);
   // The shape Claude Code 2.1.354 wrote for a made up model (2026-12-21).
   write({ isApiErrorMessage: true, error: 'model_not_found', apiErrorStatus: 404 }, { model: '<synthetic>' });
-  assert.deepEqual(lastAnsweredBy(file), { apiError: 'model_not_found' });
+  assert.deepEqual(lastAnsweredBy(file), { apiError: 'model_not_found', status: 404, said: 'x' });
   write({}, { model: 'claude-opus-5-6' });
   assert.deepEqual(lastAnsweredBy(file), { model: 'claude-opus-5-6' });
   assert.equal(lastAnsweredBy(`${file}.missing`), null);

@@ -12,6 +12,9 @@ export type OfficeCharacterName =
   | 'nick' | 'sadiq' | 'darryl'
   // Erin, the receptionist after Pam: same job as Pam (owner, 2026-09-27).
   | 'erin'
+  // Gabe, the corporate liaison: contracts and compliance. Not Jan, whose name
+  // is also a month: a rename would rewrite "due Jan 31" in her job (2026-12-28).
+  | 'gabe'
   // Pete, the Research member's own face: never a hire's (owner, third ship D4).
   | 'pete';
 
@@ -43,6 +46,7 @@ export const OFFICE_CAST: CastMember[] = [
   { name: 'nick',     displayName: 'Nick',     blurb: 'IT' },
   { name: 'sadiq',    displayName: 'Sadiq',    blurb: 'IT security' },
   { name: 'darryl',   displayName: 'Darryl',   blurb: 'Warehouse foreman' },
+  { name: 'gabe',     displayName: 'Gabe',     blurb: 'Corporate liaison' },
   { name: 'pete',     displayName: 'Pete',     blurb: 'Research' },
 ];
 
@@ -57,7 +61,7 @@ export const HIREABLE_CAST: CastMember[] = OFFICE_CAST.filter((c) => c.name !== 
  *  (owner, 2026-09-27). Every hireable cast member is in exactly one group;
  *  Pete, the Research member's own, is in none. */
 export const CAST_GROUPS: { key: string; members: OfficeCharacterName[] }[] = [
-  { key: 'office',     members: ['michael', 'pam', 'erin'] },
+  { key: 'office',     members: ['michael', 'pam', 'erin', 'gabe'] },
   { key: 'sales',      members: ['dwight', 'jim', 'stanley', 'phyllis', 'andy', 'ryan'] },
   { key: 'accounting', members: ['oscar', 'angela', 'kevin'] },
   { key: 'people',     members: ['toby', 'kelly'] },
